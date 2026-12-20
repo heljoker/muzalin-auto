@@ -5,6 +5,10 @@ niche: 'TBD, fill after niche report'
 # Модели по приоритету. Id берите на openrouter.ai/models (фильтр Free): список часто меняется.
 # Если все перечисленные недоступны, код сам поищет бесплатные (последний запасной вариант).
 llm_models:
+  - nvidia/nemotron-3.5-super-vl:free
+  - nvidia/nemotron-3-ultra-550b-a55b:free 
+  - scaledown/toolcall:free
+  - liquid/lfm-3-1.7b:free
   - google/gemma-4-31b-it:free
 # Свой предохранитель: не больше стольких запросов в сутки (лимит бесплатных моделей OpenRouter 50)
 llm_daily_cap: 40
