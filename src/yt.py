@@ -1,1 +1,74 @@
+# YouTube: загрузка как приватное, публикация, удаление.
+from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
+from googleapiclient.http import MediaFileUpload
+
+from common import NL, env, log
+
+def client():
+    creds = Credentials(None, refresh_token=env('YT_REFRESH_TOKEN'),
+                        token_uri='https://oauth2.googleapis.com/token',
+                        client_id=env('YT_CLIENT_ID'), client_secret=env('YT_CLIENT_SECRET'),
+                        scopes=['https://www.googleapis.com/auth/youtube'])
+    return build('youtube', 'v3', credentials=creds, cache_discovery=False)
+
+def studio_url(video_id):
+    return 'https://studio.youtube.com/video/' + video_id + '/edit'
+
+def _clean(text):
+    return str(text).replace('<', '').replace('>', '')
+
+def upload(path, script, cfg, long_description=None):
+    youtube = client()
+    title = _clean(script['title'])[:100]
+    description = _clean(long_description or script['description']) + NL + NL + 'AI-assisted narration. Stock footage: Pixabay.'
+    tags, total = [], 0
+    for t in script.get('tags', []):
+        t = _clean(t)[:30]
+        if total + len(t) > 400:
+            break
+        tags.append(t)
+        total += len(t) + 1
+    status = {'privacyStatus': 'private', 'selfDeclaredMadeForKids': False}
+    if cfg.get('synthetic_disclosure', True):
+        status['containsSyntheticMedia'] = True
+    body = {'snippet': {'title': title, 'description': description, 'tags': tags,
+                        'categoryId': str(cfg.get('category_id', '22'))},
+            'status': status}
+
+    def attempt(b):
+        media = MediaFileUpload(str(path), mimetype='video/mp4', resumable=True, chunksize=8 * 1024 * 1024)
+        req = youtube.videos().insert(part='snippet,status', body=b, media_body=media)
+        resp = None
+        while resp is None:
+            _, resp = req.next_chunk()
+        return resp['id']
+
+    try:
+        return attempt(body)
+    except HttpError as e:
+        # Если API не знает поля про синтетический контент, повторяем без него
+        if e.resp.status == 400 and 'containsSyntheticMedia' in str(e):
+            log('API не принял containsSyntheticMedia, загружаю без него')
+            body['status'].pop('containsSyntheticMedia')
+            return attempt(body)
+        raise
+
+def publish(video_id):
+    youtube = client()
+    items = youtube.videos().list(part='status', id=video_id).execute().get('items', [])
+    if not items:
+        raise RuntimeError('Видео не найдено на YouTube (удалено вручную?)')
+    old = items[0]['status']
+    # update заменяет весь блок status, поэтому переносим прежние значения
+    st = {k: old[k] for k in ('embeddable', 'license', 'publicStatsViewable', 'containsSyntheticMedia') if k in old}
+    st['privacyStatus'] = 'public'
+    st['selfDeclaredMadeForKids'] = False
+    youtube.videos().update(part='status', body={'id': video_id, 'status': st}).execute()
+    after = youtube.videos().list(part='status', id=video_id).execute()['items'][0]['status']
+    return after['privacyStatus']    # ожидаем 'public'; 'private' = проект API ограничен (раздел 14)
+
+def delete(video_id):
+    client().videos().delete(id=video_id).execute()
 
