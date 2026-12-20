@@ -1,1 +1,7 @@
+client_secret.json
+work/
+.venv/
+__pycache__/
+niche_report.md
+.DS_Store
 
