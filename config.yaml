@@ -1,1 +1,43 @@
+channel_name: muzalinAI
+# Ниша: одна фраза на английском. Заполните после раздела 8.
+niche: 'TBD, fill after niche report'
+# --- Нейросеть для сценариев: OpenRouter, только бесплатные модели (раздел 5.9) ---
+# Модели по приоритету. Id берите на openrouter.ai/models (фильтр Free): список часто меняется.
+# Если все перечисленные недоступны, код сам поищет бесплатные (последний запасной вариант).
+llm_models:
+  - google/gemma-4-31b-it:free
+# Свой предохранитель: не больше стольких запросов в сутки (лимит бесплатных моделей OpenRouter 50)
+llm_daily_cap: 40
+# Сколько попыток (разных моделей) на один вызов; неудачные тоже тратят суточный лимит
+llm_max_attempts: 4
+# true = не отправлять запросы провайдерам, которые могут обучаться на них (моделей станет меньше)
+llm_deny_training: false
+# Регионы для списка трендов YouTube
+regions: [US, GB, DE]
+# Голос озвучки. Другие: en-US-AriaNeural, en-US-GuyNeural, en-GB-RyanNeural
+tts_voice: en-US-AndrewNeural
+tts_rate: '+0%'
+# Помечать ролики как содержащие синтетический контент (см. раздел 3.6)
+synthetic_disclosure: true
+# Категория YouTube: 22 = People & Blogs, 27 = Education, 28 = Science & Tech
+category_id: '27'
+# Необязательно: файл фоновой музыки из YouTube Audio Library, например assets/music.mp3
+music_file: ''
+music_volume: 0.1
+short:
+  width: 1080
+  height: 1920
+  min_seconds: 62
+  max_seconds: 75
+  words_min: 150
+  words_max: 175
+  font_size: 78
+  margin_v: 560
+long:
+  width: 1920
+  height: 1080
+  chapters: 6
+  words_per_chapter: 200
+  font_size: 54
+  margin_v: 70
 
