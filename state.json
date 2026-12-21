@@ -1,49 +1,42 @@
 {
-  "tg_offset": 207837866,
+  "tg_offset": 207837867,
   "current": {
-    "id": "12211900-short",
+    "id": "12211912-short",
     "kind": "short",
-    "status": "failed",
+    "status": "await_topic",
     "topics": [
       {
-        "title": "Hidden Battery Drains: The Truth About Always‑On USB Ports",
-        "angle": "Reveal how always‑on USB ports keep power flowing even when the laptop sleeps, and how to stop it.",
-        "why_now": "Recent concerns about laptop battery life are trending.",
-        "visual_idea": "Close‑ups of laptop USB ports, a laptop entering sleep mode, animated power‑flow graphics, and a battery meter dropping.",
+        "title": "Always‑On USB Ports: The Hidden Battery Drain Explained",
+        "angle": "Even when your laptop is asleep, USB ports can keep drawing power, and here's why.",
+        "why_now": "Viewers are noticing battery loss after recent laptop updates.",
+        "visual_idea": "Laptop on a desk with illuminated USB ports, close‑up of power icon draining, animated diagram showing current flow from ports to battery.",
         "kind": "news",
         "source_url": "https://www.engadget.com/2345590/can-always-on-usb-ports-drain-laptop-battery/",
         "source_title": "Can 'always-on' USB ports drain your laptop's battery?",
         "source_summary": "Many laptops have USB ports that are always delivering power, even when your machine is asleep. Here's how to stop them from draining your PC's battery."
       },
       {
-        "title": "How a Magnetron Turns Electricity Into Microwaves",
-        "angle": "Explain the simple physics behind the magnetron that cooks your food in seconds.",
-        "why_now": "Microwaves are everyday but the mechanism is rarely understood.",
-        "visual_idea": "Footage of a microwave interior, animated electron paths around a magnetron, rotating fan, and food heating up with steam."
+        "title": "How Your Phone’s Accelerometer Knows Which Way is Up",
+        "angle": "A tiny MEMS chip measures minute vibrations to instantly tell your device its orientation.",
+        "why_now": "Phones are being used for more motion‑based apps and games.",
+        "visual_idea": "Smartphone being rotated, 3D animation of a MEMS accelerometer inside, graphs of acceleration vectors, user scrolling on screen."
       },
       {
-        "title": "The Secret of Magnetic Fast‑Charging: How a Phone Talks to Its Charger",
-        "angle": "Show how the phone and charger exchange data to boost voltage, making charging 2‑3× faster.",
-        "why_now": "Fast charging is a hot feature on new flagship phones like the S27 Ultra.",
-        "visual_idea": "Phone on a charger, animated handshake icons representing data exchange, rising voltage numbers, and a battery icon filling rapidly."
+        "title": "MIMO Antennas: How Your Wi‑Fi Router Multiplies Speed",
+        "angle": "Multiple‑input multiple‑output lets routers talk to devices on several paths at once, boosting reliability.",
+        "why_now": "New Wi‑Fi 7 routers are hitting the market, sparking curiosity.",
+        "visual_idea": "Modern router emitting signal waves, animated beams reaching multiple devices, overlay of data streams splitting and recombining."
       }
     ],
-    "created": 1797879618.5054307,
-    "topic": {
-      "title": "Hidden Battery Drains: The Truth About Always‑On USB Ports",
-      "angle": "Reveal how always‑on USB ports keep power flowing even when the laptop sleeps, and how to stop it.",
-      "why_now": "Recent concerns about laptop battery life are trending.",
-      "visual_idea": "Close‑ups of laptop USB ports, a laptop entering sleep mode, animated power‑flow graphics, and a battery meter dropping.",
-      "kind": "news",
-      "source_url": "https://www.engadget.com/2345590/can-always-on-usb-ports-drain-laptop-battery/",
-      "source_title": "Can 'always-on' USB ports drain your laptop's battery?",
-      "source_summary": "Many laptops have USB ports that are always delivering power, even when your machine is asleep. Here's how to stop them from draining your PC's battery."
-    }
+    "created": 1797880359.9643335
   },
   "history": [],
   "offered": [
     "Hidden Battery Drains: The Truth About Always‑On USB Ports",
     "How a Magnetron Turns Electricity Into Microwaves",
-    "The Secret of Magnetic Fast‑Charging: How a Phone Talks to Its Charger"
+    "The Secret of Magnetic Fast‑Charging: How a Phone Talks to Its Charger",
+    "Always‑On USB Ports: The Hidden Battery Drain Explained",
+    "How Your Phone’s Accelerometer Knows Which Way is Up",
+    "MIMO Antennas: How Your Wi‑Fi Router Multiplies Speed"
   ]
 }
