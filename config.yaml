@@ -1,6 +1,12 @@
 channel_name: muzalinAI
 # Ниша: одна фраза на английском. Заполните после раздела 8.
-niche: 'TBD, fill after niche report'
+niche: 'new gadgets and everyday technology explained: what is new in consumer tech and engineering, and how common machines and inventions work'
+news_feeds:
+  - https://www.theverge.com/rss/index.xml
+  - https://feeds.arstechnica.com/arstechnica/index
+  - https://www.engadget.com/rss.xml
+  - https://newatlas.com/index.rss
+news_max_age_hours: 96
 # --- Нейросеть для сценариев: OpenRouter, только бесплатные модели (раздел 5.9) ---
 # Модели по приоритету. Id берите на openrouter.ai/models (фильтр Free): список часто меняется.
 # Если все перечисленные недоступны, код сам поищет бесплатные (последний запасной вариант).
@@ -24,7 +30,7 @@ tts_rate: '+0%'
 # Помечать ролики как содержащие синтетический контент (см. раздел 3.6)
 synthetic_disclosure: true
 # Категория YouTube: 22 = People & Blogs, 27 = Education, 28 = Science & Tech
-category_id: '27'
+category_id: '28'
 # Необязательно: файл фоновой музыки из YouTube Audio Library, например assets/music.mp3
 music_file: ''
 music_volume: 0.1
