@@ -32,3 +32,6 @@ def load_state():
 def save_state(state):
     STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding='utf-8')
 
+# Подписи постоянных кнопок меню бота (текст кнопки приходит боту как обычное сообщение)
+BTN_SHORT = '▶ Шортс сейчас'
+BTN_LONG = '▶ Длинное видео сейчас'
