@@ -11,15 +11,13 @@ news_max_age_hours: 96
 # Модели по приоритету. Id берите на openrouter.ai/models (фильтр Free): список часто меняется.
 # Если все перечисленные недоступны, код сам поищет бесплатные (последний запасной вариант).
 llm_models:
-  - nvidia/nemotron-3.5-super-vl:free
-  - nvidia/nemotron-3-ultra-550b-a55b:free 
-  - scaledown/toolcall:free
-  - liquid/lfm-3-1.7b:free
   - google/gemma-4-31b-it:free
+  - scaledown/toolcall:free
+  - nvidia/nemotron-3.5-lightning:free
 # Свой предохранитель: не больше стольких запросов в сутки (лимит бесплатных моделей OpenRouter 50)
 llm_daily_cap: 40
 # Сколько попыток (разных моделей) на один вызов; неудачные тоже тратят суточный лимит
-llm_max_attempts: 5
+llm_max_attempts: 6
 # true = не отправлять запросы провайдерам, которые могут обучаться на них (моделей станет меньше)
 llm_deny_training: false
 # Регионы для списка трендов YouTube
