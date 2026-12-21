@@ -1,9 +1,9 @@
 {
-  "tg_offset": 207837875,
+  "tg_offset": 207837876,
   "current": {
     "id": "12211926-long",
     "kind": "long",
-    "status": "await_topic",
+    "status": "producing",
     "topics": [
       {
         "title": "AI Safety Locks: Inside Anthropic’s New Claude Opus & Sonnet Models",
@@ -28,7 +28,17 @@
         "visual_idea": "Montage of smart bulbs, thermostats, door locks, and hubs; graphics showing protocol logos linking together; home interiors with devices syncing, plus stock footage of engineers testing connectivity."
       }
     ],
-    "created": 1797881177.2041917
+    "created": 1797881177.2041917,
+    "topic": {
+      "title": "AI Safety Locks: Inside Anthropic’s New Claude Opus & Sonnet Models",
+      "angle": "How Anthropic’s new safety restrictions reshape the way large language models learn and are used by developers.",
+      "why_now": "Anthropic just released the models, sparking debate on AI safety.",
+      "visual_idea": "Data‑center aisles, engineers writing code, abstract AI‑brain graphics, scales of ethics, and close‑ups of model dashboards.",
+      "kind": "news",
+      "source_url": "https://www.theverge.com/ai-artificial-intelligence/1060317/claude-opus-sonnet-5-6-ai-restrictions",
+      "source_title": "Anthropic debuts new models with controversial restrictions on AI research",
+      "source_summary": "On Monday, Anthropic introduced two new models - Claude Opus 5.6 and Claude Sonnet 5.6 - and described them as \"smarter models for everyday coding and professional work.\" But the biggest news about the model releases was arguably announced days before: Anthropic is blocking its models from helping with more forms of AI research than […]"
+    }
   },
   "history": [],
   "offered": [
