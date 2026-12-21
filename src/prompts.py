@@ -18,6 +18,7 @@ Rules:
 - Prefer topics that stay interesting for at least a week. Avoid breaking news that needs fact-checking.
 - Avoid medical, financial and legal advice, politics, tragedies, accusations against real people, and anything that needs a face on screen.
 - It must be possible to illustrate the topic with generic stock footage.
+- Niche balance: mix new gadgets, inventions and breakthroughs with simple everyday technology explained (how a common device works). Never base a topic on rumors, leaks or unreleased products. Prefer topics whose key facts are stable and well documented.
 - Each topic needs a concrete, surprising angle, not a broad subject.
 
 Return JSON: an object with key topics, a list of 3 objects with keys: title (working title, max 70 chars), angle (one sentence), why_now (one short sentence), visual_idea (what kind of stock footage fits).
@@ -36,6 +37,7 @@ Requirements:
 - Structure: a hook in the first sentence (a surprising fact or a question, max 12 words), then 4-6 short beats that develop it, then a closing line with a payoff or a thought, then a soft invitation to follow. No clickbait lies, no filler like 'in this video'.
 - Short sentences, written for the ear. No lists, no parentheses, no emojis. Write small numbers as words, digits are fine for years.
 - Use only facts you are confident are true and well known. If a fact is uncertain, leave it out. Never invent statistics, quotes, names or dates.
+- Tech niche: do not state exact prices, benchmark numbers or release dates unless you are sure; prefer how it works and why it matters. Never present rumors or leaks as facts.
 - Split the narration into 7-10 scenes. Each scene has narration and visual_query: 2-4 English words for a stock footage search (concrete visible things, for example ocean waves aerial, never abstract ideas).
 - Do not mention inside the narration that the video is AI generated.
 
@@ -65,7 +67,7 @@ Full outline: {outline}
 This chapter: {ch_title}. Goal: {ch_goal}
 Length: about {words} words.
 What the previous chapters already said (do not repeat it): {summary}
-Rules: only well known facts you are confident about; never invent statistics, quotes, names or dates; if unsure, leave it out. Do not say that the video is AI generated. No filler like 'in this chapter'. Do not greet or sign off unless this is the first or the last chapter.
+Rules: only well known facts you are confident about; never invent statistics, quotes, names or dates; if unsure, leave it out. In this tech niche never state exact prices, benchmark numbers or release dates unless you are sure, and never present rumors as facts. Do not say that the video is AI generated. No filler like 'in this chapter'. Do not greet or sign off unless this is the first or the last chapter.
 Split the text into 3-5 paragraphs. Each paragraph has narration (30-70 words) and visual_query (2-4 English words for a stock footage search, concrete visible things).
 Return JSON with keys: paragraphs (list of objects with keys narration and visual_query), facts (list of strings: the factual claims used and how a human can verify each), summary (one sentence about what this chapter covered).
-
+'''
