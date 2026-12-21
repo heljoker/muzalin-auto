@@ -12,7 +12,7 @@ news_max_age_hours: 96
 # Если все перечисленные недоступны, код сам поищет бесплатные (последний запасной вариант).
 # Gemini напрямую (бесплатный ключ AI Studio): по приоритету. Актуальные имена смотрите в AI Studio.
 gemini_models:
-  - gemini-live-duplex-1
+  - gemini-3.8-flash
   - gemini-3.5-flash-lite
 llm_models:
   - google/gemma-4-31b-it:free
