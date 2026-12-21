@@ -1,9 +1,9 @@
 {
-  "tg_offset": 0,
+  "tg_offset": 207837837,
   "current": {
     "id": "12210407-short",
     "kind": "short",
-    "status": "await_topic",
+    "status": "skipped",
     "topics": [
       {
         "title": "Why Your Phone Stops Charging at 80%",
