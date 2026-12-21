@@ -7,6 +7,7 @@ sys.path.insert(0, 'src')
 import llm
 import tg
 import yt
+import news
 from common import env, load_config
 
 def step(name, fn):
@@ -31,4 +32,4 @@ step('YouTube API-ключ', lambda: http_ok(requests.get('https://www.googleapi
                                                              'maxResults': 1, 'key': env('YOUTUBE_API_KEY')})))
 step('YouTube OAuth (должно вывести muzalinAI)',
      lambda: yt.client().channels().list(part='snippet', mine=True).execute()['items'][0]['snippet']['title'])
-
+step('Новости RSS', lambda: str(len(news.fetch_news(load_config()['news_feeds']))) + ' новостей (хорошо, если больше 10)')
