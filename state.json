@@ -1,48 +1,34 @@
 {
-  "tg_offset": 207837874,
+  "tg_offset": 207837875,
   "current": {
-    "id": "12211917-short",
-    "kind": "short",
-    "status": "cancelled",
+    "id": "12211926-long",
+    "kind": "long",
+    "status": "await_topic",
     "topics": [
       {
-        "title": "AI Shopping Assistant: How Instinct Pulls Live Amazon Listings",
-        "angle": "Explains how the Instinct AI agent can access Amazon’s product database in real time to recommend and even purchase items for you.",
-        "why_now": "Instinct just became the first third‑party AI with approved Amazon listings access.",
-        "visual_idea": "Stock footage of a sleek AI avatar on a screen, scrolling Amazon product pages, and a user clicking ‘add to cart’, plus graphics of data flow lines.",
+        "title": "AI Safety Locks: Inside Anthropic’s New Claude Opus & Sonnet Models",
+        "angle": "How Anthropic’s new safety restrictions reshape the way large language models learn and are used by developers.",
+        "why_now": "Anthropic just released the models, sparking debate on AI safety.",
+        "visual_idea": "Data‑center aisles, engineers writing code, abstract AI‑brain graphics, scales of ethics, and close‑ups of model dashboards.",
         "kind": "news",
-        "source_url": "https://www.theverge.com/tech/1060096/amazon-shopping-instinct-ai-agent-integration",
-        "source_title": "Instinct is the first AI agent given access to Amazon listings",
-        "source_summary": "Instinct has forged a partnership with Amazon that allows its AI agent to include Amazon listings in product recommendations. That makes Instinct the first third-party personal AI assistant to offer an approved Amazon shopping integration, after Amazon blocked other agents from shopping on its platform, including Meta's Muse. It's a significant achievement for Instinct, which […]"
+        "source_url": "https://www.theverge.com/ai-artificial-intelligence/1060317/claude-opus-sonnet-5-6-ai-restrictions",
+        "source_title": "Anthropic debuts new models with controversial restrictions on AI research",
+        "source_summary": "On Monday, Anthropic introduced two new models - Claude Opus 5.6 and Claude Sonnet 5.6 - and described them as \"smarter models for everyday coding and professional work.\" But the biggest news about the model releases was arguably announced days before: Anthropic is blocking its models from helping with more forms of AI research than […]"
       },
       {
-        "title": "Why Tiny Bluetooth Speakers Pack Big Bass",
-        "angle": "A tiny passive‑radiator inside the speaker turns minute vibrations into deep low‑frequency sound without a large driver.",
-        "why_now": "Viral water‑test videos have viewers curious about how such small speakers sound so powerful.",
-        "visual_idea": "Close‑up of a compact Bluetooth speaker, animation of a diaphragm and passive radiator moving, sound‑wave graphics illustrating bass amplification."
+        "title": "Resonant Wireless Charging: How Energy Leaps Without Wires",
+        "angle": "The physics of magnetic resonance lets power jump across air, powering devices without direct contact.",
+        "why_now": "Wireless chargers are now common in homes and cars, yet most users don’t know how they work.",
+        "visual_idea": "Close‑ups of coil pads, phones being placed on them, animated electromagnetic field lines, slow‑motion shots of water‑repellent surfaces, and futuristic car interiors with charging pads."
       },
       {
-        "title": "How Your Phone’s Gyroscope Keeps Video Smooth",
-        "angle": "MEMS gyroscopes detect rotation and feed data to software that instantly counter‑rotates each frame, stabilizing shaky footage.",
-        "why_now": "Short‑form creators need instant video stabilization for viral clips.",
-        "visual_idea": "Footage of a hand‑held shaky video that transforms into smooth video, close‑ups of a tiny gyroscope chip, and animated vector diagrams showing rotation correction."
+        "title": "Matter, Thread & Zigbee: The Secret Language of Smart Homes",
+        "angle": "How competing wireless standards converge under Matter to create a universal smart‑home ecosystem.",
+        "why_now": "Matter just launched, promising interoperability across brands.",
+        "visual_idea": "Montage of smart bulbs, thermostats, door locks, and hubs; graphics showing protocol logos linking together; home interiors with devices syncing, plus stock footage of engineers testing connectivity."
       }
     ],
-    "created": 1797880635.7884715,
-    "topic": {
-      "title": "AI Shopping Assistant: How Instinct Pulls Live Amazon Listings",
-      "angle": "Explains how the Instinct AI agent can access Amazon’s product database in real time to recommend and even purchase items for you.",
-      "why_now": "Instinct just became the first third‑party AI with approved Amazon listings access.",
-      "visual_idea": "Stock footage of a sleek AI avatar on a screen, scrolling Amazon product pages, and a user clicking ‘add to cart’, plus graphics of data flow lines.",
-      "kind": "news",
-      "source_url": "https://www.theverge.com/tech/1060096/amazon-shopping-instinct-ai-agent-integration",
-      "source_title": "Instinct is the first AI agent given access to Amazon listings",
-      "source_summary": "Instinct has forged a partnership with Amazon that allows its AI agent to include Amazon listings in product recommendations. That makes Instinct the first third-party personal AI assistant to offer an approved Amazon shopping integration, after Amazon blocked other agents from shopping on its platform, including Meta's Muse. It's a significant achievement for Instinct, which […]"
-    },
-    "video_id": "fgWKyvaqKEc",
-    "title": "Instinct AI: How It Pulls Live Amazon Listings for Real‑Time Shopping",
-    "description": "Instinct has become the first third‑party AI to tap Amazon’s live product catalog. Learn how the assistant fetches up‑to‑the‑minute listings, shows personalized recommendations, and lets you finish the purchase safely on Amazon.\n\n#AI #Shopping #Amazon #Tech #Shorts\n\nSource: https://www.theverge.com/tech/1060096/amazon-shopping-instinct-ai-agent-integration",
-    "seconds": 63
+    "created": 1797881177.2041917
   },
   "history": [],
   "offered": [
@@ -54,6 +40,9 @@
     "MIMO Antennas: How Your Wi‑Fi Router Multiplies Speed",
     "AI Shopping Assistant: How Instinct Pulls Live Amazon Listings",
     "Why Tiny Bluetooth Speakers Pack Big Bass",
-    "How Your Phone’s Gyroscope Keeps Video Smooth"
+    "How Your Phone’s Gyroscope Keeps Video Smooth",
+    "AI Safety Locks: Inside Anthropic’s New Claude Opus & Sonnet Models",
+    "Resonant Wireless Charging: How Energy Leaps Without Wires",
+    "Matter, Thread & Zigbee: The Secret Language of Smart Homes"
   ]
 }
