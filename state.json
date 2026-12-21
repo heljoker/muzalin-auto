@@ -1,9 +1,9 @@
 {
-  "tg_offset": 207837853,
+  "tg_offset": 207837854,
   "current": {
     "id": "12210857-short",
     "kind": "short",
-    "status": "await_topic",
+    "status": "failed",
     "topics": [
       {
         "title": "Why Your Phone Battery Dies in the Cold",
@@ -24,7 +24,13 @@
         "visual_idea": "Microwave ovens running with food inside, chocolate or cheese melting in uneven patterns, rotating glass turntables, and steam rising."
       }
     ],
-    "created": 1797843430.4479957
+    "created": 1797843430.4479957,
+    "topic": {
+      "title": "How Foldable Phone Screens Bend Without Breaking",
+      "angle": "Ultra-thin glass and flexible OLED layers spread mechanical stress across polymer films, letting the screen fold thousands of times without cracking like ordinary glass.",
+      "why_now": "Foldable phones are now widely sold consumer devices, and people constantly wonder how the screen survives daily folding.",
+      "visual_idea": "Footage of foldable phones opening and closing, factory bending tests, thin material layers, and hinge mechanisms."
+    }
   },
   "history": []
 }
