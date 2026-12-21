@@ -1,36 +1,30 @@
 {
-  "tg_offset": 207837839,
+  "tg_offset": 207837853,
   "current": {
-    "id": "12210418-short",
+    "id": "12210857-short",
     "kind": "short",
-    "status": "failed",
+    "status": "await_topic",
     "topics": [
       {
-        "title": "Why Chainsaws Stop in a Split Second",
-        "angle": "An inertia-activated chain brake stops the spinning chain within milliseconds after kickback to protect the operator.",
-        "why_now": "The Chainsaw Man trailer is trending across the US and Europe, driving search interest in real chainsaws.",
-        "visual_idea": "Stock footage of chainsaws cutting wood, slow-motion chain close-ups, hand-guard brake mechanisms, and a simple animation of the inertia mass."
+        "title": "Why Your Phone Battery Dies in the Cold",
+        "angle": "Cold temperatures slow the chemical reactions inside lithium-ion batteries, reducing their ability to deliver power until they warm back up.",
+        "why_now": "Winter in the US and Europe makes sudden phone battery drain a common, relatable problem viewers want explained.",
+        "visual_idea": "Stock footage of smartphones outdoors in snowy weather, close-ups of battery percentage dropping, thermometers, and hands warming a phone."
       },
       {
-        "title": "How Qi2 Magnets Snap Your Phone Into Place",
-        "angle": "A ring of magnets plus a communication chip aligns the charging coil exactly so wireless power transfers efficiently.",
-        "why_now": "Qi2 magnetic charging is becoming a standard on new smartphones and accessories across major markets.",
-        "visual_idea": "Smartphones snapping onto wireless chargers, close-ups of magnetic rings, charging coils, and animated magnetic field lines."
+        "title": "How Foldable Phone Screens Bend Without Breaking",
+        "angle": "Ultra-thin glass and flexible OLED layers spread mechanical stress across polymer films, letting the screen fold thousands of times without cracking like ordinary glass.",
+        "why_now": "Foldable phones are now widely sold consumer devices, and people constantly wonder how the screen survives daily folding.",
+        "visual_idea": "Footage of foldable phones opening and closing, factory bending tests, thin material layers, and hinge mechanisms."
       },
       {
-        "title": "What Makes Your Game Controller Rumble",
-        "angle": "An off-center spinning motor or linear actuator turns game signals into physical vibrations you feel in your hands.",
-        "why_now": "Gaming content dominates current trending lists, and controller haptics keep improving with every new console generation.",
-        "visual_idea": "Game controllers vibrating on desks, slow-motion motor close-ups, gamepad teardown footage, and an animation of an eccentric weight spinning."
+        "title": "The Hidden Physics Behind Microwave Hot Spots",
+        "angle": "Microwave ovens form standing waves that concentrate energy in certain spots, so food heats unevenly unless a turntable moves it through hot and cold zones.",
+        "why_now": "Microwaves are used every day, yet uneven heating remains a familiar frustration that a simple physics explanation solves.",
+        "visual_idea": "Microwave ovens running with food inside, chocolate or cheese melting in uneven patterns, rotating glass turntables, and steam rising."
       }
     ],
-    "created": 1797826693.198334,
-    "topic": {
-      "title": "Why Chainsaws Stop in a Split Second",
-      "angle": "An inertia-activated chain brake stops the spinning chain within milliseconds after kickback to protect the operator.",
-      "why_now": "The Chainsaw Man trailer is trending across the US and Europe, driving search interest in real chainsaws.",
-      "visual_idea": "Stock footage of chainsaws cutting wood, slow-motion chain close-ups, hand-guard brake mechanisms, and a simple animation of the inertia mass."
-    }
+    "created": 1797843430.4479957
   },
   "history": []
 }
