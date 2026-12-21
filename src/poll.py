@@ -2,9 +2,10 @@
 import traceback
 
 import pipeline
+import send_topics
 import tg
 import yt
-from common import NL, env, load_config, load_state, log, save_state
+from common import BTN_LONG, BTN_SHORT, NL, env, load_config, load_state, log, save_state
 
 def watch_url(job):
     base = 'https://youtube.com/watch?v=' if job.get('kind') == 'long' else 'https://youtube.com/shorts/'
