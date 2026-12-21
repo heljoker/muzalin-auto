@@ -1,9 +1,9 @@
 {
-  "tg_offset": 207837867,
+  "tg_offset": 207837868,
   "current": {
     "id": "12211912-short",
     "kind": "short",
-    "status": "await_topic",
+    "status": "producing",
     "topics": [
       {
         "title": "Always‑On USB Ports: The Hidden Battery Drain Explained",
@@ -28,7 +28,17 @@
         "visual_idea": "Modern router emitting signal waves, animated beams reaching multiple devices, overlay of data streams splitting and recombining."
       }
     ],
-    "created": 1797880359.9643335
+    "created": 1797880359.9643335,
+    "topic": {
+      "title": "Always‑On USB Ports: The Hidden Battery Drain Explained",
+      "angle": "Even when your laptop is asleep, USB ports can keep drawing power, and here's why.",
+      "why_now": "Viewers are noticing battery loss after recent laptop updates.",
+      "visual_idea": "Laptop on a desk with illuminated USB ports, close‑up of power icon draining, animated diagram showing current flow from ports to battery.",
+      "kind": "news",
+      "source_url": "https://www.engadget.com/2345590/can-always-on-usb-ports-drain-laptop-battery/",
+      "source_title": "Can 'always-on' USB ports drain your laptop's battery?",
+      "source_summary": "Many laptops have USB ports that are always delivering power, even when your machine is asleep. Here's how to stop them from draining your PC's battery."
+    }
   },
   "history": [],
   "offered": [
