@@ -1,36 +1,39 @@
 {
-  "tg_offset": 207837863,
+  "tg_offset": 207837864,
   "current": {
-    "id": "12211024-short",
+    "id": "12211900-short",
     "kind": "short",
-    "status": "failed",
+    "status": "await_topic",
     "topics": [
       {
-        "title": "The secret chip inside your car key fob",
-        "angle": "How a tiny antenna transmits a coded signal to start your car instantly",
-        "why_now": "Most drivers use key fobs daily without knowing how they work",
-        "visual_idea": "Macro footage of a key fob’s circuit board with animated radio signal"
+        "title": "Hidden Battery Drains: The Truth About Always‑On USB Ports",
+        "angle": "Reveal how always‑on USB ports keep power flowing even when the laptop sleeps, and how to stop it.",
+        "why_now": "Recent concerns about laptop battery life are trending.",
+        "visual_idea": "Close‑ups of laptop USB ports, a laptop entering sleep mode, animated power‑flow graphics, and a battery meter dropping.",
+        "kind": "news",
+        "source_url": "https://www.engadget.com/2345590/can-always-on-usb-ports-drain-laptop-battery/",
+        "source_title": "Can 'always-on' USB ports drain your laptop's battery?",
+        "source_summary": "Many laptops have USB ports that are always delivering power, even when your machine is asleep. Here's how to stop them from draining your PC's battery."
       },
       {
-        "title": "How noise-canceling headphones silence the world",
-        "angle": "They create opposite sound waves that cancel noise before it reaches your ear",
-        "why_now": "With commutes and remote work, people want to understand their daily tech",
-        "visual_idea": "Animated sound waves crossing, headphone cross-section, and microphone visuals"
+        "title": "How a Magnetron Turns Electricity Into Microwaves",
+        "angle": "Explain the simple physics behind the magnetron that cooks your food in seconds.",
+        "why_now": "Microwaves are everyday but the mechanism is rarely understood.",
+        "visual_idea": "Footage of a microwave interior, animated electron paths around a magnetron, rotating fan, and food heating up with steam."
       },
       {
-        "title": "The tiny computer inside your microwave",
-        "angle": "Inverters and sensors adjust power in real time for perfectly even heating",
-        "why_now": "Modern microwaves replace dials with programmable precision cooking",
-        "visual_idea": "Safe schematic animation of microwave internals, timer countdown, food heating"
+        "title": "The Secret of Magnetic Fast‑Charging: How a Phone Talks to Its Charger",
+        "angle": "Show how the phone and charger exchange data to boost voltage, making charging 2‑3× faster.",
+        "why_now": "Fast charging is a hot feature on new flagship phones like the S27 Ultra.",
+        "visual_idea": "Phone on a charger, animated handshake icons representing data exchange, rising voltage numbers, and a battery icon filling rapidly."
       }
     ],
-    "created": 1797848679.6704001,
-    "topic": {
-      "title": "The secret chip inside your car key fob",
-      "angle": "How a tiny antenna transmits a coded signal to start your car instantly",
-      "why_now": "Most drivers use key fobs daily without knowing how they work",
-      "visual_idea": "Macro footage of a key fob’s circuit board with animated radio signal"
-    }
+    "created": 1797879618.5054307
   },
-  "history": []
+  "history": [],
+  "offered": [
+    "Hidden Battery Drains: The Truth About Always‑On USB Ports",
+    "How a Magnetron Turns Electricity Into Microwaves",
+    "The Secret of Magnetic Fast‑Charging: How a Phone Talks to Its Charger"
+  ]
 }
