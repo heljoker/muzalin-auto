@@ -1,30 +1,30 @@
 {
   "tg_offset": 207837857,
   "current": {
-    "id": "12210943-short",
+    "id": "12210952-short",
     "kind": "short",
     "status": "await_topic",
     "topics": [
       {
-        "title": "The Invisible Part That Makes Your Light Switch Last Years",
-        "angle": "Inside every light switch is a self-cleaning metal strip that silently extends its lifespan.",
-        "why_now": "Videos revealing hidden features in everyday objects consistently gain traction in tech explainers.",
-        "visual_idea": "Slow-motion close-up of a switch mechanism, animated cross-section of internal contacts, generic hardware store footage."
+        "title": "The hidden engineering inside mystery tech boxes",
+        "angle": "Teardown culture reveals the surprising circuits and components packed into viral gadgets",
+        "why_now": "Mystery tech box videos are trending, sparking curiosity about what's inside",
+        "visual_idea": "Hands opening a box, macro shots of circuit boards, animated component labels and schematic overlays"
       },
       {
-        "title": "The WWII Invention Behind Your Wireless Charger",
-        "angle": "A 1940s magnetic resonance design quietly powers every wireless charging pad today.",
-        "why_now": "The origin story of wireless charging remains a surprisingly persistent search topic.",
-        "visual_idea": "Stock footage of a wireless charging pad, animation of magnetic field lines, historical tech photos with subtle overlays."
+        "title": "How Minecraft redstone mirrors real-world automation",
+        "angle": "The logic gates and circuits in Minecraft share striking similarities with actual engineering principles",
+        "why_now": "Minecraft's lasting popularity keeps redstone engineering discussions active online",
+        "visual_idea": "Stock footage of real-world conveyor belts, robotic arms and 3D gear animations with on-screen parallels to Minecraft redstone contraptions"
       },
       {
-        "title": "Why Your Toaster Has a Metal Tab You've Never Noticed",
-        "angle": "That tiny tab is a bi-metallic strip that bends exactly when toast reaches the perfect crispness.",
-        "why_now": "Home appliance how-it-works videos maintain steady weekly viewership.",
-        "visual_idea": "Close-up of a toaster's interior, animation of a bi-metallic strip bending, kitchen timer graphics."
+        "title": "How noise-cancelling headphones use destructive interference",
+        "angle": "They achieve silence by inverting sound waves, a physics trick that can be visualized with wave animations",
+        "why_now": "Headphone technology remains a daily talking point as new models launch regularly",
+        "visual_idea": "Animated sound waves, headphone cross-sections, noise-meter visuals and wave cancellation demonstrations"
       }
     ],
-    "created": 1797846189.6569135
+    "created": 1797846759.2936754
   },
   "history": []
 }
