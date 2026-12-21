@@ -1,30 +1,30 @@
 {
-  "tg_offset": 207837861,
+  "tg_offset": 207837862,
   "current": {
-    "id": "12211002-short",
+    "id": "12211024-short",
     "kind": "short",
     "status": "await_topic",
     "topics": [
       {
-        "title": "How Your Phone’s Silent Switch Actually Works",
-        "angle": "A tiny mechanical slider physically breaks the audio circuit, independent of software mute functions.",
-        "why_now": "Silent mode is universally used, yet few know the hardware secret behind it, making it a reliable evergreen explain.",
-        "visual_idea": "Macro stock footage of a smartphone internal circuit board, highlighting the silent switch slider, with animated arrows showing the circuit break."
+        "title": "The secret chip inside your car key fob",
+        "angle": "How a tiny antenna transmits a coded signal to start your car instantly",
+        "why_now": "Most drivers use key fobs daily without knowing how they work",
+        "visual_idea": "Macro footage of a key fob’s circuit board with animated radio signal"
       },
       {
-        "title": "The Tiny Spring That Makes Your Pen Write (and Stop)",
-        "angle": "A steel ball and spring system seals the pen tip when capped, controlling ink flow through simple mechanical pressure.",
-        "why_now": "The ballpoint pen is the most common writing tool; revealing its hidden mechanism offers an instant 'wow' moment.",
-        "visual_idea": "Slow-motion stock footage of a pen being capped and uncapped, overlaid with an animated cross-section of the ball and spring action."
+        "title": "How noise-canceling headphones silence the world",
+        "angle": "They create opposite sound waves that cancel noise before it reaches your ear",
+        "why_now": "With commutes and remote work, people want to understand their daily tech",
+        "visual_idea": "Animated sound waves crossing, headphone cross-section, and microphone visuals"
       },
       {
-        "title": "How Wi‑Fi Signals Cross Your Home’s Walls",
-        "angle": "Radio waves at 2.4 GHz pass through drywall and wood but are blocked by water and metal, explaining everyday dead zones.",
-        "why_now": "With more people working remotely, understanding Wi‑Fi physics helps optimize existing networks without new purchases.",
-        "visual_idea": "Animated 3D visualization of radio waves traveling through a virtual home model, highlighting which materials block or pass the signal."
+        "title": "The tiny computer inside your microwave",
+        "angle": "Inverters and sensors adjust power in real time for perfectly even heating",
+        "why_now": "Modern microwaves replace dials with programmable precision cooking",
+        "visual_idea": "Safe schematic animation of microwave internals, timer countdown, food heating"
       }
     ],
-    "created": 1797847374.3174129
+    "created": 1797848679.6704001
   },
   "history": []
 }
