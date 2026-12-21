@@ -62,7 +62,23 @@ def on_message(msg, cfg, state):
         return
     text = (msg.get('text') or '').strip()
     job = state.get('current')
-    if text.startswith('/status'):
+    if text.startswith('/start') or text.startswith('/menu'):
+        tg.send_menu('Кнопки принудительного запуска включены. Нажмите одну из них: темы придут в течение 10-20 минут.')
+    elif text == BTN_SHORT or text.startswith('/short'):
+        tg.send('Принято: запускаю подбор тем для шортса.')
+        if send_topics.offer_topics('short', cfg, state):
+            save_state(state)
+    elif text == BTN_LONG or text.startswith('/long'):
+        tg.send('Принято: запускаю подбор тем для длинного видео.')
+        if send_topics.offer_topics('long', cfg, state):
+            save_state(state)
+    elif text.startswith('/reset'):
+        if job and job['status'] in ('await_topic', 'producing', 'await_approval', 'await_insert'):
+            job['status'] = 'cancelled'
+            tg.send('Текущая задача сброшена. Если видео уже загружено на YouTube, оно осталось приватным: удалите его в Studio.')
+        else:
+            tg.send('Сбрасывать нечего.')
+    elif text.startswith('/status'):
         tg.send('Статус: ' + (job['status'] if job else 'нет активной задачи'))
     elif text.startswith('/insert') or text.startswith('/noinsert'):
         # Только для длинных роликов (раздел 13): ваша вставка и запуск сборки
@@ -79,7 +95,6 @@ def on_message(msg, cfg, state):
                 tg.send('Ошибка сборки:' + NL + traceback.format_exc()[-1500:])
         else:
             tg.send('Сейчас нет длинного ролика, ожидающего вставки.')
-
 def main():
     cfg = load_config()
     state = load_state()
