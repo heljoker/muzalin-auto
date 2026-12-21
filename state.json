@@ -1,9 +1,9 @@
 {
-  "tg_offset": 207837855,
+  "tg_offset": 207837856,
   "current": {
     "id": "12210916-short",
     "kind": "short",
-    "status": "await_topic",
+    "status": "failed",
     "topics": [
       {
         "title": "The Tiny Hole on Your Earphones: What It Actually Does",
@@ -24,7 +24,13 @@
         "visual_idea": "Slow-motion stock footage of a bottle opener levering a cap, exploded-animation of the pivot mechanism, workshop background."
       }
     ],
-    "created": 1797844612.1998856
+    "created": 1797844612.1998856,
+    "topic": {
+      "title": "The Tiny Hole on Your Earphones: What It Actually Does",
+      "angle": "That small hole is a precision-engineered vent that equalizes air pressure for consistent sound quality.",
+      "why_now": "Earphone designs trend seasonally, but this acoustic principle is timeless and frequently searched.",
+      "visual_idea": "Close-up stock footage of earphone speaker mesh, animated air-pressure diagram, hands placing earbuds."
+    }
   },
   "history": []
 }
