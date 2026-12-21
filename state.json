@@ -1,9 +1,9 @@
 {
-  "tg_offset": 207837862,
+  "tg_offset": 207837863,
   "current": {
     "id": "12211024-short",
     "kind": "short",
-    "status": "await_topic",
+    "status": "failed",
     "topics": [
       {
         "title": "The secret chip inside your car key fob",
@@ -24,7 +24,13 @@
         "visual_idea": "Safe schematic animation of microwave internals, timer countdown, food heating"
       }
     ],
-    "created": 1797848679.6704001
+    "created": 1797848679.6704001,
+    "topic": {
+      "title": "The secret chip inside your car key fob",
+      "angle": "How a tiny antenna transmits a coded signal to start your car instantly",
+      "why_now": "Most drivers use key fobs daily without knowing how they work",
+      "visual_idea": "Macro footage of a key fob’s circuit board with animated radio signal"
+    }
   },
   "history": []
 }
