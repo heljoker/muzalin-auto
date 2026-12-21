@@ -1,6 +1,6 @@
 channel_name: muzalinAI
 # Ниша: одна фраза на английском. Заполните после раздела 8.
-niche: 'new gadgets and everyday technology explained: what is new in consumer tech and engineering, and how common machines and inventions work'
+niche: 'new gadgets and everyday technology explained: what is new in consumer tech and engineering, how it works, and how common machines and inventions work'
 news_feeds:
   - https://www.theverge.com/rss/index.xml
   - https://feeds.arstechnica.com/arstechnica/index
@@ -19,7 +19,7 @@ llm_models:
 # Свой предохранитель: не больше стольких запросов в сутки (лимит бесплатных моделей OpenRouter 50)
 llm_daily_cap: 40
 # Сколько попыток (разных моделей) на один вызов; неудачные тоже тратят суточный лимит
-llm_max_attempts: 4
+llm_max_attempts: 5
 # true = не отправлять запросы провайдерам, которые могут обучаться на них (моделей станет меньше)
 llm_deny_training: false
 # Регионы для списка трендов YouTube
