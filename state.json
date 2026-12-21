@@ -1,30 +1,30 @@
 {
-  "tg_offset": 207837857,
+  "tg_offset": 207837861,
   "current": {
-    "id": "12210952-short",
+    "id": "12211002-short",
     "kind": "short",
     "status": "await_topic",
     "topics": [
       {
-        "title": "The hidden engineering inside mystery tech boxes",
-        "angle": "Teardown culture reveals the surprising circuits and components packed into viral gadgets",
-        "why_now": "Mystery tech box videos are trending, sparking curiosity about what's inside",
-        "visual_idea": "Hands opening a box, macro shots of circuit boards, animated component labels and schematic overlays"
+        "title": "How Your Phone’s Silent Switch Actually Works",
+        "angle": "A tiny mechanical slider physically breaks the audio circuit, independent of software mute functions.",
+        "why_now": "Silent mode is universally used, yet few know the hardware secret behind it, making it a reliable evergreen explain.",
+        "visual_idea": "Macro stock footage of a smartphone internal circuit board, highlighting the silent switch slider, with animated arrows showing the circuit break."
       },
       {
-        "title": "How Minecraft redstone mirrors real-world automation",
-        "angle": "The logic gates and circuits in Minecraft share striking similarities with actual engineering principles",
-        "why_now": "Minecraft's lasting popularity keeps redstone engineering discussions active online",
-        "visual_idea": "Stock footage of real-world conveyor belts, robotic arms and 3D gear animations with on-screen parallels to Minecraft redstone contraptions"
+        "title": "The Tiny Spring That Makes Your Pen Write (and Stop)",
+        "angle": "A steel ball and spring system seals the pen tip when capped, controlling ink flow through simple mechanical pressure.",
+        "why_now": "The ballpoint pen is the most common writing tool; revealing its hidden mechanism offers an instant 'wow' moment.",
+        "visual_idea": "Slow-motion stock footage of a pen being capped and uncapped, overlaid with an animated cross-section of the ball and spring action."
       },
       {
-        "title": "How noise-cancelling headphones use destructive interference",
-        "angle": "They achieve silence by inverting sound waves, a physics trick that can be visualized with wave animations",
-        "why_now": "Headphone technology remains a daily talking point as new models launch regularly",
-        "visual_idea": "Animated sound waves, headphone cross-sections, noise-meter visuals and wave cancellation demonstrations"
+        "title": "How Wi‑Fi Signals Cross Your Home’s Walls",
+        "angle": "Radio waves at 2.4 GHz pass through drywall and wood but are blocked by water and metal, explaining everyday dead zones.",
+        "why_now": "With more people working remotely, understanding Wi‑Fi physics helps optimize existing networks without new purchases.",
+        "visual_idea": "Animated 3D visualization of radio waves traveling through a virtual home model, highlighting which materials block or pass the signal."
       }
     ],
-    "created": 1797846759.2936754
+    "created": 1797847374.3174129
   },
   "history": []
 }
