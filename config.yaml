@@ -59,7 +59,9 @@ trend_category: '28'
 # Другие голоса: en-US-AriaNeural, en-US-GuyNeural, en-GB-RyanNeural
 tts_voice: en-US-AndrewNeural
 tts_rate: '+0%'
-tts_parallel: 4
+tts_parallel: 2
+# Запасные голоса: если основной отказал, весь ролик озвучивается следующим (один голос на ролик)
+tts_fallback_voices: [en-US-GuyNeural, en-US-AriaNeural, en-GB-RyanNeural]
 
 # Помечать ролики как содержащие синтетический контент
 synthetic_disclosure: true

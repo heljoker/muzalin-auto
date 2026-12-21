@@ -1,4 +1,4 @@
-# Озвучка Edge-TTS: каждая сцена отдельно (параллельно), слова получают тайминг для субтитров.
+# Озвучка: Edge-TTS (слова получают тайминг для субтитров), при отказе сервиса запасные голоса, затем gTTS.
 import asyncio
 import subprocess
 
@@ -23,22 +23,59 @@ async def _speak(text, voice, rate, out_path):
         raise RuntimeError('сервис озвучки вернул пустой файл')
     return words
 
-async def _speak_all(scenes, cfg, workdir):
-    sem = asyncio.Semaphore(max(1, int(cfg.get('tts_parallel', 4))))
+async def _speak_retry(i, sc, voice, rate, workdir, delays):
+    last = None
+    for k, pause in enumerate(delays):
+        try:
+            return await _speak(sc['narration'], voice, rate, workdir / ('a%02d.mp3' % i))
+        except Exception as e:
+            last = e
+            log('TTS', voice, 'сцена', i, 'попытка', k + 1, repr(e)[:120])
+            await asyncio.sleep(pause)
+    raise RuntimeError('сцена %d: %r' % (i, last))
+
+async def _edge_all(scenes, voice, cfg, workdir):
+    # Проход 1: немного параллельно. Проход 2: то, что не вышло, по одной сцене с длинными паузами
+    rate = cfg['tts_rate']
+    sem = asyncio.Semaphore(max(1, int(cfg.get('tts_parallel', 2))))
+    results = [None] * len(scenes)
 
     async def one(i, sc):
         async with sem:
-            last = None
-            for attempt in range(3):
-                try:
-                    return await _speak(sc['narration'], cfg['tts_voice'], cfg['tts_rate'], workdir / ('a%02d.mp3' % i))
-                except Exception as e:
-                    last = e
-                    log('TTS ошибка, сцена', i, 'попытка', attempt + 1, repr(e)[:200])
-                    await asyncio.sleep(2 * (attempt + 1))
-            raise RuntimeError('Озвучка не сработала для сцены %d: %r' % (i, last))
+            try:
+                results[i] = await _speak_retry(i, sc, voice, rate, workdir, (2, 5))
+            except Exception:
+                pass
 
-    return await asyncio.gather(*(one(i, sc) for i, sc in enumerate(scenes)))
+    await asyncio.gather(*(one(i, sc) for i, sc in enumerate(scenes)))
+    for i, sc in enumerate(scenes):
+        if results[i] is None:
+            await asyncio.sleep(5)
+            results[i] = await _speak_retry(i, sc, voice, rate, workdir, (8, 15, 30))
+    return results
+
+def _gtts_all(scenes, workdir):
+    # Запасной движок: Google Translate TTS. Без таймингов слов (субтитры делятся поровну), голос проще
+    from gtts import gTTS
+    for i, sc in enumerate(scenes):
+        gTTS(sc['narration'], lang='en', tld='com').save(str(workdir / ('a%02d.mp3' % i)))
+    return [[] for _ in scenes]
+
+def _synth_any(scenes, cfg, workdir):
+    voices = [cfg['tts_voice']] + [v for v in (cfg.get('tts_fallback_voices') or []) if v != cfg['tts_voice']]
+    last = None
+    for voice in voices:
+        try:
+            log('Озвучка Edge-TTS, голос', voice)
+            return asyncio.run(_edge_all(scenes, voice, cfg, workdir))
+        except Exception as e:
+            last = e
+            log('Голос', voice, 'не сработал:', repr(e)[:200])
+    log('Edge-TTS недоступен, пробую gTTS')
+    try:
+        return _gtts_all(scenes, workdir)
+    except Exception as e:
+        raise RuntimeError('Озвучка недоступна: Edge-TTS (%r) и gTTS (%r)' % (last, e))
 
 def duration(path):
     out = subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
@@ -46,7 +83,7 @@ def duration(path):
     return float(out.decode().strip())
 
 def synth_scenes(scenes, cfg, workdir):
-    all_words_per_scene = asyncio.run(_speak_all(scenes, cfg, workdir))
+    all_words_per_scene = _synth_any(scenes, cfg, workdir)
     durs, all_words, files = [], [], []
     t0 = 0.0
     for i, (sc, words) in enumerate(zip(scenes, all_words_per_scene)):

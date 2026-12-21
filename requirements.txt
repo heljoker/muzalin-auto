@@ -1,7 +1,7 @@
 requests
 pyyaml
 edge-tts>=7.0.0
+gTTS
 google-api-python-client
 google-auth-oauthlib
 google-auth-httplib2
-
