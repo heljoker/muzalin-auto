@@ -1,9 +1,9 @@
 {
-  "tg_offset": 207837869,
+  "tg_offset": 207837870,
   "current": {
     "id": "12211917-short",
     "kind": "short",
-    "status": "await_topic",
+    "status": "producing",
     "topics": [
       {
         "title": "AI Shopping Assistant: How Instinct Pulls Live Amazon Listings",
@@ -28,7 +28,17 @@
         "visual_idea": "Footage of a hand‑held shaky video that transforms into smooth video, close‑ups of a tiny gyroscope chip, and animated vector diagrams showing rotation correction."
       }
     ],
-    "created": 1797880635.7884715
+    "created": 1797880635.7884715,
+    "topic": {
+      "title": "AI Shopping Assistant: How Instinct Pulls Live Amazon Listings",
+      "angle": "Explains how the Instinct AI agent can access Amazon’s product database in real time to recommend and even purchase items for you.",
+      "why_now": "Instinct just became the first third‑party AI with approved Amazon listings access.",
+      "visual_idea": "Stock footage of a sleek AI avatar on a screen, scrolling Amazon product pages, and a user clicking ‘add to cart’, plus graphics of data flow lines.",
+      "kind": "news",
+      "source_url": "https://www.theverge.com/tech/1060096/amazon-shopping-instinct-ai-agent-integration",
+      "source_title": "Instinct is the first AI agent given access to Amazon listings",
+      "source_summary": "Instinct has forged a partnership with Amazon that allows its AI agent to include Amazon listings in product recommendations. That makes Instinct the first third-party personal AI assistant to offer an approved Amazon shopping integration, after Amazon blocked other agents from shopping on its platform, including Meta's Muse. It's a significant achievement for Instinct, which […]"
+    }
   },
   "history": [],
   "offered": [
