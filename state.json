@@ -1,36 +1,30 @@
 {
-  "tg_offset": 207837856,
+  "tg_offset": 207837857,
   "current": {
-    "id": "12210916-short",
+    "id": "12210943-short",
     "kind": "short",
-    "status": "failed",
+    "status": "await_topic",
     "topics": [
       {
-        "title": "The Tiny Hole on Your Earphones: What It Actually Does",
-        "angle": "That small hole is a precision-engineered vent that equalizes air pressure for consistent sound quality.",
-        "why_now": "Earphone designs trend seasonally, but this acoustic principle is timeless and frequently searched.",
-        "visual_idea": "Close-up stock footage of earphone speaker mesh, animated air-pressure diagram, hands placing earbuds."
+        "title": "The Invisible Part That Makes Your Light Switch Last Years",
+        "angle": "Inside every light switch is a self-cleaning metal strip that silently extends its lifespan.",
+        "why_now": "Videos revealing hidden features in everyday objects consistently gain traction in tech explainers.",
+        "visual_idea": "Slow-motion close-up of a switch mechanism, animated cross-section of internal contacts, generic hardware store footage."
       },
       {
-        "title": "How Gallium Nitride Chargers Beat Old Brick Designs",
-        "angle": "GaN semiconductors allow chargers to be 50% smaller while running cooler through more efficient electricity conversion.",
-        "why_now": "Fast-charging phones and laptops make GaN a standard upgrade people research weekly.",
-        "visual_idea": "Stock footage comparing old bulky chargers vs new compact ones, animated circuit paths, glowing electricity flow."
+        "title": "The WWII Invention Behind Your Wireless Charger",
+        "angle": "A 1940s magnetic resonance design quietly powers every wireless charging pad today.",
+        "why_now": "The origin story of wireless charging remains a surprisingly persistent search topic.",
+        "visual_idea": "Stock footage of a wireless charging pad, animation of magnetic field lines, historical tech photos with subtle overlays."
       },
       {
-        "title": "The Simple Invention That Lets You Open Any Bottle Hands-Free",
-        "angle": "A bottle opener's pivot point acts as a lever, multiplying hand force by up to 10x to pop lids effortlessly.",
-        "why_now": "Everyday carry trends and DIY videos keep interest in simple tool mechanics high year-round.",
-        "visual_idea": "Slow-motion stock footage of a bottle opener levering a cap, exploded-animation of the pivot mechanism, workshop background."
+        "title": "Why Your Toaster Has a Metal Tab You've Never Noticed",
+        "angle": "That tiny tab is a bi-metallic strip that bends exactly when toast reaches the perfect crispness.",
+        "why_now": "Home appliance how-it-works videos maintain steady weekly viewership.",
+        "visual_idea": "Close-up of a toaster's interior, animation of a bi-metallic strip bending, kitchen timer graphics."
       }
     ],
-    "created": 1797844612.1998856,
-    "topic": {
-      "title": "The Tiny Hole on Your Earphones: What It Actually Does",
-      "angle": "That small hole is a precision-engineered vent that equalizes air pressure for consistent sound quality.",
-      "why_now": "Earphone designs trend seasonally, but this acoustic principle is timeless and frequently searched.",
-      "visual_idea": "Close-up stock footage of earphone speaker mesh, animated air-pressure diagram, hands placing earbuds."
-    }
+    "created": 1797846189.6569135
   },
   "history": []
 }
