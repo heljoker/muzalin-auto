@@ -1,40 +1,74 @@
 channel_name: muzalinAI
-# Ниша: одна фраза на английском. Заполните после раздела 8.
+# Ниша: одна фраза на английском.
 niche: 'new gadgets and everyday technology explained: what is new in consumer tech and engineering, how it works, and how common machines and inventions work'
+
+# --- Источники новинок (RSS). Факты о новинках берутся только из текста статьи ---
 news_feeds:
   - https://www.theverge.com/rss/index.xml
   - https://feeds.arstechnica.com/arstechnica/index
   - https://www.engadget.com/rss.xml
   - https://newatlas.com/index.rss
 news_max_age_hours: 96
-# --- Нейросеть для сценариев: OpenRouter, только бесплатные модели (раздел 5.9) ---
-# Модели по приоритету. Id берите на openrouter.ai/models (фильтр Free): список часто меняется.
-# Если все перечисленные недоступны, код сам поищет бесплатные (последний запасной вариант).
-# Gemini напрямую (бесплатный ключ AI Studio): по приоритету. Актуальные имена смотрите в AI Studio.
-gemini_models:
-  - gemini-3.6-flash
-  - gemini-3.5-flash-lite
-llm_models:
-  - google/gemma-4-31b-it:free
-  - nvidia/nemotron-3.5-lightning:free
-# Свой предохранитель: не больше стольких запросов в сутки (лимит бесплатных моделей OpenRouter 50)
-llm_daily_cap: 40
-# Сколько попыток (разных моделей) на один вызов; неудачные тоже тратят суточный лимит
-llm_max_attempts: 6
-# true = не отправлять запросы провайдерам, которые могут обучаться на них (моделей станет меньше)
-llm_deny_training: false
-# Регионы для списка трендов YouTube
+
+# --- Нейросеть: цепочка бесплатных провайдеров (OpenAI-совместимый API) ---
+# Работают только те, чей ключ добавлен в GitHub Secrets (key_env). Порядок = приоритет.
+# Если указанных моделей уже нет, код сам запросит у провайдера список и подберёт замену.
+# daily_cap: свой предохранитель запросов в сутки (у OpenRouter лимит бесплатных моделей 50).
+llm_providers:
+  - name: cerebras
+    base_url: https://api.cerebras.ai/v1
+    key_env: CEREBRAS_API_KEY
+    models: [gpt-oss-120b, qwen-3-235b-a22b-instruct-2507, llama-3.3-70b]
+  - name: mistral
+    base_url: https://api.mistral.ai/v1
+    key_env: MISTRAL_API_KEY
+    models: [mistral-large-latest, mistral-small-latest]
+  - name: cloudflare
+    base_url: https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1
+    key_env: CLOUDFLARE_API_TOKEN
+    models: ['@cf/openai/gpt-oss-120b', '@cf/meta/llama-3.3-70b-instruct-fp8-fast']
+  - name: groq
+    base_url: https://api.groq.com/openai/v1
+    key_env: GROQ_API_KEY
+    models: [openai/gpt-oss-120b, llama-3.3-70b-versatile]
+  - name: openrouter
+    base_url: https://openrouter.ai/api/v1
+    key_env: OPENROUTER_API_KEY
+    daily_cap: 40
+    models: [openai/gpt-oss-120b:free, google/gemma-4-31b-it:free, nvidia/nemotron-3.5-lightning:free]
+# Максимум токенов в ответе (моделям с рассуждением нужен запас)
+llm_max_tokens: 6000
+
+# --- Расписание (время UTC; 03:00 UTC = 10:00 по Бангкоку и Томску) ---
+# Бот сам присылает темы в это время, пока работает цикл poll.
+schedule:
+  topics_hour_utc: 3
+  topics_minute_utc: 0
+  # Если бот был недоступен в назначенное время, темы придут при первом запуске в течение стольких часов
+  catchup_hours: 8
+  # Дни недели, когда утром вместо шортса предлагается длинное видео (0 = понедельник). Пусто = только шортсы
+  long_weekdays: []
+
+# --- Тренды YouTube ---
+# Регионы для списка трендов
 regions: [US, GB, DE]
-# Голос озвучки. Другие: en-US-AriaNeural, en-US-GuyNeural, en-GB-RyanNeural
+# Категория трендов: 28 = Science & Tech (ближе к нише). Пусто = все категории
+trend_category: '28'
+
+# --- Озвучка ---
+# Другие голоса: en-US-AriaNeural, en-US-GuyNeural, en-GB-RyanNeural
 tts_voice: en-US-AndrewNeural
 tts_rate: '+0%'
-# Помечать ролики как содержащие синтетический контент (см. раздел 3.6)
+tts_parallel: 4
+
+# Помечать ролики как содержащие синтетический контент
 synthetic_disclosure: true
 # Категория YouTube: 22 = People & Blogs, 27 = Education, 28 = Science & Tech
 category_id: '28'
 # Необязательно: файл фоновой музыки из YouTube Audio Library, например assets/music.mp3
 music_file: ''
 music_volume: 0.1
+
 short:
   width: 1080
   height: 1920
@@ -51,4 +85,3 @@ long:
   words_per_chapter: 200
   font_size: 54
   margin_v: 70
-

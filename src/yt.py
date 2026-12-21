@@ -1,4 +1,6 @@
 # YouTube: загрузка как приватное, публикация, удаление.
+import time
+
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
@@ -40,9 +42,17 @@ def upload(path, script, cfg, long_description=None):
     def attempt(b):
         media = MediaFileUpload(str(path), mimetype='video/mp4', resumable=True, chunksize=8 * 1024 * 1024)
         req = youtube.videos().insert(part='snippet,status', body=b, media_body=media)
-        resp = None
+        resp, fails = None, 0
         while resp is None:
-            _, resp = req.next_chunk()
+            try:
+                _, resp = req.next_chunk()
+            except HttpError as e:
+                # Временные сбои сервера YouTube: повторяем кусок, загрузка возобновляемая
+                if e.resp.status in (500, 502, 503, 504) and fails < 5:
+                    fails += 1
+                    time.sleep(2 ** fails)
+                    continue
+                raise
         return resp['id']
 
     try:

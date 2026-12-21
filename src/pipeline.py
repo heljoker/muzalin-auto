@@ -25,10 +25,13 @@ def ensure_ffmpeg():
     if shutil.which('ffmpeg') and shutil.which('ffprobe') and _has_font():
         return
     log('Ставлю ffmpeg и шрифт...')
-    subprocess.run(['sudo', 'apt-get', 'update'], check=True)
-    subprocess.run(['sudo', 'apt-get', 'install', '-y', 'ffmpeg', 'fonts-dejavu-core'], check=True)
+    install = ['sudo', 'apt-get', 'install', '-y', '--no-install-recommends', 'ffmpeg', 'fonts-dejavu-core']
+    # Сначала без apt-get update (быстрее); обновляем индекс, только если установка не удалась
+    if subprocess.run(install).returncode != 0:
+        subprocess.run(['sudo', 'apt-get', 'update'], check=True)
+        subprocess.run(install, check=True)
 
-FACT_NEWS = ('Every specific fact (names, numbers, dates, prices, specifications) must come from the source material above. '
+FACT_NEWS = ('Every specific fact (names, numbers, dates, prices, specifications) must come from the SOURCE MATERIAL above. '
              'You may add well-known general background on how the technology works, but no extra specific numbers. '
              'If the source does not state a detail, leave it out. Rewrite everything in your own words and never copy sentences from the source. '
              'If the source has few facts, spend the remaining words on how the technology works in general terms.')
@@ -44,6 +47,15 @@ def news_context(topic):
         return block, FACT_NEWS
     return 'No source material: this is an evergreen topic.', FACT_EVERGREEN
 
+def _script_ok(data):
+    if isinstance(data, list) and data:
+        data = data[0]
+    if not isinstance(data, dict):
+        return False
+    scenes = data.get('scenes') or []
+    return bool(5 <= len(scenes) <= 12 and data.get('title') and data.get('description')
+                and all(isinstance(x, dict) and x.get('narration') and x.get('visual_query') for x in scenes))
+
 def write_short(topic, cfg, context, feedback=None):
     s = cfg['short']
     prompt = prompts.SHORT.format(
@@ -53,24 +65,19 @@ def write_short(topic, cfg, context, feedback=None):
         source_block=context[0], fact_rule=context[1])
     if feedback:
         prompt += NL + NL + feedback
-    for _ in range(2):    # две проверки структуры: каждая тратит запросы к ИИ
-        data = llm.ask_json(prompt, cfg)
-        if isinstance(data, list) and data:
-            data = data[0]
-        scenes = data.get('scenes') or []
-        ok = (5 <= len(scenes) <= 12 and data.get('title') and data.get('description')
-              and all(x.get('narration') and x.get('visual_query') for x in scenes))
-        if ok:
-            data.setdefault('tags', [])
-            return data
-        log('Сценарий не прошёл проверку структуры, повтор')
-    raise RuntimeError('Модель не вернула валидный сценарий')
+    # Проверка структуры внутри ask_json: при плохом ответе код сам пробует следующую модель
+    data = llm.ask_json(prompt, cfg, check=_script_ok)
+    if isinstance(data, list):
+        data = data[0]
+    data.setdefault('tags', [])
+    return data
 
 def produce_short(job, cfg):
     ensure_ffmpeg()
     WORK.mkdir(exist_ok=True)
     for f in WORK.glob('*'):
-        f.unlink()
+        if f.is_file():
+            f.unlink()
     s = cfg['short']
     topic = job['topic']
     context = news_context(topic)

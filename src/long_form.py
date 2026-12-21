@@ -9,23 +9,37 @@ import tg
 import tts
 import yt
 from common import NL, WORK
-from pipeline import ensure_ffmpeg
+from pipeline import ensure_ffmpeg, news_context
+
+def _outline_ok(d):
+    return (isinstance(d, dict) and d.get('title') and d.get('description') and isinstance(d.get('chapters'), list)
+            and len(d['chapters']) >= 3 and all(isinstance(c, dict) and c.get('title') and c.get('goal') for c in d['chapters']))
+
+def _chapter_ok(d):
+    return (isinstance(d, dict) and isinstance(d.get('paragraphs'), list) and len(d['paragraphs']) >= 2
+            and all(isinstance(p, dict) and p.get('narration') and p.get('visual_query') for p in d['paragraphs']))
 
 def draft_and_send(job, cfg):
     L = cfg['long']
     topic = job['topic']
+    source_block, fact_rule = news_context(topic)     # для новинки факты берём только из статьи
     outline = llm.ask_json(prompts.LONG_OUTLINE.format(
         channel=cfg['channel_name'], niche=cfg['niche'], title=topic['title'],
-        angle=topic['angle'], chapters=L['chapters']), cfg)
+        angle=topic['angle'], chapters=L['chapters'], source_block=source_block),
+        cfg, check=_outline_ok)
     outline_text = json.dumps(outline['chapters'], ensure_ascii=False)
     chapters, summary = [], 'nothing yet'
     for i, ch in enumerate(outline['chapters']):
         data = llm.ask_json(prompts.LONG_CHAPTER.format(
             index=i + 1, channel=cfg['channel_name'], niche=cfg['niche'], title=outline['title'],
             outline=outline_text, ch_title=ch['title'], ch_goal=ch['goal'],
-            words=L['words_per_chapter'], summary=summary), cfg)
+            words=L['words_per_chapter'], summary=summary, source_block=source_block, fact_rule=fact_rule),
+            cfg, check=_chapter_ok)
         chapters.append({'title': ch['title'], 'paragraphs': data['paragraphs'], 'facts': data.get('facts', [])})
         summary = data.get('summary', summary)
+    src_url = topic.get('source_url') if topic.get('kind') == 'news' else None
+    if src_url:
+        outline['description'] = outline['description'] + NL + NL + 'Source: ' + src_url
     job['draft'] = {'title': outline['title'], 'description': outline['description'],
                     'tags': outline.get('tags', []), 'chapters': chapters}
 
@@ -48,7 +62,8 @@ def render(job, cfg, insert_text):
     ensure_ffmpeg()
     WORK.mkdir(exist_ok=True)
     for f in WORK.glob('*'):
-        f.unlink()
+        if f.is_file():
+            f.unlink()
     L = cfg['long']
     d = job['draft']
     scenes, marks = [], []

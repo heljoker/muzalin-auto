@@ -1,19 +1,43 @@
 # Тонкая обёртка над Telegram Bot API.
 import json
+import time
 
 import requests
 
-from common import env, log
+from common import BTN_LONG, BTN_SHORT, env, log
+
+_session = requests.Session()
 
 def _url(method):
     return 'https://api.telegram.org/bot' + env('TELEGRAM_BOT_TOKEN') + '/' + method
 
+def _post(method, timeout, data=None, files=None, tries=3):
+    # До 3 попыток: сетевой сбой, 429 (ждём сколько просит Telegram) и 5xx
+    last = None
+    for attempt in range(tries):
+        try:
+            r = _session.post(_url(method), data=data, files=files, timeout=timeout)
+            body = r.json()
+        except (requests.RequestException, ValueError) as e:
+            last = repr(e)[:200]
+            time.sleep(2 * (attempt + 1))
+            continue
+        if body.get('ok'):
+            return body['result']
+        if r.status_code == 429:
+            wait = (body.get('parameters') or {}).get('retry_after', 5)
+            time.sleep(min(int(wait) + 1, 60))
+            last = 'HTTP 429'
+            continue
+        if r.status_code >= 500:
+            last = 'HTTP %d' % r.status_code
+            time.sleep(2 * (attempt + 1))
+            continue
+        raise RuntimeError('Telegram ' + method + ': ' + str(body)[:300])
+    raise RuntimeError('Telegram ' + method + ' не отвечает: ' + str(last))
+
 def call(method, **params):
-    r = requests.post(_url(method), data=params, timeout=60)
-    data = r.json()
-    if not data.get('ok'):
-        raise RuntimeError('Telegram ' + method + ': ' + str(data)[:300])
-    return data['result']
+    return _post(method, 60, data=params)
 
 def _markup(buttons):
     return json.dumps({'inline_keyboard': buttons})
@@ -30,12 +54,19 @@ def _send_file(method, field, path, caption, buttons=None):
         params['supports_streaming'] = 'true'
     if buttons:
         params['reply_markup'] = _markup(buttons)
-    with open(path, 'rb') as f:
-        r = requests.post(_url(method), data=params, files={field: f}, timeout=600)
-    data = r.json()
-    if not data.get('ok'):
+    last = None
+    for _ in range(2):    # файл при повторе открываем заново
+        with open(path, 'rb') as f:
+            try:
+                r = _session.post(_url(method), data=params, files={field: f}, timeout=600)
+                data = r.json()
+            except (requests.RequestException, ValueError) as e:
+                last = repr(e)[:200]
+                continue
+        if data.get('ok'):
+            return data['result']
         raise RuntimeError('Telegram ' + method + ': ' + str(data)[:300])
-    return data['result']
+    raise RuntimeError('Telegram ' + method + ' не отвечает: ' + str(last))
 
 def send_video(path, caption, buttons=None):
     return _send_file('sendVideo', 'video', path, caption, buttons)
@@ -43,21 +74,22 @@ def send_video(path, caption, buttons=None):
 def send_document(path, caption):
     return _send_file('sendDocument', 'document', path, caption)
 
-def get_updates(offset):
-    # timeout=0: просто забрать накопленное и выйти (сервера у нас нет)
-    return call('getUpdates', offset=offset, timeout=0,
-                allowed_updates=json.dumps(['callback_query', 'message']))
+def get_updates(offset, timeout=0):
+    # timeout=0: забрать накопленное и выйти. timeout>0: «долгий опрос», Telegram держит
+    # соединение до события, поэтому бот реагирует на кнопки почти мгновенно.
+    return _post('getUpdates', timeout + 30, data={
+        'offset': offset, 'timeout': timeout,
+        'allowed_updates': json.dumps(['callback_query', 'message'])})
 
 def answer_callback(callback_id, text=''):
     # Убирает «часики» на кнопке. Если нажатие старше ~минуты, Telegram откажет: не страшно
     try:
-        call('answerCallbackQuery', callback_query_id=callback_id, text=text)
+        _post('answerCallbackQuery', 15, data={'callback_query_id': callback_id, 'text': text}, tries=1)
     except Exception as e:
         log('answerCallback пропущен:', repr(e)[:150])
 
 def send_menu(text):
     # Постоянная клавиатура внизу чата: остаётся, пока вы её не скроете
-    from common import BTN_SHORT, BTN_LONG
     kb = {'keyboard': [[{'text': BTN_SHORT}, {'text': BTN_LONG}]],
           'resize_keyboard': True, 'is_persistent': True}
     return call('sendMessage', chat_id=env('TELEGRAM_CHAT_ID'), text=text, reply_markup=json.dumps(kb))
