@@ -1,1 +1,30 @@
-{"tg_offset": 0, "current": null, "history": []}
+{
+  "tg_offset": 0,
+  "current": {
+    "id": "12210407-short",
+    "kind": "short",
+    "status": "await_topic",
+    "topics": [
+      {
+        "title": "Why Your Phone Stops Charging at 80%",
+        "angle": "Your phone’s battery-management chip pauses charging near 80 percent to slow lithium-ion wear and extend lifespan.",
+        "why_now": "Battery health is a top concern as people keep smartphones longer.",
+        "visual_idea": "Stock clips of smartphones on chargers, animated lithium-ion cells, battery icons, and close-ups of charging ports."
+      },
+      {
+        "title": "The Pen That Scans and Translates Text",
+        "angle": "A handheld scanner pen uses built-in OCR and offline translation to read printed text aloud without needing a phone.",
+        "why_now": "Travelers and students are searching for phone-free tools to read foreign-language documents.",
+        "visual_idea": "Stock footage of a scanning pen moving across paper, translated words appearing on a tiny screen, and multilingual documents."
+      },
+      {
+        "title": "The Secret Chemistry Inside a Matchbox",
+        "angle": "A match head’s chemical mix ignites only when friction from the striking surface triggers a controlled combustion reaction.",
+        "why_now": "Short mystery videos about overlooked everyday objects are currently drawing high viewership.",
+        "visual_idea": "Macro stock footage of match heads, sparks from striking, slow-motion flames, and safety-match production lines."
+      }
+    ],
+    "created": 1797826034.5585377
+  },
+  "history": []
+}
