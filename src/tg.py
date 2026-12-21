@@ -55,3 +55,9 @@ def answer_callback(callback_id, text=''):
     except Exception as e:
         log('answerCallback пропущен:', repr(e)[:150])
 
+def send_menu(text):
+    # Постоянная клавиатура внизу чата: остаётся, пока вы её не скроете
+    from common import BTN_SHORT, BTN_LONG
+    kb = {'keyboard': [[{'text': BTN_SHORT}, {'text': BTN_LONG}]],
+          'resize_keyboard': True, 'is_persistent': True}
+    return call('sendMessage', chat_id=env('TELEGRAM_CHAT_ID'), text=text, reply_markup=json.dumps(kb))
