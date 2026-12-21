@@ -1,30 +1,30 @@
 {
-  "tg_offset": 207837837,
+  "tg_offset": 207837838,
   "current": {
-    "id": "12210407-short",
+    "id": "12210418-short",
     "kind": "short",
-    "status": "skipped",
+    "status": "await_topic",
     "topics": [
       {
-        "title": "Why Your Phone Stops Charging at 80%",
-        "angle": "Your phone’s battery-management chip pauses charging near 80 percent to slow lithium-ion wear and extend lifespan.",
-        "why_now": "Battery health is a top concern as people keep smartphones longer.",
-        "visual_idea": "Stock clips of smartphones on chargers, animated lithium-ion cells, battery icons, and close-ups of charging ports."
+        "title": "Why Chainsaws Stop in a Split Second",
+        "angle": "An inertia-activated chain brake stops the spinning chain within milliseconds after kickback to protect the operator.",
+        "why_now": "The Chainsaw Man trailer is trending across the US and Europe, driving search interest in real chainsaws.",
+        "visual_idea": "Stock footage of chainsaws cutting wood, slow-motion chain close-ups, hand-guard brake mechanisms, and a simple animation of the inertia mass."
       },
       {
-        "title": "The Pen That Scans and Translates Text",
-        "angle": "A handheld scanner pen uses built-in OCR and offline translation to read printed text aloud without needing a phone.",
-        "why_now": "Travelers and students are searching for phone-free tools to read foreign-language documents.",
-        "visual_idea": "Stock footage of a scanning pen moving across paper, translated words appearing on a tiny screen, and multilingual documents."
+        "title": "How Qi2 Magnets Snap Your Phone Into Place",
+        "angle": "A ring of magnets plus a communication chip aligns the charging coil exactly so wireless power transfers efficiently.",
+        "why_now": "Qi2 magnetic charging is becoming a standard on new smartphones and accessories across major markets.",
+        "visual_idea": "Smartphones snapping onto wireless chargers, close-ups of magnetic rings, charging coils, and animated magnetic field lines."
       },
       {
-        "title": "The Secret Chemistry Inside a Matchbox",
-        "angle": "A match head’s chemical mix ignites only when friction from the striking surface triggers a controlled combustion reaction.",
-        "why_now": "Short mystery videos about overlooked everyday objects are currently drawing high viewership.",
-        "visual_idea": "Macro stock footage of match heads, sparks from striking, slow-motion flames, and safety-match production lines."
+        "title": "What Makes Your Game Controller Rumble",
+        "angle": "An off-center spinning motor or linear actuator turns game signals into physical vibrations you feel in your hands.",
+        "why_now": "Gaming content dominates current trending lists, and controller haptics keep improving with every new console generation.",
+        "visual_idea": "Game controllers vibrating on desks, slow-motion motor close-ups, gamepad teardown footage, and an animation of an eccentric weight spinning."
       }
     ],
-    "created": 1797826034.5585377
+    "created": 1797826693.198334
   },
   "history": []
 }
