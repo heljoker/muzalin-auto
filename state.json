@@ -3,7 +3,7 @@
   "current": {
     "id": "12211917-short",
     "kind": "short",
-    "status": "producing",
+    "status": "await_approval",
     "topics": [
       {
         "title": "AI Shopping Assistant: How Instinct Pulls Live Amazon Listings",
@@ -38,7 +38,11 @@
       "source_url": "https://www.theverge.com/tech/1060096/amazon-shopping-instinct-ai-agent-integration",
       "source_title": "Instinct is the first AI agent given access to Amazon listings",
       "source_summary": "Instinct has forged a partnership with Amazon that allows its AI agent to include Amazon listings in product recommendations. That makes Instinct the first third-party personal AI assistant to offer an approved Amazon shopping integration, after Amazon blocked other agents from shopping on its platform, including Meta's Muse. It's a significant achievement for Instinct, which […]"
-    }
+    },
+    "video_id": "fgWKyvaqKEc",
+    "title": "Instinct AI: How It Pulls Live Amazon Listings for Real‑Time Shopping",
+    "description": "Instinct has become the first third‑party AI to tap Amazon’s live product catalog. Learn how the assistant fetches up‑to‑the‑minute listings, shows personalized recommendations, and lets you finish the purchase safely on Amazon.\n\n#AI #Shopping #Amazon #Tech #Shorts\n\nSource: https://www.theverge.com/tech/1060096/amazon-shopping-instinct-ai-agent-integration",
+    "seconds": 63
   },
   "history": [],
   "offered": [
