@@ -13,7 +13,6 @@ USAGE_FILE = ROOT / 'usage.json'
 FENCE = chr(96) * 3
 
 def _usage():
-    # Счётчик за текущие сутки по UTC (свой счётчик OpenRouter обнуляется в 00:00 UTC)
     today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
     try:
         u = json.loads(USAGE_FILE.read_text(encoding='utf-8'))
@@ -26,12 +25,11 @@ def _usage():
 def _spend(cap):
     u = _usage()
     if u['n'] >= cap:
-        raise RuntimeError('Суточный лимит запросов к ИИ (%d) исчерпан. Счётчик сбрасывается в 00:00 UTC, то есть в 07:00 по Бангкоку.' % cap)
+        raise RuntimeError('Суточный лимит запросов к ИИ (%d) исчерпан. Сброс в 00:00 UTC, то есть в 07:00 по Бангкоку.' % cap)
     u['n'] += 1
     USAGE_FILE.write_text(json.dumps(u), encoding='utf-8')
 
 def free_models(min_context=32000):
-    # Запасной вариант: спросить у OpenRouter, какие модели сейчас бесплатны
     r = requests.get(API + '/models', timeout=30)
     r.raise_for_status()
     found = []
@@ -46,7 +44,6 @@ def free_models(min_context=32000):
     return [m['id'] for m in found]
 
 def extract_json(text):
-    # Убираем «рассуждения» в тегах think и обрамление из апострофов, затем разбираем JSON
     text = re.sub(r'<think>.*?</think>', '', text or '', flags=re.S).strip()
     if text.startswith(FENCE):
         text = text[3:]
@@ -65,7 +62,14 @@ def extract_json(text):
         raise ValueError('в ответе нет JSON')
     return json.loads(text[min(starts):max(ends) + 1])
 
-def ask_json(prompt, cfg, temperature=0.8, max_tokens=4096):
+def _text_of(msg):
+    # content бывает строкой, списком частей или None
+    c = msg.get('content')
+    if isinstance(c, list):
+        c = ''.join(p.get('text', '') for p in c if isinstance(p, dict))
+    return c or ''
+
+def ask_json(prompt, cfg, temperature=0.8, max_tokens=8000):
     key = env('OPENROUTER_API_KEY')
     cap = int(cfg.get('llm_daily_cap', 40))
     max_attempts = int(cfg.get('llm_max_attempts', 4))
@@ -89,10 +93,10 @@ def ask_json(prompt, cfg, temperature=0.8, max_tokens=4096):
                 break
         model = queue.pop(0)
         attempts += 1
-        _spend(cap)    # считаем каждую попытку: неудачные тоже тратят лимит OpenRouter
+        _spend(cap)
         body = {'model': model, 'temperature': temperature, 'max_tokens': max_tokens,
                 'messages': [{'role': 'user',
-                              'content': prompt + NL + NL + 'Return ONLY the JSON, with no comments and no markdown fences.'}]}
+                              'content': prompt + NL + NL + 'Return ONLY the JSON object, starting with { and ending with }. No comments, no markdown fences, no explanations.'}]}
         if cfg.get('llm_deny_training'):
             body['provider'] = {'data_collection': 'deny'}
         try:
@@ -105,9 +109,8 @@ def ask_json(prompt, cfg, temperature=0.8, max_tokens=4096):
             last = 'HTTP 429: ' + r.text[:200]
             log('Лимит:', model, last)
             if 'day' in r.text.lower():
-                # Суточный лимит общий для аккаунта: другая модель не поможет
                 raise RuntimeError('OpenRouter: исчерпан суточный лимит бесплатных запросов. ' + r.text[:200])
-            time.sleep(25)    # похоже на лимит в минуту или занятость провайдера
+            time.sleep(25)
             continue
         if r.status_code != 200:
             last = 'HTTP %d: %s' % (r.status_code, r.text[:200])
@@ -117,10 +120,20 @@ def ask_json(prompt, cfg, temperature=0.8, max_tokens=4096):
             data = r.json()
             if data.get('error'):
                 raise ValueError(str(data['error'])[:200])
-            content = data['choices'][0]['message'].get('content') or ''
+            choice = data['choices'][0]
+            msg = choice.get('message') or {}
+            content = _text_of(msg)
+            finish = choice.get('finish_reason')
+            log('Модель', model, '| finish =', finish, '| символов =', len(content), '| начало:', repr(content[:200]))
+            if not content.strip():
+                # Бывает, что ответ лежит только в поле reasoning
+                reasoning = msg.get('reasoning') or ''
+                if '{' in reasoning:
+                    content = reasoning
+                else:
+                    raise ValueError('пустой ответ (finish=%s)' % finish)
             return extract_json(content)
         except Exception as e:
             last = repr(e)[:200]
             log('Ответ модели', model, 'не подошёл:', last)
     raise RuntimeError('ИИ не ответил после %d попыток: %s' % (attempts, last))
-
