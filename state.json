@@ -3,7 +3,7 @@
   "current": {
     "id": "12211926-long",
     "kind": "long",
-    "status": "producing",
+    "status": "await_approval",
     "topics": [
       {
         "title": "AI Safety Locks: Inside Anthropic’s New Claude Opus & Sonnet Models",
@@ -234,7 +234,11 @@
           ]
         }
       ]
-    }
+    },
+    "video_id": "IwiNNNMym9o",
+    "title": "Inside Anthropic’s Claude Opus & Sonnet: How New Safety Locks Change AI Development",
+    "description": "Anthropic just released Claude Opus 5.6 and Claude Sonnet 5.6, but the real story is the sweeping safety restrictions they’ve added. We’ll unpack why the company is blocking its own models from helping AI research, how these locks work, and what it means for developers and competitors. Plus, we’ll reveal the hidden trade‑off between safety and innovation that could reshape the future of large language models.\n\nSource: https://www.theverge.com/ai-artificial-intelligence/1060317/claude-opus-sonnet-5-6-ai-restrictions\n\n0:00 The Hidden Lock\n1:08 New Model Overview\n2:19 Safety Restrictions Unveiled\n3:36 Internal vs External Rules\n4:40 Developer Impact & Exemptions\n5:45 Payoff & Takeaway",
+    "seconds": 396
   },
   "history": [],
   "offered": [
