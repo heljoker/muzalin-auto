@@ -1,9 +1,9 @@
 {
-  "tg_offset": 207837876,
+  "tg_offset": 207837877,
   "current": {
     "id": "12211926-long",
     "kind": "long",
-    "status": "await_insert",
+    "status": "producing",
     "topics": [
       {
         "title": "AI Safety Locks: Inside Anthropic’s New Claude Opus & Sonnet Models",
