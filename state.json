@@ -1,9 +1,9 @@
 {
-  "tg_offset": 207837838,
+  "tg_offset": 207837839,
   "current": {
     "id": "12210418-short",
     "kind": "short",
-    "status": "await_topic",
+    "status": "failed",
     "topics": [
       {
         "title": "Why Chainsaws Stop in a Split Second",
@@ -24,7 +24,13 @@
         "visual_idea": "Game controllers vibrating on desks, slow-motion motor close-ups, gamepad teardown footage, and an animation of an eccentric weight spinning."
       }
     ],
-    "created": 1797826693.198334
+    "created": 1797826693.198334,
+    "topic": {
+      "title": "Why Chainsaws Stop in a Split Second",
+      "angle": "An inertia-activated chain brake stops the spinning chain within milliseconds after kickback to protect the operator.",
+      "why_now": "The Chainsaw Man trailer is trending across the US and Europe, driving search interest in real chainsaws.",
+      "visual_idea": "Stock footage of chainsaws cutting wood, slow-motion chain close-ups, hand-guard brake mechanisms, and a simple animation of the inertia mass."
+    }
   },
   "history": []
 }
