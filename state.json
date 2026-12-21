@@ -1,44 +1,34 @@
 {
-  "tg_offset": 207837868,
+  "tg_offset": 207837869,
   "current": {
-    "id": "12211912-short",
+    "id": "12211917-short",
     "kind": "short",
-    "status": "failed",
+    "status": "await_topic",
     "topics": [
       {
-        "title": "Always‑On USB Ports: The Hidden Battery Drain Explained",
-        "angle": "Even when your laptop is asleep, USB ports can keep drawing power, and here's why.",
-        "why_now": "Viewers are noticing battery loss after recent laptop updates.",
-        "visual_idea": "Laptop on a desk with illuminated USB ports, close‑up of power icon draining, animated diagram showing current flow from ports to battery.",
+        "title": "AI Shopping Assistant: How Instinct Pulls Live Amazon Listings",
+        "angle": "Explains how the Instinct AI agent can access Amazon’s product database in real time to recommend and even purchase items for you.",
+        "why_now": "Instinct just became the first third‑party AI with approved Amazon listings access.",
+        "visual_idea": "Stock footage of a sleek AI avatar on a screen, scrolling Amazon product pages, and a user clicking ‘add to cart’, plus graphics of data flow lines.",
         "kind": "news",
-        "source_url": "https://www.engadget.com/2345590/can-always-on-usb-ports-drain-laptop-battery/",
-        "source_title": "Can 'always-on' USB ports drain your laptop's battery?",
-        "source_summary": "Many laptops have USB ports that are always delivering power, even when your machine is asleep. Here's how to stop them from draining your PC's battery."
+        "source_url": "https://www.theverge.com/tech/1060096/amazon-shopping-instinct-ai-agent-integration",
+        "source_title": "Instinct is the first AI agent given access to Amazon listings",
+        "source_summary": "Instinct has forged a partnership with Amazon that allows its AI agent to include Amazon listings in product recommendations. That makes Instinct the first third-party personal AI assistant to offer an approved Amazon shopping integration, after Amazon blocked other agents from shopping on its platform, including Meta's Muse. It's a significant achievement for Instinct, which […]"
       },
       {
-        "title": "How Your Phone’s Accelerometer Knows Which Way is Up",
-        "angle": "A tiny MEMS chip measures minute vibrations to instantly tell your device its orientation.",
-        "why_now": "Phones are being used for more motion‑based apps and games.",
-        "visual_idea": "Smartphone being rotated, 3D animation of a MEMS accelerometer inside, graphs of acceleration vectors, user scrolling on screen."
+        "title": "Why Tiny Bluetooth Speakers Pack Big Bass",
+        "angle": "A tiny passive‑radiator inside the speaker turns minute vibrations into deep low‑frequency sound without a large driver.",
+        "why_now": "Viral water‑test videos have viewers curious about how such small speakers sound so powerful.",
+        "visual_idea": "Close‑up of a compact Bluetooth speaker, animation of a diaphragm and passive radiator moving, sound‑wave graphics illustrating bass amplification."
       },
       {
-        "title": "MIMO Antennas: How Your Wi‑Fi Router Multiplies Speed",
-        "angle": "Multiple‑input multiple‑output lets routers talk to devices on several paths at once, boosting reliability.",
-        "why_now": "New Wi‑Fi 7 routers are hitting the market, sparking curiosity.",
-        "visual_idea": "Modern router emitting signal waves, animated beams reaching multiple devices, overlay of data streams splitting and recombining."
+        "title": "How Your Phone’s Gyroscope Keeps Video Smooth",
+        "angle": "MEMS gyroscopes detect rotation and feed data to software that instantly counter‑rotates each frame, stabilizing shaky footage.",
+        "why_now": "Short‑form creators need instant video stabilization for viral clips.",
+        "visual_idea": "Footage of a hand‑held shaky video that transforms into smooth video, close‑ups of a tiny gyroscope chip, and animated vector diagrams showing rotation correction."
       }
     ],
-    "created": 1797880359.9643335,
-    "topic": {
-      "title": "Always‑On USB Ports: The Hidden Battery Drain Explained",
-      "angle": "Even when your laptop is asleep, USB ports can keep drawing power, and here's why.",
-      "why_now": "Viewers are noticing battery loss after recent laptop updates.",
-      "visual_idea": "Laptop on a desk with illuminated USB ports, close‑up of power icon draining, animated diagram showing current flow from ports to battery.",
-      "kind": "news",
-      "source_url": "https://www.engadget.com/2345590/can-always-on-usb-ports-drain-laptop-battery/",
-      "source_title": "Can 'always-on' USB ports drain your laptop's battery?",
-      "source_summary": "Many laptops have USB ports that are always delivering power, even when your machine is asleep. Here's how to stop them from draining your PC's battery."
-    }
+    "created": 1797880635.7884715
   },
   "history": [],
   "offered": [
@@ -47,6 +37,9 @@
     "The Secret of Magnetic Fast‑Charging: How a Phone Talks to Its Charger",
     "Always‑On USB Ports: The Hidden Battery Drain Explained",
     "How Your Phone’s Accelerometer Knows Which Way is Up",
-    "MIMO Antennas: How Your Wi‑Fi Router Multiplies Speed"
+    "MIMO Antennas: How Your Wi‑Fi Router Multiplies Speed",
+    "AI Shopping Assistant: How Instinct Pulls Live Amazon Listings",
+    "Why Tiny Bluetooth Speakers Pack Big Bass",
+    "How Your Phone’s Gyroscope Keeps Video Smooth"
   ]
 }
