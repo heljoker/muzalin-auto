@@ -18,7 +18,7 @@
     "created": 1797955100.2547193,
     "script_revision": 0,
     "worker_mode": "draft",
-    "updated": 1797955153.4589195,
+    "updated": 1797955200.251244,
     "error": "Traceback (most recent call last):\n  File \"/home/runner/work/muzalin-auto/muzalin-auto/src/poll.py\", line 129, in _start_next\n    _start_worker(state, job, 'draft')\n  File \"/home/runner/work/muzalin-auto/muzalin-auto/src/poll.py\", line 86, in _start_worker\n    run_id = common.dispatch_worker(mode, job)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/muzalin-auto/muzalin-auto/src/common.py\", line 180, in dispatch_worker\n    gh('workflow', 'run', 'worker.yml', '--ref', branch, '-f', 'mode=' + mode, '-f', 'job_json=' + payload)\n  File \"/home/runner/work/muzalin-auto/muzalin-auto/src/common.py\", line 169, in gh\n    raise RuntimeError('gh ' + ' '.join(args[:3]) + ' завершился с ошибкой: ' + (p.stderr or p.stdout)[-1200:])\nRuntimeError: gh workflow run worker.yml завершился с ошибкой: gh: To use GitHub CLI in a GitHub Actions workflow, set the GH_TOKEN environment variable. Example:\n  env:\n    GH_TOKEN: ${{ github.token }}\n\n"
   },
   "proposal": null,
