@@ -139,7 +139,12 @@
     "stopped_at": 1797957120.274875,
     "restarted_at": 1797957128.1902635
   },
-  "worker": null,
+  "worker": {
+    "run_id": 51110893069,
+    "job_id": "eed52e64e3d4",
+    "mode": "render",
+    "started": 1797957206.2756817
+  },
   "sched_done": "2026-12-22",
   "edit_buffer": null,
   "legacy_jobs": [
