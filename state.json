@@ -17,8 +17,6 @@
     "status": "await_ready",
     "created": 1797955100.2547193,
     "script_revision": 1,
-    "worker_mode": "render",
-    "updated": 1797957200.4724114,
     "draft": {
       "title": "Meta’s Muse Network: AI Assistants That Talk & Plan Together",
       "description": "Meta has turned personal AI assistants into a cooperative network, letting them chat and coordinate tasks for families, friends, and coworkers. Learn how the encrypted Muse Network works, what shared spaces can do, and why it could erase the hassle of everyday planning.\n\n#Meta #AI #TechExplained #Gadgets #Shorts\n\nSource: https://www.theverge.com/tech/1060822/meta-muse-agent-network-shared-spaces",
@@ -96,7 +94,6 @@
     "seconds": 57,
     "warning": "Длительность вне заданного диапазона; проверьте вручную.",
     "source_url": "https://www.theverge.com/tech/1060822/meta-muse-agent-network-shared-spaces",
-    "artifact_run_id": 51110893069,
     "checked_at": 1797957638.5999434
   },
   "proposal": null,
