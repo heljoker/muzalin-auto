@@ -14,7 +14,7 @@
       "source_title": "Meta Muses can now talk to each other",
       "source_summary": "Meta has given its Muse agents the ability to communicate and collaborate with each other on shared goals. The newly announced Muse Network lets your personal Muse connect with Muses owned by family, friends, and colleagues, allowing the agents to coordinate in the background and exchange information so both parties are on the same page […]"
     },
-    "status": "worker_draft",
+    "status": "queued_draft",
     "created": 1797955100.2547193,
     "script_revision": 0,
     "worker_mode": "draft",
