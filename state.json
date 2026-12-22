@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "tg_offset": 207837900,
+  "tg_offset": 207837901,
   "current": {
     "id": "eed52e64e3d4",
     "kind": "short",
@@ -14,11 +14,11 @@
       "source_title": "Meta Muses can now talk to each other",
       "source_summary": "Meta has given its Muse agents the ability to communicate and collaborate with each other on shared goals. The newly announced Muse Network lets your personal Muse connect with Muses owned by family, friends, and colleagues, allowing the agents to coordinate in the background and exchange information so both parties are on the same page […]"
     },
-    "status": "await_script_approval",
+    "status": "worker_render",
     "created": 1797955100.2547193,
     "script_revision": 1,
-    "worker_mode": "draft",
-    "updated": 1797957131.460035,
+    "worker_mode": "render",
+    "updated": 1797957200.4724114,
     "draft": {
       "title": "Meta’s Muse Network: AI Assistants That Talk & Plan Together",
       "description": "Meta has turned personal AI assistants into a cooperative network, letting them chat and coordinate tasks for families, friends, and coworkers. Learn how the encrypted Muse Network works, what shared spaces can do, and why it could erase the hassle of everyday planning.\n\n#Meta #AI #TechExplained #Gadgets #Shorts\n\nSource: https://www.theverge.com/tech/1060822/meta-muse-agent-network-shared-spaces",
