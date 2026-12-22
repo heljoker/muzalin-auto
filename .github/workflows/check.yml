@@ -1,24 +1,16 @@
 name: check
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - '.github/workflows/**'
+      - 'requirements.txt'
 jobs:
-  check:
+  static-and-unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
-      MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-      YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
-      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
-      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
-      YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,5 +18,16 @@ jobs:
           python-version: '3.12'
           cache: pip
       - run: pip install -r requirements.txt
-      - name: Проверка
-        run: python check_setup.py
+      - name: Python syntax
+        run: python -m compileall -q src tests check_setup.py auth_youtube.py niche_report.py
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: YAML parse
+        run: |
+          python - <<'PY'
+          import yaml
+          for p in ['config.yaml', '.github/workflows/poll.yml', '.github/workflows/worker.yml', '.github/workflows/check.yml']:
+              with open(p, encoding='utf-8') as f:
+                  yaml.safe_load(f)
+              print('OK', p)
+          PY
