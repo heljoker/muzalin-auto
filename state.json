@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "tg_offset": 207837888,
+  "tg_offset": 207837889,
   "current": null,
   "proposal": {
     "id": "708a8f1790ec",
@@ -29,7 +29,9 @@
         "visual_idea": "Close‑up macro shots of a phone’s microphone array, animated sound‑wave graphics traveling to the mic, and people speaking to their phones in various settings."
       }
     ],
-    "selected": [],
+    "selected": [
+      0
+    ],
     "created": 1797955079.6085515
   },
   "queue": [],
