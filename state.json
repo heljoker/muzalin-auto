@@ -1,48 +1,34 @@
 {
-  "tg_offset": 207837882,
+  "tg_offset": 207837883,
   "current": {
-    "id": "12220322-short",
+    "id": "12220727-short",
     "kind": "short",
-    "status": "published",
+    "status": "await_topic",
     "topics": [
       {
-        "title": "Robotic Solar Panel Installer: 600 Panels a Day",
-        "angle": "A single robot can mount six hundred solar panels every day, matching a crew of workers.",
-        "why_now": "Labor shortages are accelerating robot adoption in renewable energy.",
-        "visual_idea": "Time‑lapse of a solar farm under construction, close‑ups of robotic arms placing panels, workers supervising.",
+        "title": "The Hidden Reason Your Ethernet Speed Slows – Cat5e vs Cat6",
+        "angle": "The cable’s category determines bandwidth, shielding, and crosstalk, which directly caps your internet speed.",
+        "why_now": "More households are upgrading routers for 4K/8K streaming and notice wired speeds lagging.",
+        "visual_idea": "Close‑up shots of different Ethernet cables being plugged into a router, animated graphics showing signal loss and crosstalk, plus footage of a modern home office with data traffic overlay.",
         "kind": "news",
-        "source_url": "https://arstechnica.com/ai/2026/12/robots-build-solar-farms-as-us-solar-power-growth-faces-labor-shortage/",
-        "source_title": "Robots build solar farms as US solar power growth faces labor shortage",
-        "source_summary": "One robot can install 600 solar panels per day in tandem with a human coworker."
+        "source_url": "https://www.engadget.com/2347333/ethernet-cable-type-vs-categories-differences-explained/",
+        "source_title": "Why the difference between Ethernet cable types and categories matter",
+        "source_summary": "You may be surprised to find different types and categories of Ethernet cables. Understanding each means going beneath the surface of these cables."
       },
       {
-        "title": "OLED's Perfect Black: Pixels That Actually Turn Off",
-        "angle": "Each pixel on an OLED screen can shut off completely, creating true black without a filter.",
-        "why_now": "OLED TVs and phones are now mainstream, and viewers are noticing the dramatic contrast.",
-        "visual_idea": "Close‑up of an OLED display fading from bright colors to deep black, side‑by‑side comparison with LCD, footage of smartphones and TVs."
+        "title": "How Your Phone Scans Your Finger Through the Screen",
+        "angle": "Ultrasonic and optical sensors emit waves that capture a 3‑D map of your fingerprint beneath the display.",
+        "why_now": "New flagship phones like the Samsung Galaxy S27 Ultra are marketing under‑display biometrics, sparking curiosity.",
+        "visual_idea": "Hand tapping a smartphone, cross‑section animation of screen layers revealing the sensor, close‑up of a fingerprint pattern turning into digital data."
       },
       {
-        "title": "The Tiny Motor That Makes Your Phone ‘Buzz’",
-        "angle": "Linear resonant actuators use electromagnetic force to produce precise haptic feedback in modern smartphones.",
-        "why_now": "New phones rely on sophisticated haptics for navigation, gaming, and notifications, sparking user curiosity.",
-        "visual_idea": "Macro footage of a phone vibrating, animated diagram of a coil and magnet inside a linear resonant actuator, user feeling a tap on the screen."
+        "title": "Wi‑Fi 6’s Secret Weapon: How OFDMA Boosts Home Speed",
+        "angle": "OFDMA splits a channel into sub‑carriers, letting a router talk to dozens of devices simultaneously, reducing latency and improving throughput.",
+        "why_now": "With more smart devices in each home, viewers need to understand why upgrading to Wi‑Fi 6 matters now.",
+        "visual_idea": "Footage of a busy smart home (lights, speakers, cameras), a sleek Wi‑Fi 6 router, animated diagram showing multiple devices sharing sub‑carriers on the same channel."
       }
     ],
-    "created": 1797909762.3334036,
-    "topic": {
-      "title": "Robotic Solar Panel Installer: 600 Panels a Day",
-      "angle": "A single robot can mount six hundred solar panels every day, matching a crew of workers.",
-      "why_now": "Labor shortages are accelerating robot adoption in renewable energy.",
-      "visual_idea": "Time‑lapse of a solar farm under construction, close‑ups of robotic arms placing panels, workers supervising.",
-      "kind": "news",
-      "source_url": "https://arstechnica.com/ai/2026/12/robots-build-solar-farms-as-us-solar-power-growth-faces-labor-shortage/",
-      "source_title": "Robots build solar farms as US solar power growth faces labor shortage",
-      "source_summary": "One robot can install 600 solar panels per day in tandem with a human coworker."
-    },
-    "video_id": "fk9YmNMz7Is",
-    "title": "How One Robot Installs 600 Solar Panels a Day – Matching a Crew",
-    "description": "Maximo Robotics' tracked robot can place six hundred panels daily, boosting installation rates and easing labor shortages.\nLearn how its AI and safety systems make large‑scale solar farms faster and safer.\n\n#SolarRobots #RenewableTech #MaximoRobotics #CleanEnergy #Shorts\n\nSource: https://arstechnica.com/ai/2026/12/robots-build-solar-farms-as-us-solar-power-growth-faces-labor-shortage/",
-    "seconds": 64
+    "created": 1797924469.3031335
   },
   "history": [
     "Robotic Solar Panel Installer: 600 Panels a Day"
@@ -62,7 +48,10 @@
     "Matter, Thread & Zigbee: The Secret Language of Smart Homes",
     "Robotic Solar Panel Installer: 600 Panels a Day",
     "OLED's Perfect Black: Pixels That Actually Turn Off",
-    "The Tiny Motor That Makes Your Phone ‘Buzz’"
+    "The Tiny Motor That Makes Your Phone ‘Buzz’",
+    "The Hidden Reason Your Ethernet Speed Slows – Cat5e vs Cat6",
+    "How Your Phone Scans Your Finger Through the Screen",
+    "Wi‑Fi 6’s Secret Weapon: How OFDMA Boosts Home Speed"
   ],
   "sched_done": "2026-12-22"
 }
