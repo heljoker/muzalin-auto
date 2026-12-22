@@ -1,9 +1,9 @@
 {
-  "tg_offset": 207837883,
+  "tg_offset": 207837884,
   "current": {
     "id": "12220727-short",
     "kind": "short",
-    "status": "await_topic",
+    "status": "producing",
     "topics": [
       {
         "title": "The Hidden Reason Your Ethernet Speed Slows – Cat5e vs Cat6",
@@ -28,7 +28,17 @@
         "visual_idea": "Footage of a busy smart home (lights, speakers, cameras), a sleek Wi‑Fi 6 router, animated diagram showing multiple devices sharing sub‑carriers on the same channel."
       }
     ],
-    "created": 1797924469.3031335
+    "created": 1797924469.3031335,
+    "topic": {
+      "title": "The Hidden Reason Your Ethernet Speed Slows – Cat5e vs Cat6",
+      "angle": "The cable’s category determines bandwidth, shielding, and crosstalk, which directly caps your internet speed.",
+      "why_now": "More households are upgrading routers for 4K/8K streaming and notice wired speeds lagging.",
+      "visual_idea": "Close‑up shots of different Ethernet cables being plugged into a router, animated graphics showing signal loss and crosstalk, plus footage of a modern home office with data traffic overlay.",
+      "kind": "news",
+      "source_url": "https://www.engadget.com/2347333/ethernet-cable-type-vs-categories-differences-explained/",
+      "source_title": "Why the difference between Ethernet cable types and categories matter",
+      "source_summary": "You may be surprised to find different types and categories of Ethernet cables. Understanding each means going beneath the surface of these cables."
+    }
   },
   "history": [
     "Robotic Solar Panel Installer: 600 Panels a Day"
