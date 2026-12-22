@@ -1,7 +1,12 @@
 client_secret.json
 work/
+worker-output/
 .venv/
 __pycache__/
+*.py[cod]
+.nyc_output/
+.pytest_cache/
+state.tmp
+state.corrupt.*.json
 niche_report.md
 .DS_Store
-
