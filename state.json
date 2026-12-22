@@ -14,7 +14,7 @@
       "source_title": "Meta Muses can now talk to each other",
       "source_summary": "Meta has given its Muse agents the ability to communicate and collaborate with each other on shared goals. The newly announced Muse Network lets your personal Muse connect with Muses owned by family, friends, and colleagues, allowing the agents to coordinate in the background and exchange information so both parties are on the same page […]"
     },
-    "status": "worker_render",
+    "status": "await_ready",
     "created": 1797955100.2547193,
     "script_revision": 1,
     "worker_mode": "render",
@@ -89,7 +89,15 @@
       "Muse Network is accessible everywhere Muse is; access via Network tab in the Muse app or by asking the Muse to send an invite (source).",
       "Users can follow the full AI conversation in real time on the connection page (source).",
       "The feature will also be available directly in WhatsApp (source)."
-    ]
+    ],
+    "video_id": "FOKs1_EhL9k",
+    "title": "Meta’s Muse Network: AI Assistants That Talk & Plan Together",
+    "description": "Meta has turned personal AI assistants into a cooperative network, letting them chat and coordinate tasks for families, friends, and coworkers. Learn how the encrypted Muse Network works, what shared spaces can do, and why it could erase the hassle of everyday planning.\n\n#Meta #AI #TechExplained #Gadgets #Shorts\n\nSource: https://www.theverge.com/tech/1060822/meta-muse-agent-network-shared-spaces",
+    "seconds": 57,
+    "warning": "Длительность вне заданного диапазона; проверьте вручную.",
+    "source_url": "https://www.theverge.com/tech/1060822/meta-muse-agent-network-shared-spaces",
+    "artifact_run_id": 51110893069,
+    "checked_at": 1797957638.5999434
   },
   "proposal": null,
   "queue": [
@@ -139,12 +147,7 @@
     "stopped_at": 1797957120.274875,
     "restarted_at": 1797957128.1902635
   },
-  "worker": {
-    "run_id": 51110893069,
-    "job_id": "eed52e64e3d4",
-    "mode": "render",
-    "started": 1797957206.2756817
-  },
+  "worker": null,
   "sched_done": "2026-12-22",
   "edit_buffer": null,
   "legacy_jobs": [
