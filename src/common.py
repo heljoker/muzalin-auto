@@ -161,8 +161,21 @@ def code_fingerprint():
 
 
 def gh(*args, check=True, timeout=60):
+    # GitHub CLI не использует автоматически токен actions/checkout.
+    # Передаём токен явно каждому дочернему процессу gh.
+    gh_env = os.environ.copy()
+    token = gh_env.get('GH_TOKEN') or gh_env.get('GITHUB_TOKEN')
+    if token:
+        gh_env['GH_TOKEN'] = token
+    elif in_ci():
+        raise RuntimeError(
+            'Не задан GH_TOKEN для GitHub CLI. В .github/workflows/poll.yml '
+            'задайте GH_TOKEN: ${{ github.token }} в env шага Telegram coordinator. '
+            'Также проверьте permissions: actions: write.'
+        )
     try:
-        p = subprocess.run(['gh', *args], cwd=str(ROOT), capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(['gh', *args], cwd=str(ROOT), env=gh_env,
+                           capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError('gh команда превысила таймаут %d секунд' % timeout) from exc
     if check and p.returncode:
