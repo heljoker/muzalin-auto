@@ -1,8 +1,37 @@
 {
   "version": 2,
-  "tg_offset": 207837887,
+  "tg_offset": 207837888,
   "current": null,
-  "proposal": null,
+  "proposal": {
+    "id": "708a8f1790ec",
+    "kind": "short",
+    "topics": [
+      {
+        "title": "Meta's Muses: AI Agents That Can Chat With Each Other",
+        "angle": "Meta just gave its personal AI assistants the ability to talk and collaborate on shared goals, turning them into a network of cooperating agents.",
+        "why_now": "The Muse Network was announced this week, sparking fresh curiosity about AI teamwork.",
+        "visual_idea": "Abstract animations of connected AI nodes, people speaking to smart speakers, and snippets of code or UI screens representing the Muse interface.",
+        "kind": "news",
+        "source_url": "https://www.theverge.com/tech/1060822/meta-muse-agent-network-shared-spaces",
+        "source_title": "Meta Muses can now talk to each other",
+        "source_summary": "Meta has given its Muse agents the ability to communicate and collaborate with each other on shared goals. The newly announced Muse Network lets your personal Muse connect with Muses owned by family, friends, and colleagues, allowing the agents to coordinate in the background and exchange information so both parties are on the same page […]"
+      },
+      {
+        "title": "The One PC Part You Can Reuse Forever: The Power Supply",
+        "angle": "Unlike CPUs or RAM, a quality power supply stays compatible across generations, letting you upgrade your PC without buying a new PSU each time.",
+        "why_now": "As PC upgrades surge, viewers are looking for cheap ways to stretch their hardware budget.",
+        "visual_idea": "Stock footage of a PC build: opening a case, swapping components, installing a PSU, and cables being connected to different motherboards."
+      },
+      {
+        "title": "How Your Phone’s Tiny Mic Can Hear Whispers From Across the Room",
+        "angle": "The electret microphone inside every smartphone is ultra‑sensitive, using a permanently charged diaphragm to pick up faint sounds that ordinary mics would miss.",
+        "why_now": "Voice‑assistant usage is booming, and people wonder how phones capture sound so clearly.",
+        "visual_idea": "Close‑up macro shots of a phone’s microphone array, animated sound‑wave graphics traveling to the mic, and people speaking to their phones in various settings."
+      }
+    ],
+    "selected": [],
+    "created": 1797955079.6085515
+  },
   "queue": [],
   "completed": [],
   "history": [
@@ -26,7 +55,10 @@
     "The Tiny Motor That Makes Your Phone ‘Buzz’",
     "The Hidden Reason Your Ethernet Speed Slows – Cat5e vs Cat6",
     "How Your Phone Scans Your Finger Through the Screen",
-    "Wi‑Fi 6’s Secret Weapon: How OFDMA Boosts Home Speed"
+    "Wi‑Fi 6’s Secret Weapon: How OFDMA Boosts Home Speed",
+    "Meta's Muses: AI Agents That Can Chat With Each Other",
+    "The One PC Part You Can Reuse Forever: The Power Supply",
+    "How Your Phone’s Tiny Mic Can Hear Whispers From Across the Room"
   ],
   "control": {
     "stopped": false
