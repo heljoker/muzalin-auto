@@ -1,90 +1,7 @@
 {
   "version": 2,
-  "tg_offset": 207837903,
-  "current": {
-    "id": "faf57d656546",
-    "kind": "short",
-    "topic": {
-      "title": "The One PC Part You Can Reuse Forever: The Power Supply",
-      "angle": "Unlike CPUs or RAM, a quality power supply stays compatible across generations, letting you upgrade your PC without buying a new PSU each time.",
-      "why_now": "As PC upgrades surge, viewers are looking for cheap ways to stretch their hardware budget.",
-      "visual_idea": "Stock footage of a PC build: opening a case, swapping components, installing a PSU, and cables being connected to different motherboards."
-    },
-    "status": "await_ready",
-    "created": 1797955100.254725,
-    "script_revision": 1,
-    "draft": {
-      "title": "The One PC Part You Can Reuse Forever – Your Power Supply",
-      "description": "A quality power supply stays compatible across generations, letting you upgrade your PC without buying a new PSU each time. Learn why the PSU is the only component that truly powers the future of your build.\n\n#TechTips #PCBuild #PowerSupply #Shorts",
-      "tags": [
-        "power supply",
-        "PC upgrade",
-        "ATX",
-        "modular PSU",
-        "computer hardware",
-        "tech explained",
-        "PC building",
-        "electronics",
-        "voltage protection",
-        "tech tips"
-      ],
-      "scenes": [
-        {
-          "narration": "Did you know one PC part can outlast every upgrade?",
-          "visual_query": "PC components closeup"
-        },
-        {
-          "narration": "That part is the power supply, the heart that delivers steady electricity to every component, from the GPU to the SSD.",
-          "visual_query": "power supply inside case"
-        },
-        {
-          "narration": "Unlike a CPU or RAM, a quality PSU follows the same ATX standard for decades, so the connectors stay the same across generations.",
-          "visual_query": "ATX power connector"
-        },
-        {
-          "narration": "When you swap a motherboard, the PSU still plugs in without any rewiring, and you only need to adjust cable length or choose a different modular plug.",
-          "visual_query": "motherboard swap"
-        },
-        {
-          "narration": "If you choose a unit with modular cables, you can reuse the same wires across multiple builds, keeping your workspace neat and reducing clutter.",
-          "visual_query": "modular PSU cables"
-        },
-        {
-          "narration": "A well‑rated PSU also protects your investment, smoothing voltage spikes and filtering noise so new graphics cards and CPUs last longer under heavy load.",
-          "visual_query": "power supply protection"
-        },
-        {
-          "narration": "So the next time you upgrade, keep the power supply and let it power the future.",
-          "visual_query": "future tech montage"
-        },
-        {
-          "narration": "If you found that useful, hit follow for more tech insights.",
-          "visual_query": "follow button graphic"
-        }
-      ],
-      "fact_notes": [
-        "Power supplies conform to the ATX standard, which has remained largely unchanged for decades; verify by reviewing ATX specification documents and compatibility charts.",
-        "ATX connectors (24‑pin, 8‑pin) have stayed consistent across motherboard generations; check motherboard and PSU manuals for connector layouts.",
-        "Modular PSUs allow cables to be detached and reused; confirm by examining product specifications of modular power supplies.",
-        "Quality PSUs include protection features such as over‑voltage protection (OVP) and ripple filtering; verify through PSU spec sheets and manufacturer data.",
-        "A PSU delivers power to all components, including GPU, CPU, SSD, and others; standard PC architecture diagrams illustrate this relationship."
-      ]
-    },
-    "fact_notes": [
-      "Power supplies conform to the ATX standard, which has remained largely unchanged for decades; verify by reviewing ATX specification documents and compatibility charts.",
-      "ATX connectors (24‑pin, 8‑pin) have stayed consistent across motherboard generations; check motherboard and PSU manuals for connector layouts.",
-      "Modular PSUs allow cables to be detached and reused; confirm by examining product specifications of modular power supplies.",
-      "Quality PSUs include protection features such as over‑voltage protection (OVP) and ripple filtering; verify through PSU spec sheets and manufacturer data.",
-      "A PSU delivers power to all components, including GPU, CPU, SSD, and others; standard PC architecture diagrams illustrate this relationship."
-    ],
-    "video_id": "AO00Yw3iSJ4",
-    "title": "The One PC Part You Can Reuse Forever – Your Power Supply",
-    "description": "A quality power supply stays compatible across generations, letting you upgrade your PC without buying a new PSU each time. Learn why the PSU is the only component that truly powers the future of your build.\n\n#TechTips #PCBuild #PowerSupply #Shorts",
-    "seconds": 54,
-    "warning": "Длительность вне заданного диапазона; проверьте вручную.",
-    "source_url": "",
-    "checked_at": 1797958535.3461595
-  },
+  "tg_offset": 207837904,
+  "current": null,
   "proposal": null,
   "queue": [],
   "completed": [
@@ -183,11 +100,97 @@
       "source_url": "https://www.theverge.com/tech/1060822/meta-muse-agent-network-shared-spaces",
       "checked_at": 1797957638.5999434,
       "ready_at": 1797957815.6337888
+    },
+    {
+      "id": "faf57d656546",
+      "kind": "short",
+      "topic": {
+        "title": "The One PC Part You Can Reuse Forever: The Power Supply",
+        "angle": "Unlike CPUs or RAM, a quality power supply stays compatible across generations, letting you upgrade your PC without buying a new PSU each time.",
+        "why_now": "As PC upgrades surge, viewers are looking for cheap ways to stretch their hardware budget.",
+        "visual_idea": "Stock footage of a PC build: opening a case, swapping components, installing a PSU, and cables being connected to different motherboards."
+      },
+      "status": "ready_to_publish",
+      "created": 1797955100.254725,
+      "script_revision": 1,
+      "draft": {
+        "title": "The One PC Part You Can Reuse Forever – Your Power Supply",
+        "description": "A quality power supply stays compatible across generations, letting you upgrade your PC without buying a new PSU each time. Learn why the PSU is the only component that truly powers the future of your build.\n\n#TechTips #PCBuild #PowerSupply #Shorts",
+        "tags": [
+          "power supply",
+          "PC upgrade",
+          "ATX",
+          "modular PSU",
+          "computer hardware",
+          "tech explained",
+          "PC building",
+          "electronics",
+          "voltage protection",
+          "tech tips"
+        ],
+        "scenes": [
+          {
+            "narration": "Did you know one PC part can outlast every upgrade?",
+            "visual_query": "PC components closeup"
+          },
+          {
+            "narration": "That part is the power supply, the heart that delivers steady electricity to every component, from the GPU to the SSD.",
+            "visual_query": "power supply inside case"
+          },
+          {
+            "narration": "Unlike a CPU or RAM, a quality PSU follows the same ATX standard for decades, so the connectors stay the same across generations.",
+            "visual_query": "ATX power connector"
+          },
+          {
+            "narration": "When you swap a motherboard, the PSU still plugs in without any rewiring, and you only need to adjust cable length or choose a different modular plug.",
+            "visual_query": "motherboard swap"
+          },
+          {
+            "narration": "If you choose a unit with modular cables, you can reuse the same wires across multiple builds, keeping your workspace neat and reducing clutter.",
+            "visual_query": "modular PSU cables"
+          },
+          {
+            "narration": "A well‑rated PSU also protects your investment, smoothing voltage spikes and filtering noise so new graphics cards and CPUs last longer under heavy load.",
+            "visual_query": "power supply protection"
+          },
+          {
+            "narration": "So the next time you upgrade, keep the power supply and let it power the future.",
+            "visual_query": "future tech montage"
+          },
+          {
+            "narration": "If you found that useful, hit follow for more tech insights.",
+            "visual_query": "follow button graphic"
+          }
+        ],
+        "fact_notes": [
+          "Power supplies conform to the ATX standard, which has remained largely unchanged for decades; verify by reviewing ATX specification documents and compatibility charts.",
+          "ATX connectors (24‑pin, 8‑pin) have stayed consistent across motherboard generations; check motherboard and PSU manuals for connector layouts.",
+          "Modular PSUs allow cables to be detached and reused; confirm by examining product specifications of modular power supplies.",
+          "Quality PSUs include protection features such as over‑voltage protection (OVP) and ripple filtering; verify through PSU spec sheets and manufacturer data.",
+          "A PSU delivers power to all components, including GPU, CPU, SSD, and others; standard PC architecture diagrams illustrate this relationship."
+        ]
+      },
+      "fact_notes": [
+        "Power supplies conform to the ATX standard, which has remained largely unchanged for decades; verify by reviewing ATX specification documents and compatibility charts.",
+        "ATX connectors (24‑pin, 8‑pin) have stayed consistent across motherboard generations; check motherboard and PSU manuals for connector layouts.",
+        "Modular PSUs allow cables to be detached and reused; confirm by examining product specifications of modular power supplies.",
+        "Quality PSUs include protection features such as over‑voltage protection (OVP) and ripple filtering; verify through PSU spec sheets and manufacturer data.",
+        "A PSU delivers power to all components, including GPU, CPU, SSD, and others; standard PC architecture diagrams illustrate this relationship."
+      ],
+      "video_id": "AO00Yw3iSJ4",
+      "title": "The One PC Part You Can Reuse Forever – Your Power Supply",
+      "description": "A quality power supply stays compatible across generations, letting you upgrade your PC without buying a new PSU each time. Learn why the PSU is the only component that truly powers the future of your build.\n\n#TechTips #PCBuild #PowerSupply #Shorts",
+      "seconds": 54,
+      "warning": "Длительность вне заданного диапазона; проверьте вручную.",
+      "source_url": "",
+      "checked_at": 1797958535.3461595,
+      "ready_at": 1797958591.620339
     }
   ],
   "history": [
     "Robotic Solar Panel Installer: 600 Panels a Day",
-    "Meta's Muses: AI Agents That Can Chat With Each Other"
+    "Meta's Muses: AI Agents That Can Chat With Each Other",
+    "The One PC Part You Can Reuse Forever: The Power Supply"
   ],
   "offered": [
     "Hidden Battery Drains: The Truth About Always‑On USB Ports",
