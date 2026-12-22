@@ -3,7 +3,7 @@
   "current": {
     "id": "12220322-short",
     "kind": "short",
-    "status": "producing",
+    "status": "await_approval",
     "topics": [
       {
         "title": "Robotic Solar Panel Installer: 600 Panels a Day",
@@ -38,7 +38,11 @@
       "source_url": "https://arstechnica.com/ai/2026/12/robots-build-solar-farms-as-us-solar-power-growth-faces-labor-shortage/",
       "source_title": "Robots build solar farms as US solar power growth faces labor shortage",
       "source_summary": "One robot can install 600 solar panels per day in tandem with a human coworker."
-    }
+    },
+    "video_id": "fk9YmNMz7Is",
+    "title": "How One Robot Installs 600 Solar Panels a Day – Matching a Crew",
+    "description": "Maximo Robotics' tracked robot can place six hundred panels daily, boosting installation rates and easing labor shortages.\nLearn how its AI and safety systems make large‑scale solar farms faster and safer.\n\n#SolarRobots #RenewableTech #MaximoRobotics #CleanEnergy #Shorts\n\nSource: https://arstechnica.com/ai/2026/12/robots-build-solar-farms-as-us-solar-power-growth-faces-labor-shortage/",
+    "seconds": 64
   },
   "history": [],
   "offered": [
