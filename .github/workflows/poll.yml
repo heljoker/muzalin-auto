@@ -1,15 +1,14 @@
 name: poll
-# Бот работает «циклом»: один запуск живёт ~5 часов, держит долгий опрос Telegram
-# (кнопки срабатывают за секунды) и сам присылает утренние темы по расписанию из config.yaml.
-# В конце запуск сам стартует следующий. Раз в час расписание подстраховывает цепочку.
 on:
   schedule:
     - cron: '7 * * * *'
   workflow_dispatch:
     inputs:
       minutes:
-        description: 'Сколько минут работает цикл (0 = один проход и выход)'
-        default: '290'
+        description: 'Сколько минут работает Telegram-бот (0 = один проход)'
+        required: false
+        default: 290
+        type: number
 concurrency:
   group: pipeline
   cancel-in-progress: false
@@ -21,7 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      POLL_MINUTES: ${{ inputs.minutes || '290' }}
+      POLL_MINUTES: ${{ inputs.minutes }}
+      GH_TOKEN: ${{ github.token }}
       CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
       MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -37,19 +37,27 @@ jobs:
       PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
           cache: pip
       - run: pip install -r requirements.txt
-      - name: Бот (опрос Telegram, расписание, сборка)
+      - name: Проверить инструменты GitHub CLI
+        run: gh --version
+      - name: Telegram coordinator
         id: loop
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python src/poll.py
       - name: Сохранить состояние
         if: always()
-        run: python -c "import sys; sys.path.insert(0, 'src'); import common; common.persist('state')"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -c "import sys; sys.path.insert(0, 'src'); import common; common.persist('poll final state')"
       - name: Запустить следующий цикл
-        if: steps.loop.outcome == 'success' && fromJSON(env.POLL_MINUTES) >= 60
+        if: steps.loop.outcome == 'success' && (inputs.minutes == null || inputs.minutes >= 60)
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run poll.yml --ref "$GITHUB_REF_NAME" -f minutes=290
