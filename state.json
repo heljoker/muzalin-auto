@@ -14,12 +14,82 @@
       "source_title": "Meta Muses can now talk to each other",
       "source_summary": "Meta has given its Muse agents the ability to communicate and collaborate with each other on shared goals. The newly announced Muse Network lets your personal Muse connect with Muses owned by family, friends, and colleagues, allowing the agents to coordinate in the background and exchange information so both parties are on the same page […]"
     },
-    "status": "worker_draft",
+    "status": "await_script_approval",
     "created": 1797955100.2547193,
-    "script_revision": 0,
+    "script_revision": 1,
     "worker_mode": "draft",
     "updated": 1797957131.460035,
-    "error": "Traceback (most recent call last):\n  File \"/home/runner/work/muzalin-auto/muzalin-auto/src/poll.py\", line 111, in _resume_current\n    _start_worker(state, job, mode)\n  File \"/home/runner/work/muzalin-auto/muzalin-auto/src/poll.py\", line 86, in _start_worker\n    run_id = common.dispatch_worker(mode, job)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/runner/work/muzalin-auto/muzalin-auto/src/common.py\", line 193, in dispatch_worker\n    gh('workflow', 'run', 'worker.yml', '--ref', branch, '-f', 'mode=' + mode, '-f', 'job_json=' + payload)\n  File \"/home/runner/work/muzalin-auto/muzalin-auto/src/common.py\", line 182, in gh\n    raise RuntimeError('gh ' + ' '.join(args[:3]) + ' завершился с ошибкой: ' + (p.stderr or p.stdout)[-1200:])\nRuntimeError: gh workflow run worker.yml завершился с ошибкой: HTTP 404: workflow worker.yml not found on the default branch (https://api.github.com/repos/heljoker/muzalin-auto/actions/workflows/worker.yml)\n\n"
+    "draft": {
+      "title": "Meta’s Muse Network: AI Assistants That Talk & Plan Together",
+      "description": "Meta has turned personal AI assistants into a cooperative network, letting them chat and coordinate tasks for families, friends, and coworkers. Learn how the encrypted Muse Network works, what shared spaces can do, and why it could erase the hassle of everyday planning.\n\n#Meta #AI #TechExplained #Gadgets #Shorts\n\nSource: https://www.theverge.com/tech/1060822/meta-muse-agent-network-shared-spaces",
+      "tags": [
+        "Meta",
+        "Muse",
+        "AI",
+        "Personal Assistant",
+        "AI Collaboration",
+        "Tech Explained",
+        "Gadgets",
+        "Everyday Tech",
+        "AI Network"
+      ],
+      "scenes": [
+        {
+          "narration": "What if your personal AI could talk to your partner’s AI?",
+          "visual_query": "smart speaker interaction"
+        },
+        {
+          "narration": "Meta introduced Muse Network, letting each Muse chat with other Muses over an encrypted channel.",
+          "visual_query": "abstract network nodes"
+        },
+        {
+          "narration": "The agents can swap details to help plan school pickups, flight changes, or a group birthday party while respecting each user’s preferences.",
+          "visual_query": "family car pickup"
+        },
+        {
+          "narration": "You choose who to connect with and what to share, and the Muse decides what’s useful to reveal.",
+          "visual_query": "hand selecting contacts"
+        },
+        {
+          "narration": "Shared “spaces” act like a collaborative board where friends add shopping items or event ideas, and they can be public, private, or sent outside the network.",
+          "visual_query": "digital collaborative board"
+        },
+        {
+          "narration": "To start, open the Network tab in the Muse app or ask your Muse to send an invite, then watch the AI conversation live; the feature also appears in WhatsApp.",
+          "visual_query": "phone app screen"
+        },
+        {
+          "narration": "Each Muse runs on Meta’s large language model, processing voice commands locally before syncing with the cloud to keep interactions fast and secure.",
+          "visual_query": "cloud server code"
+        },
+        {
+          "narration": "Imagine a world where the hassle of coordinating disappears and your AI does the back‑and‑forth for you. Follow for more gadget breakthroughs.",
+          "visual_query": "relaxed couple device"
+        }
+      ],
+      "fact_notes": [
+        "Meta gave Muse agents the ability to communicate and collaborate, called Muse Network (source: Meta announcement).",
+        "Muse Network lets personal Muses connect with family, friends, and colleagues (source).",
+        "Use cases include coordinating school pickups, adjusting travel plans around flight schedules, and planning birthday parties or vacations (source).",
+        "Each person independently manages their own Muse, preferences, and context; communication is via an encrypted channel (source).",
+        "Users choose who to connect with and what their Muse can share; the Muse decides what details are useful to reveal (source).",
+        "Customizable app‑like “spaces” can be shared, set public or private, and also shared with people outside the Muse Network (source).",
+        "Muse Network is accessible everywhere Muse is; access via Network tab in the Muse app or by asking the Muse to send an invite (source).",
+        "Users can follow the full AI conversation in real time on the connection page (source).",
+        "The feature will also be available directly in WhatsApp (source)."
+      ]
+    },
+    "fact_notes": [
+      "Meta gave Muse agents the ability to communicate and collaborate, called Muse Network (source: Meta announcement).",
+      "Muse Network lets personal Muses connect with family, friends, and colleagues (source).",
+      "Use cases include coordinating school pickups, adjusting travel plans around flight schedules, and planning birthday parties or vacations (source).",
+      "Each person independently manages their own Muse, preferences, and context; communication is via an encrypted channel (source).",
+      "Users choose who to connect with and what their Muse can share; the Muse decides what details are useful to reveal (source).",
+      "Customizable app‑like “spaces” can be shared, set public or private, and also shared with people outside the Muse Network (source).",
+      "Muse Network is accessible everywhere Muse is; access via Network tab in the Muse app or by asking the Muse to send an invite (source).",
+      "Users can follow the full AI conversation in real time on the connection page (source).",
+      "The feature will also be available directly in WhatsApp (source)."
+    ]
   },
   "proposal": null,
   "queue": [
@@ -69,12 +139,7 @@
     "stopped_at": 1797957120.274875,
     "restarted_at": 1797957128.1902635
   },
-  "worker": {
-    "run_id": 51110627679,
-    "job_id": "eed52e64e3d4",
-    "mode": "draft",
-    "started": 1797957137.3348477
-  },
+  "worker": null,
   "sched_done": "2026-12-22",
   "edit_buffer": null,
   "legacy_jobs": [
