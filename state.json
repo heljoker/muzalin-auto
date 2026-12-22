@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "tg_offset": 207837891,
+  "tg_offset": 207837892,
   "current": {
     "id": "eed52e64e3d4",
     "kind": "short",
@@ -65,7 +65,8 @@
     "How Your Phone’s Tiny Mic Can Hear Whispers From Across the Room"
   ],
   "control": {
-    "stopped": false
+    "stopped": true,
+    "stopped_at": 1797955139.0247865
   },
   "worker": null,
   "sched_done": "2026-12-22",
