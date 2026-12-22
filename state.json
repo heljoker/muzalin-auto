@@ -1,23 +1,21 @@
 {
   "version": 2,
   "tg_offset": 207837902,
-  "current": null,
+  "current": {
+    "id": "faf57d656546",
+    "kind": "short",
+    "topic": {
+      "title": "The One PC Part You Can Reuse Forever: The Power Supply",
+      "angle": "Unlike CPUs or RAM, a quality power supply stays compatible across generations, letting you upgrade your PC without buying a new PSU each time.",
+      "why_now": "As PC upgrades surge, viewers are looking for cheap ways to stretch their hardware budget.",
+      "visual_idea": "Stock footage of a PC build: opening a case, swapping components, installing a PSU, and cables being connected to different motherboards."
+    },
+    "status": "queued_draft",
+    "created": 1797955100.254725,
+    "script_revision": 0
+  },
   "proposal": null,
-  "queue": [
-    {
-      "id": "faf57d656546",
-      "kind": "short",
-      "topic": {
-        "title": "The One PC Part You Can Reuse Forever: The Power Supply",
-        "angle": "Unlike CPUs or RAM, a quality power supply stays compatible across generations, letting you upgrade your PC without buying a new PSU each time.",
-        "why_now": "As PC upgrades surge, viewers are looking for cheap ways to stretch their hardware budget.",
-        "visual_idea": "Stock footage of a PC build: opening a case, swapping components, installing a PSU, and cables being connected to different motherboards."
-      },
-      "status": "queued_draft",
-      "created": 1797955100.254725,
-      "script_revision": 0
-    }
-  ],
+  "queue": [],
   "completed": [
     {
       "id": "eed52e64e3d4",
