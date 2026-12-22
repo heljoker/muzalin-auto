@@ -1,9 +1,9 @@
 {
-  "tg_offset": 207837881,
+  "tg_offset": 207837882,
   "current": {
     "id": "12220322-short",
     "kind": "short",
-    "status": "await_approval",
+    "status": "published",
     "topics": [
       {
         "title": "Robotic Solar Panel Installer: 600 Panels a Day",
@@ -44,7 +44,9 @@
     "description": "Maximo Robotics' tracked robot can place six hundred panels daily, boosting installation rates and easing labor shortages.\nLearn how its AI and safety systems make large‑scale solar farms faster and safer.\n\n#SolarRobots #RenewableTech #MaximoRobotics #CleanEnergy #Shorts\n\nSource: https://arstechnica.com/ai/2026/12/robots-build-solar-farms-as-us-solar-power-growth-faces-labor-shortage/",
     "seconds": 64
   },
-  "history": [],
+  "history": [
+    "Robotic Solar Panel Installer: 600 Panels a Day"
+  ],
   "offered": [
     "Hidden Battery Drains: The Truth About Always‑On USB Ports",
     "How a Magnetron Turns Electricity Into Microwaves",
