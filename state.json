@@ -1,9 +1,9 @@
 {
-  "tg_offset": 207837880,
+  "tg_offset": 207837881,
   "current": {
     "id": "12220322-short",
     "kind": "short",
-    "status": "await_topic",
+    "status": "producing",
     "topics": [
       {
         "title": "Robotic Solar Panel Installer: 600 Panels a Day",
@@ -28,7 +28,17 @@
         "visual_idea": "Macro footage of a phone vibrating, animated diagram of a coil and magnet inside a linear resonant actuator, user feeling a tap on the screen."
       }
     ],
-    "created": 1797909762.3334036
+    "created": 1797909762.3334036,
+    "topic": {
+      "title": "Robotic Solar Panel Installer: 600 Panels a Day",
+      "angle": "A single robot can mount six hundred solar panels every day, matching a crew of workers.",
+      "why_now": "Labor shortages are accelerating robot adoption in renewable energy.",
+      "visual_idea": "Time‑lapse of a solar farm under construction, close‑ups of robotic arms placing panels, workers supervising.",
+      "kind": "news",
+      "source_url": "https://arstechnica.com/ai/2026/12/robots-build-solar-farms-as-us-solar-power-growth-faces-labor-shortage/",
+      "source_title": "Robots build solar farms as US solar power growth faces labor shortage",
+      "source_summary": "One robot can install 600 solar panels per day in tandem with a human coworker."
+    }
   },
   "history": [],
   "offered": [
