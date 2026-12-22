@@ -3,7 +3,7 @@
   "current": {
     "id": "12220727-short",
     "kind": "short",
-    "status": "producing",
+    "status": "await_approval",
     "topics": [
       {
         "title": "The Hidden Reason Your Ethernet Speed Slows – Cat5e vs Cat6",
@@ -38,7 +38,11 @@
       "source_url": "https://www.engadget.com/2347333/ethernet-cable-type-vs-categories-differences-explained/",
       "source_title": "Why the difference between Ethernet cable types and categories matter",
       "source_summary": "You may be surprised to find different types and categories of Ethernet cables. Understanding each means going beneath the surface of these cables."
-    }
+    },
+    "video_id": "mMYJbBoDueQ",
+    "title": "Why Your Ethernet Cable Might Be Slowing Your Speed – Cat5e vs Cat6",
+    "description": "Ever wonder why a new Ethernet cable doesn’t speed up your internet? Learn how cable categories, types, and shielding set the limits for your home network. Understanding the difference helps you pick the right wire without overpaying.\n\n#Ethernet #TechExplained #Networking #CableCategories #Shorts\n\nSource: https://www.engadget.com/2347333/ethernet-cable-type-vs-categories-differences-explained/",
+    "seconds": 61
   },
   "history": [
     "Robotic Solar Panel Installer: 600 Panels a Day"
