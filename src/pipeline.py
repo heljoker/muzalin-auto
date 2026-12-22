@@ -1,4 +1,4 @@
-# Производство ролика: сценарий -> озвучка -> сборка -> загрузка -> превью в Telegram.
+# Короткие ролики: генерация сценария и рендер выполняются отдельными worker-запусками.
 import json
 import shutil
 import subprocess
@@ -8,10 +8,10 @@ import llm
 import news
 import prompts
 import subs
-import tg
 import tts
 import yt
 from common import NL, WORK, log
+
 
 def _has_font():
     try:
@@ -20,16 +20,16 @@ def _has_font():
         return False
     return 'dejavu' in out.lower()
 
+
 def ensure_ffmpeg():
-    # На GitHub Actions ffmpeg и шрифт для субтитров ставятся здесь, только если их нет
     if shutil.which('ffmpeg') and shutil.which('ffprobe') and _has_font():
         return
     log('Ставлю ffmpeg и шрифт...')
     install = ['sudo', 'apt-get', 'install', '-y', '--no-install-recommends', 'ffmpeg', 'fonts-dejavu-core']
-    # Сначала без apt-get update (быстрее); обновляем индекс, только если установка не удалась
     if subprocess.run(install).returncode != 0:
         subprocess.run(['sudo', 'apt-get', 'update'], check=True)
         subprocess.run(install, check=True)
+
 
 FACT_NEWS = ('Every specific fact (names, numbers, dates, prices, specifications) must come from the SOURCE MATERIAL above. '
              'You may add well-known general background on how the technology works, but no extra specific numbers. '
@@ -38,14 +38,14 @@ FACT_NEWS = ('Every specific fact (names, numbers, dates, prices, specifications
 FACT_EVERGREEN = ('Use only facts you are confident are true and well known. If a fact is uncertain, leave it out. '
                   'Never invent statistics, quotes, names or dates.')
 
+
 def news_context(topic):
-    # Для новинки: текст статьи как единственный источник фактов. Для базовой темы: без источника
     if topic.get('kind') == 'news' and topic.get('source_url'):
         text = news.article_text(topic['source_url'], fallback=topic.get('source_summary', ''))
         log('Длина текста источника:', len(text))
-        block = 'SOURCE MATERIAL (news item: ' + topic.get('source_title', '') + ')' + NL + text
-        return block, FACT_NEWS
+        return 'SOURCE MATERIAL (news item: ' + topic.get('source_title', '') + ')' + NL + text, FACT_NEWS
     return 'No source material: this is an evergreen topic.', FACT_EVERGREEN
+
 
 def _script_ok(data):
     if isinstance(data, list) and data:
@@ -56,75 +56,117 @@ def _script_ok(data):
     return bool(5 <= len(scenes) <= 12 and data.get('title') and data.get('description')
                 and all(isinstance(x, dict) and x.get('narration') and x.get('visual_query') for x in scenes))
 
+
 def write_short(topic, cfg, context, feedback=None):
     s = cfg['short']
     prompt = prompts.SHORT.format(
         channel=cfg['channel_name'], niche=cfg['niche'], title=topic['title'], angle=topic['angle'],
         visual_idea=topic.get('visual_idea', ''), words_min=s['words_min'], words_max=s['words_max'],
-        min_seconds=s['min_seconds'], max_seconds=s['max_seconds'],
-        source_block=context[0], fact_rule=context[1])
+        min_seconds=s['min_seconds'], max_seconds=s['max_seconds'], source_block=context[0], fact_rule=context[1])
     if feedback:
         prompt += NL + NL + feedback
-    # Проверка структуры внутри ask_json: при плохом ответе код сам пробует следующую модель
     data = llm.ask_json(prompt, cfg, check=_script_ok)
     if isinstance(data, list):
         data = data[0]
     data.setdefault('tags', [])
     return data
 
-def produce_short(job, cfg):
-    ensure_ffmpeg()
-    WORK.mkdir(exist_ok=True)
-    for f in WORK.glob('*'):
-        if f.is_file():
-            f.unlink()
-    s = cfg['short']
-    topic = job['topic']
-    context = news_context(topic)
-    src_url = topic.get('source_url') if topic.get('kind') == 'news' else None
-    feedback, best = None, None
-    for attempt in range(2):    # вторая попытка только для исправления длины
-        script = write_short(topic, cfg, context, feedback)
-        audio = tts.synth_scenes(script['scenes'], cfg, WORK)
-        total = sum(audio['durs'])
-        best = (script, audio, total)
-        log('Попытка', attempt + 1, ': длительность', round(total), 'с')
-        if s['min_seconds'] <= total <= s['max_seconds']:
-            break
-        previous = ' '.join(x['narration'] for x in script['scenes'])
-        feedback = prompts.FIX.format(actual=round(total), lo=s['min_seconds'], hi=s['max_seconds'],
-                                      words_min=s['words_min'], words_max=s['words_max'], previous=previous)
-    script, audio, total = best
-    warn = '' if s['min_seconds'] <= total <= s['max_seconds'] else NL + 'ВНИМАНИЕ: длительность вне нормы, проверьте вручную.'
+
+def verify_video(path):
+    """Проверка результата сборки: контейнер читается, есть видео и аудио, длительность положительная."""
+    proc = subprocess.run(['ffprobe', '-v', 'error', '-show_entries',
+                           'format=duration:stream=codec_type', '-of', 'json', str(path)],
+                          capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError('ffprobe не смог прочитать готовое видео: ' + (proc.stderr or '')[-1000:])
+    try:
+        info = json.loads(proc.stdout)
+        duration = float(info['format']['duration'])
+        types = {x.get('codec_type') for x in info.get('streams', [])}
+    except (ValueError, KeyError, TypeError) as exc:
+        raise RuntimeError('Некорректные метаданные готового видео') from exc
+    if path.stat().st_size < 100000 or duration <= 0 or 'video' not in types or 'audio' not in types:
+        raise RuntimeError('Проверка готового видео не пройдена: размер=%d, длительность=%.2f, потоки=%s' %
+                           (path.stat().st_size, duration, sorted(types)))
+    log('Проверка видео пройдена:', path.stat().st_size, 'bytes;', round(duration, 2), 'sec;', sorted(types))
+    return duration
+
+
+def create_draft(job, cfg):
+    context = news_context(job['topic'])
+    script = write_short(job['topic'], cfg, context)
+    src_url = job['topic'].get('source_url') if job['topic'].get('kind') == 'news' else None
     if src_url:
         script['description'] = script['description'] + NL + NL + 'Source: ' + src_url
+    job['draft'] = script
+    job['fact_notes'] = script.get('fact_notes', [])
+    return job
 
-    subs.build_ass(audio['words'], WORK / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'])
-    final = build.build_video(script['scenes'], audio['durs'], WORK, s, 'portrait', cfg)
+
+def apply_edited_draft(job, cfg, text):
+    """Преобразует присланный пользователем полный текст в ожидаемую структуру сцен."""
+    old = job.get('draft') or {}
+    prompt = (
+        'Convert the user-edited complete video script into valid JSON for a short video. '
+        'Preserve the meaning and wording as closely as possible. Do not add facts. '
+        'Return keys title, description, tags (array), scenes (array of objects with narration and visual_query), fact_notes (array). '
+        'There must be 5 to 12 scenes. Existing title/description context: ' + json.dumps(
+            {'title': old.get('title'), 'description': old.get('description')}, ensure_ascii=False) +
+        '\nUSER EDITED SCRIPT:\n' + text
+    )
+    data = llm.ask_json(prompt, cfg, check=_script_ok)
+    if isinstance(data, list):
+        data = data[0]
+    if not data.get('title'):
+        data['title'] = old.get('title', job['topic']['title'])
+    if not data.get('description'):
+        data['description'] = old.get('description', '')
+    data.setdefault('tags', old.get('tags', []))
+    job['draft'] = data
+    job['fact_notes'] = data.get('fact_notes', [])
+    return job
+
+
+def render_draft(job, cfg, output_dir=None):
+    ensure_ffmpeg()
+    out = output_dir or WORK
+    out.mkdir(parents=True, exist_ok=True)
+    for f in out.iterdir():
+        if f.is_file():
+            f.unlink()
+        elif f.is_dir():
+            shutil.rmtree(f)
+    s = cfg['short']
+    script = job['draft']
+    feedback, best = None, None
+    for attempt in range(2):
+        # Повторная генерация озвучки нужна для точной длительности; сценарий остаётся утверждённым.
+        audio = tts.synth_scenes(script['scenes'], cfg, out)
+        total = sum(audio['durs'])
+        best = (audio, total)
+        log('Длительность:', round(total), 'с')
+        if s['min_seconds'] <= total <= s['max_seconds']:
+            break
+        if attempt == 0:
+            log('Длительность вне диапазона; используем утверждённый сценарий без переписывания.')
+    audio, total = best
+    subs.build_ass(audio['words'], out / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'])
+    final = build.build_video(script['scenes'], audio['durs'], out, s, 'portrait', cfg)
+    verified_duration = verify_video(final)
+    preview = final if final.stat().st_size < 48000000 else build.make_preview(out)
     video_id = yt.upload(final, script, cfg)
+    return {
+        'video_id': video_id, 'title': script['title'], 'description': script['description'],
+        'seconds': round(verified_duration), 'kind': 'short', 'preview_path': str(preview),
+        'warning': '' if s['min_seconds'] <= total <= s['max_seconds'] else 'Длительность вне заданного диапазона; проверьте вручную.',
+        'fact_notes': script.get('fact_notes', []),
+        'source_url': job['topic'].get('source_url', ''),
+    }
 
-    job.update({'video_id': video_id, 'title': script['title'], 'description': script['description'],
-                'seconds': round(total), 'status': 'await_approval'})
-
-    path = final if final.stat().st_size < 48000000 else build.make_preview(WORK)
-    caption = ('Ролик готов: ' + script['title'] + NL + 'Длительность: ' + str(round(total)) + ' с' + warn + NL +
-               'На YouTube он пока ПРИВАТНЫЙ: ' + yt.studio_url(video_id))
-    buttons = [[{'text': 'Опубликовать', 'callback_data': 'a:' + job['id']},
-                {'text': 'Отклонить', 'callback_data': 'r:' + job['id']}]]
-    tg.send_video(path, caption, buttons)
-    notes = script.get('fact_notes', [])
-    lines = [n if isinstance(n, str) else json.dumps(n, ensure_ascii=False) for n in notes]
-    text = 'Проверьте факты перед публикацией:'
-    if src_url:
-        text += NL + 'Источник (сверьте цифры и названия с ним): ' + src_url
-    if lines:
-        text += NL + NL + NL.join('- ' + x for x in lines)
-    if lines or src_url:
-        tg.send(text)
 
 def produce(job, cfg):
+    # Совместимость со старым интерфейсом; orchestration использует create_draft/render_draft.
     if job.get('kind') == 'long':
         import long_form
-        long_form.draft_and_send(job, cfg)
-    else:
-        produce_short(job, cfg)
+        return long_form.create_draft(job, cfg)
+    return create_draft(job, cfg)

@@ -1,89 +1,269 @@
-# Общие функции: конфиг, секреты, состояние, пути, сохранение состояния в git.
+# Общие функции: конфигурация, состояние, Git persistence и GitHub Actions.
 import hashlib
 import json
 import os
 import subprocess
+import tempfile
+import time
 from pathlib import Path
 
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 STATE_FILE = ROOT / 'state.json'
-WORK = ROOT / 'work'      # временная папка для роликов, в GitHub не попадает
-NL = chr(10)              # символ новой строки (так проще вставлять в JSON и текст)
-
-# Подписи постоянных кнопок меню бота (текст кнопки приходит боту как обычное сообщение)
+WORK = ROOT / 'work'
+NL = '\n'
 BTN_SHORT = '▶ Шортс сейчас'
 BTN_LONG = '▶ Длинное видео сейчас'
+BTN_STOP = '⏹ Стоп'
+BTN_RESTART = '🔄 Рестарт'
+STATE_VERSION = 2
+
 
 def log(*args):
     print(*args, flush=True)
 
+
 def load_config():
     with open(ROOT / 'config.yaml', encoding='utf-8') as f:
-        return yaml.safe_load(f)
+        return yaml.safe_load(f) or {}
+
 
 def env(name):
-    # Секреты берутся из переменных окружения (в GitHub Actions их подставляет Secrets)
     value = os.environ.get(name)
     if not value:
         raise RuntimeError('Не задан секрет ' + name + ' (GitHub Secrets или переменная окружения)')
     return value
 
+
+def _default_state():
+    return {
+        'version': STATE_VERSION, 'tg_offset': 0, 'current': None, 'proposal': None, 'queue': [], 'completed': [],
+        'history': [], 'offered': [], 'control': {'stopped': False},
+        'worker': None, 'sched_done': None, 'edit_buffer': None, 'legacy_jobs': [],
+    }
+
+
 def load_state():
-    state = {'tg_offset': 0, 'current': None, 'history': []}
+    state = _default_state()
     if STATE_FILE.exists():
         try:
-            state.update(json.loads(STATE_FILE.read_text(encoding='utf-8')))
-        except ValueError:
-            log('state.json повреждён, начинаю с чистого состояния')
+            raw = json.loads(STATE_FILE.read_text(encoding='utf-8'))
+            if isinstance(raw, dict):
+                state.update(raw)
+        except (ValueError, OSError) as e:
+            # Не затираем повреждённый файл молча: сохраняем его для диагностики.
+            backup = STATE_FILE.with_name('state.corrupt.%d.json' % int(time.time()))
+            try:
+                STATE_FILE.replace(backup)
+            except OSError:
+                pass
+            log('state.json повреждён; резервная копия:', str(backup), repr(e))
+    state.setdefault('proposal', None)
+    if not isinstance(state.get('queue'), list):
+        state['queue'] = []
+    if not isinstance(state.get('completed'), list):
+        state['completed'] = []
+    if not isinstance(state.get('history'), list):
+        state['history'] = []
+    if not isinstance(state.get('offered'), list):
+        state['offered'] = []
+    if not isinstance(state.get('control'), dict):
+        state['control'] = {'stopped': False}
+    state['control'].setdefault('stopped', False)
+    state.setdefault('worker', None)
+    state.setdefault('edit_buffer', None)
+    if not isinstance(state.get('legacy_jobs'), list):
+        state['legacy_jobs'] = []
+    state['version'] = STATE_VERSION
     return state
 
-def save_state(state):
-    # Сначала во временный файл, потом замена: обрыв посреди записи не испортит state.json
-    tmp = STATE_FILE.with_suffix('.tmp')
-    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding='utf-8')
-    tmp.replace(STATE_FILE)
 
-# ---------- git: сохранение состояния и подтягивание правок ----------
+def save_state(state):
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix='state-', suffix='.tmp', dir=str(STATE_FILE.parent))
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            json.dump(state, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_name, STATE_FILE)
+    finally:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+
 
 def _git(*args):
-    return subprocess.run(['git', *args], cwd=str(ROOT), capture_output=True, text=True)
+    command = ['git', *args]
+    try:
+        return subprocess.run(command, cwd=str(ROOT), capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired as exc:
+        return subprocess.CompletedProcess(command, 124, stdout=exc.stdout or '', stderr='git command timed out after 60 seconds')
+
 
 def in_ci():
     return bool(os.environ.get('GITHUB_ACTIONS'))
 
+
 def persist(message='state'):
-    # Коммит state.json и usage.json прямо во время работы, чтобы сбой запуска ничего не потерял
+    """Единственная точка записи state.json в Git. Вызывается только poll-процессом."""
     if not in_ci():
         return False
-    _git('config', 'user.name', 'bot')
-    _git('config', 'user.email', 'bot@users.noreply.github.com')
-    _git('add', 'state.json', 'usage.json')
-    if _git('diff', '--cached', '--quiet').returncode == 0:
+    for key, value in (('user.name', 'muzalinAI bot'), ('user.email', 'bot@users.noreply.github.com')):
+        p = _git('config', key, value)
+        if p.returncode:
+            raise RuntimeError('git config error: ' + p.stderr[-500:])
+    paths = ['state.json']
+    if (ROOT / 'usage.json').exists():
+        paths.append('usage.json')
+    add = _git('add', *paths)
+    if add.returncode:
+        raise RuntimeError('git add state failed: ' + add.stderr[-700:])
+    diff = _git('diff', '--cached', '--quiet')
+    if diff.returncode == 0:
         return False
-    _git('commit', '-m', message)
+    if diff.returncode != 1:
+        raise RuntimeError('git diff --cached failed: ' + diff.stderr[-500:])
+    commit = _git('commit', '-m', message)
+    if commit.returncode:
+        raise RuntimeError('git commit error: ' + commit.stderr[-700:])
     branch = os.environ.get('GITHUB_REF_NAME') or 'main'
-    for _ in range(3):
-        _git('pull', '--rebase', '--autostash', 'origin', branch)
-        if _git('push', 'origin', 'HEAD:' + branch).returncode == 0:
+    for attempt in range(4):
+        pull = _git('pull', '--rebase', 'origin', branch)
+        if pull.returncode:
+            log('git pull --rebase error:', pull.stderr[-700:])
+            _git('rebase', '--abort')
+            time.sleep(1 + attempt)
+            continue
+        push = _git('push', 'origin', 'HEAD:' + branch)
+        if push.returncode == 0:
             return True
-    log('git push не удался: состояние сохранится при следующей попытке')
-    return False
+        log('git push retry %d:' % (attempt + 1), push.stderr[-500:])
+        time.sleep(1 + attempt)
+    raise RuntimeError('Не удалось сохранить состояние в origin после 4 попыток. Проверьте права contents:write и логи Git.')
+
 
 def pull_latest():
-    # Подтягивает правки config.yaml и кода, сделанные вами на сайте GitHub, пока цикл работает
     if not in_ci():
         return
     branch = os.environ.get('GITHUB_REF_NAME') or 'main'
-    p = _git('pull', '--rebase', '--autostash', 'origin', branch)
-    if p.returncode != 0:
-        log('git pull не удался:', (p.stderr or '')[-200:])
+    p = _git('pull', '--rebase', 'origin', branch)
+    if p.returncode:
+        log('git pull не удался:', (p.stderr or '')[-500:])
+
 
 def code_fingerprint():
-    # Хэш всех .py в src: если он изменился после pull, цикл перезапускается с новым кодом
-    h = hashlib.sha1()
+    h = hashlib.sha256()
     for f in sorted((ROOT / 'src').glob('*.py')):
         h.update(f.name.encode())
         h.update(f.read_bytes())
     return h.hexdigest()
+
+
+def gh(*args, check=True, timeout=60):
+    try:
+        p = subprocess.run(['gh', *args], cwd=str(ROOT), capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError('gh команда превысила таймаут %d секунд' % timeout) from exc
+    if check and p.returncode:
+        raise RuntimeError('gh ' + ' '.join(args[:3]) + ' завершился с ошибкой: ' + (p.stderr or p.stdout)[-1200:])
+    return p
+
+
+def dispatch_worker(mode, job):
+    """Запускает worker с JSON задания. Worker не имеет права менять state.json."""
+    payload = json.dumps(job, ensure_ascii=False, separators=(',', ':'))
+    if len(payload.encode('utf-8')) > 60000:
+        raise ValueError('Данные задания слишком велики для workflow_dispatch (>60 KB)')
+    branch = os.environ.get('GITHUB_REF_NAME') or 'main'
+    before = time.time()
+    gh('workflow', 'run', 'worker.yml', '--ref', branch, '-f', 'mode=' + mode, '-f', 'job_json=' + payload)
+    deadline = time.time() + 90
+    while time.time() < deadline:
+        p = gh('api', 'repos/{owner}/{repo}/actions/workflows/worker.yml/runs?event=workflow_dispatch&per_page=10', check=False)
+        if p.returncode == 0:
+            try:
+                runs = json.loads(p.stdout).get('workflow_runs', [])
+                matches = [r for r in runs if r.get('head_branch') == branch and
+                           _iso_epoch(r.get('created_at')) >= before - 5]
+                if matches:
+                    return max(matches, key=lambda r: r.get('run_number', 0))['id']
+            except (ValueError, TypeError, KeyError):
+                pass
+        time.sleep(2)
+    raise RuntimeError('Worker был отправлен, но его run_id не удалось получить за 90 секунд. Проверьте Actions → worker.')
+
+
+def _iso_epoch(value):
+    import datetime
+    if not value:
+        return 0
+    try:
+        return datetime.datetime.fromisoformat(value.replace('Z', '+00:00')).timestamp()
+    except ValueError:
+        return 0
+
+
+def worker_status(run_id):
+    p = gh('api', 'repos/{owner}/{repo}/actions/runs/' + str(run_id), check=False)
+    if p.returncode:
+        raise RuntimeError('Не удалось прочитать статус worker run %s: %s' % (run_id, p.stderr[-500:]))
+    data = json.loads(p.stdout)
+    return data.get('status'), data.get('conclusion')
+
+
+def cancel_worker(run_id):
+    if not run_id:
+        return False
+    p = gh('api', '-X', 'POST', 'repos/{owner}/{repo}/actions/runs/' + str(run_id) + '/cancel', check=False)
+    if p.returncode:
+        log('Не удалось отменить worker:', p.stderr[-500:])
+        return False
+    return True
+
+
+def merge_worker_usage(artifact_dir):
+    """Merge worker-side LLM counters into the coordinator's durable usage.json."""
+    incoming_path = Path(artifact_dir) / 'usage.json'
+    if not incoming_path.exists():
+        return False
+    try:
+        incoming = json.loads(incoming_path.read_text(encoding='utf-8'))
+        if not isinstance(incoming, dict) or not isinstance(incoming.get('n'), dict):
+            return False
+        import datetime
+        today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+        if incoming.get('date') != today:
+            return False
+        current = {}
+        usage_path = ROOT / 'usage.json'
+        try:
+            current = json.loads(usage_path.read_text(encoding='utf-8'))
+        except (ValueError, OSError):
+            current = {}
+        counts = current.get('n', {}) if current.get('date') == today and isinstance(current.get('n'), dict) else {}
+        merged = {'date': today, 'n': dict(counts)}
+        for name, count in incoming['n'].items():
+            try:
+                merged['n'][name] = max(int(merged['n'].get(name, 0)), int(count))
+            except (TypeError, ValueError):
+                continue
+        usage_path.write_text(json.dumps(merged, ensure_ascii=False), encoding='utf-8')
+        return True
+    except (ValueError, OSError) as exc:
+        log('Не удалось объединить worker usage.json:', repr(exc))
+        return False
+
+def download_worker_artifact(run_id):
+    WORK.mkdir(exist_ok=True)
+    target = WORK / 'worker-output'
+    if target.exists():
+        import shutil
+        shutil.rmtree(target)
+    target.mkdir(parents=True)
+    gh('run', 'download', str(run_id), '-n', 'worker-output', '-D', str(target), timeout=300)
+    result = target / 'result.json'
+    if not result.exists():
+        raise RuntimeError('Worker завершился без result.json в artifact worker-output')
+    data = json.loads(result.read_text(encoding='utf-8'))
+    return data, target

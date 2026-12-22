@@ -4,7 +4,7 @@ import time
 
 import requests
 
-from common import BTN_LONG, BTN_SHORT, env, log
+from common import BTN_LONG, BTN_SHORT, BTN_STOP, BTN_RESTART, env, log
 
 _session = requests.Session()
 
@@ -90,6 +90,7 @@ def answer_callback(callback_id, text=''):
 
 def send_menu(text):
     # Постоянная клавиатура внизу чата: остаётся, пока вы её не скроете
-    kb = {'keyboard': [[{'text': BTN_SHORT}, {'text': BTN_LONG}]],
-          'resize_keyboard': True, 'is_persistent': True}
+    kb = {'keyboard': [[{'text': BTN_SHORT}, {'text': BTN_LONG}],
+                     [{'text': BTN_STOP}, {'text': BTN_RESTART}]],
+          'resize_keyboard': True, 'is_persistent': True, 'input_field_placeholder': 'Выберите действие'}
     return call('sendMessage', chat_id=env('TELEGRAM_CHAT_ID'), text=text, reply_markup=json.dumps(kb))
