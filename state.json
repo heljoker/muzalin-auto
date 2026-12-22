@@ -10,9 +10,11 @@
       "why_now": "As PC upgrades surge, viewers are looking for cheap ways to stretch their hardware budget.",
       "visual_idea": "Stock footage of a PC build: opening a case, swapping components, installing a PSU, and cables being connected to different motherboards."
     },
-    "status": "queued_draft",
+    "status": "worker_draft",
     "created": 1797955100.254725,
-    "script_revision": 0
+    "script_revision": 0,
+    "worker_mode": "draft",
+    "updated": 1797957818.8410137
   },
   "proposal": null,
   "queue": [],
