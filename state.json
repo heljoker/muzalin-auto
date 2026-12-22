@@ -13,8 +13,6 @@
     "status": "await_ready",
     "created": 1797955100.254725,
     "script_revision": 1,
-    "worker_mode": "render",
-    "updated": 1797957858.60898,
     "draft": {
       "title": "The One PC Part You Can Reuse Forever – Your Power Supply",
       "description": "A quality power supply stays compatible across generations, letting you upgrade your PC without buying a new PSU each time. Learn why the PSU is the only component that truly powers the future of your build.\n\n#TechTips #PCBuild #PowerSupply #Shorts",
@@ -85,7 +83,6 @@
     "seconds": 54,
     "warning": "Длительность вне заданного диапазона; проверьте вручную.",
     "source_url": "",
-    "artifact_run_id": 51113348806,
     "checked_at": 1797958535.3461595
   },
   "proposal": null,
