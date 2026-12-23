@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "tg_offset": 207837973,
+  "tg_offset": 207837974,
   "current": {
     "id": "566109028207",
     "kind": "short",
@@ -10,12 +10,12 @@
       "why_now": "Holiday cooking spikes microwave use, prompting viewers to wonder how it works.",
       "visual_idea": "Stock footage of a microwave interior, cutaway animation of a magnetron, steam rising from food."
     },
-    "status": "await_script_approval",
+    "status": "worker_voice",
     "created": 1798035129.3037753,
     "script_revision": 1,
     "generation_started": true,
-    "worker_mode": "draft",
-    "updated": 1798035133.118802,
+    "worker_mode": "voice",
+    "updated": 1798035183.1038625,
     "draft": {
       "title": "How a Magnetron Turns Electricity Into Microwaves – Inside Your Oven",
       "description": "Explore the hidden magnetron that powers every microwave. Learn how spinning electrons and resonant cavities create the microwaves that heat your food from the inside out.\n\n#TechExplained #Microwave #Magnetron #EverydayScience #Shorts",
