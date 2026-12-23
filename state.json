@@ -14,12 +14,12 @@
       "source_title": "Samsung Display teases bigger and brighter QD-OLED TVs for CES 2027",
       "source_summary": "Samsung Display's latest QD-OLED panel can reach a peak brightness of 5,200 nits and will eventually arrive in four sizes, including 83 inches."
     },
-    "status": "queued_render",
+    "status": "worker_render",
     "created": 1798027479.5229635,
     "script_revision": 1,
     "generation_started": true,
-    "worker_mode": "voice",
-    "updated": 1798027651.4649107,
+    "worker_mode": "render",
+    "updated": 1798028252.8689075,
     "draft": {
       "title": "Inside Samsung’s 5,200‑Nit QD‑OLED: The Nano Gap Explained",
       "description": "We break down how Samsung Display pushed QD‑OLED brightness to a record‑breaking 5,200 nits for its 2027 TV lineup. Learn what the Nano Gap technology is, why narrowing the space between layers matters, and how this boost transforms HDR performance in your living room. By the end you’ll see why this new panel could redefine home cinema standards.\n\nSource: https://www.engadget.com/2355057/samsung-display-bigger-and-brighter-qd-oled-ces-2027/",
