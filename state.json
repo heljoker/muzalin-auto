@@ -1,43 +1,24 @@
 {
   "version": 3,
-  "tg_offset": 207837972,
+  "tg_offset": 207837973,
   "current": null,
-  "proposal": {
-    "id": "d62f1548a662",
-    "kind": "short",
-    "topics": [
-      {
-        "title": "20‑Second Cement Additive That Cuts CO₂ Emissions 90%",
-        "angle": "A new cement ingredient can be produced in just 20 seconds and reduces the carbon footprint of concrete by nine‑tenths.",
-        "why_now": "Just announced, it could reshape construction as climate pressure mounts.",
-        "visual_idea": "Footage of a concrete plant, rapid mixing, time‑lapse of building structures, overlay of carbon‑emission graphics.",
-        "kind": "news",
-        "source_url": "https://newatlas.com/materials/microwave-plasma-cement-production-process/",
-        "source_title": "Cement ingredient made in 20 seconds cuts emissions by 90%",
-        "source_summary": "Cement manufacturing typically involves heating raw materials to extreme temperatures for hours by burning fossil fuels. Researchers from the University of California Berkeley, Stanford University and Lawrence Berkeley National Laboratory have now developed a microwave heating technique that achieves the same result in less time than it takes to heat a cup of coffee in a microwave oven, while dramatically cutting processing time and carbon emissions. Continue Reading Category: Materials , Engine"
-      },
-      {
-        "title": "How Your Phone’s Tiny Gyroscope Keeps It Level",
-        "angle": "A MEMS gyroscope senses rotation with vibrating silicon structures, letting phones auto‑rotate and stabilize video.",
-        "why_now": "More creators rely on smooth phone footage, making the tech more visible.",
-        "visual_idea": "Close‑up of a smartphone, animation of vibrating silicon crystals, footage of a phone rotating and video stabilization."
-      },
-      {
+  "proposal": null,
+  "queue": [
+    {
+      "id": "566109028207",
+      "kind": "short",
+      "topic": {
         "title": "The Magnetron: Inside Your Microwave’s Powerhouse",
         "angle": "A magnetron converts electricity into microwaves using a spinning electron stream and resonant cavities, heating food from the inside out.",
         "why_now": "Holiday cooking spikes microwave use, prompting viewers to wonder how it works.",
         "visual_idea": "Stock footage of a microwave interior, cutaway animation of a magnetron, steam rising from food."
-      }
-    ],
-    "selected": [
-      2
-    ],
-    "resolved": [
-      1
-    ],
-    "created": 1798035081.4068255
-  },
-  "queue": [],
+      },
+      "status": "queued_draft",
+      "created": 1798035129.3037753,
+      "script_revision": 0,
+      "generation_started": false
+    }
+  ],
   "completed": [
     {
       "id": "eed52e64e3d4",
@@ -1167,7 +1148,7 @@
     "stopped_at": 1798027411.5951755,
     "restarted_at": 1798027426.971395,
     "queue_active": true,
-    "queue_finished_notified": true
+    "queue_finished_notified": false
   },
   "worker": null,
   "sched_done": "2026-12-23",
