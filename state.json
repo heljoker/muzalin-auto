@@ -14,7 +14,7 @@
       "source_title": "Samsung Display teases bigger and brighter QD-OLED TVs for CES 2027",
       "source_summary": "Samsung Display's latest QD-OLED panel can reach a peak brightness of 5,200 nits and will eventually arrive in four sizes, including 83 inches."
     },
-    "status": "worker_voice",
+    "status": "queued_render",
     "created": 1798027479.5229635,
     "script_revision": 1,
     "generation_started": true,
@@ -239,7 +239,9 @@
       "Nano Gap technology narrows the gap between the blue OLED emitter and the quantum‑dot layer, reducing light loss and boosting luminous efficiency by up to 20 %; Samsung’s technical description of Nano Gap provides this detail.",
       "Samsung will showcase an 83‑inch QD‑OLED panel at CES, alongside 55‑, 65‑, and 77‑inch variants; CES preview announcements list these sizes.",
       "Mass production of the Nano Gap QD‑OLED panels is scheduled to start in January, with consumer TVs expected within roughly six months; Samsung’s production timeline statements verify this schedule."
-    ]
+    ],
+    "voice_artifact_run_id": 51328280088,
+    "voice_seconds": 403.58
   },
   "proposal": null,
   "queue": [],
@@ -854,12 +856,7 @@
     "queue_active": true,
     "queue_finished_notified": false
   },
-  "worker": {
-    "run_id": 51328280088,
-    "job_id": "c462673630d7",
-    "mode": "voice",
-    "started": 1798027658.279138
-  },
+  "worker": null,
   "sched_done": "2026-12-23",
   "edit_buffer": null,
   "legacy_jobs": [
