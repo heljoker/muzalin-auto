@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "tg_offset": 207837946,
+  "tg_offset": 207837947,
   "current": null,
   "proposal": null,
   "queue": [],
@@ -588,9 +588,9 @@
     }
   ],
   "control": {
-    "stopped": true,
+    "stopped": false,
     "stopped_at": 1798027411.5951755,
-    "restarted_at": 1798027400.1222515,
+    "restarted_at": 1798027426.971395,
     "queue_active": false,
     "queue_finished_notified": false
   },
