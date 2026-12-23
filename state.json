@@ -14,8 +14,6 @@
     "created": 1798035129.3037753,
     "script_revision": 1,
     "generation_started": true,
-    "worker_mode": "render",
-    "updated": 1798035479.668346,
     "draft": {
       "title": "How a Magnetron Turns Electricity Into Microwaves – Inside Your Oven",
       "description": "Explore the hidden magnetron that powers every microwave. Learn how spinning electrons and resonant cavities create the microwaves that heat your food from the inside out.\n\n#TechExplained #Microwave #Magnetron #EverydayScience #Shorts",
@@ -90,15 +88,12 @@
       "Direct molecular heating results in rapid temperature rise, allowing food to cook in seconds; supported by cooking science studies.",
       "Microwave ovens commonly emit an audible beep to signal the end of the heating cycle; observable in everyday use."
     ],
-    "voice_artifact_run_id": 51352960891,
-    "voice_seconds": 62.08,
     "video_id": "mHTRgzxp6Cw",
     "title": "How a Magnetron Turns Electricity Into Microwaves – Inside Your Oven",
     "description": "Explore the hidden magnetron that powers every microwave. Learn how spinning electrons and resonant cavities create the microwaves that heat your food from the inside out.\n\n#TechExplained #Microwave #Magnetron #EverydayScience #Shorts",
     "seconds": 62,
     "warning": "",
     "source_url": "",
-    "artifact_run_id": 51354006656,
     "checked_at": 1798035596.8358748
   },
   "proposal": null,
