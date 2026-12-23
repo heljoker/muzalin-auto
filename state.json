@@ -14,7 +14,7 @@
       "source_title": "This $99 phone has a vibe-codable OS",
       "source_summary": "Using AI to code your own custom apps is slowly taking off, and now there's a phone that lets you vibe-code almost all of its software. The $99 Violet Phone from Immortal Protocols is designed to offer an alternative to established operating systems like iOS, Android, and Linux, and instead ships with an open-source VioletOS […]"
     },
-    "status": "worker_render",
+    "status": "await_ready",
     "created": 1798024729.355431,
     "script_revision": 1,
     "generation_started": true,
@@ -95,7 +95,15 @@
       "Interactive demo available free on the Violet Phone website – test the demo page."
     ],
     "voice_artifact_run_id": 51319657452,
-    "voice_seconds": 72.84
+    "voice_seconds": 72.84,
+    "video_id": "tNZh0v8rC3w",
+    "title": "Code by Humming? Inside the $99 Violet Phone That Lets You Build Apps with Rhythm",
+    "description": "The $99 Violet Phone runs an open‑source OS on a secure microkernel and lets you create apps just by tapping beats. Learn how its six built‑in apps, hardware, and Mac‑based compiler work together.\n\n#VioletPhone #VibeCoding #TechInnovation #GadgetReview #Shorts\n\nSource: https://www.theverge.com/gadgets/1061905/violet-phone-vibe-code-ai-apps-os",
+    "seconds": 73,
+    "warning": "",
+    "source_url": "https://www.theverge.com/gadgets/1061905/violet-phone-vibe-code-ai-apps-os",
+    "artifact_run_id": 51320110796,
+    "checked_at": 1798025162.9408314
   },
   "proposal": null,
   "queue": [],
@@ -686,12 +694,7 @@
     "queue_active": true,
     "queue_finished_notified": false
   },
-  "worker": {
-    "run_id": 51320110796,
-    "job_id": "5e710bc53aad",
-    "mode": "render",
-    "started": 1798025030.8215137
-  },
+  "worker": null,
   "sched_done": "2026-12-23",
   "edit_buffer": null,
   "legacy_jobs": [
