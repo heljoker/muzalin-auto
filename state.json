@@ -14,12 +14,232 @@
       "source_title": "Samsung Display teases bigger and brighter QD-OLED TVs for CES 2027",
       "source_summary": "Samsung Display's latest QD-OLED panel can reach a peak brightness of 5,200 nits and will eventually arrive in four sizes, including 83 inches."
     },
-    "status": "worker_draft",
+    "status": "await_script_approval",
     "created": 1798027479.5229635,
-    "script_revision": 0,
+    "script_revision": 1,
     "generation_started": true,
     "worker_mode": "draft",
-    "updated": 1798027483.472661
+    "updated": 1798027483.472661,
+    "draft": {
+      "title": "Inside Samsung’s 5,200‑Nit QD‑OLED: The Nano Gap Explained",
+      "description": "We break down how Samsung Display pushed QD‑OLED brightness to a record‑breaking 5,200 nits for its 2027 TV lineup. Learn what the Nano Gap technology is, why narrowing the space between layers matters, and how this boost transforms HDR performance in your living room. By the end you’ll see why this new panel could redefine home cinema standards.\n\nSource: https://www.engadget.com/2355057/samsung-display-bigger-and-brighter-qd-oled-ces-2027/",
+      "tags": [
+        "Samsung",
+        "QD-OLED",
+        "NanoGap",
+        "5,200 nits",
+        "HDR",
+        "TV tech",
+        "consumer tech",
+        "home theater",
+        "quantum dots",
+        "2027"
+      ],
+      "chapters": [
+        {
+          "title": "Why 5,200 Nits?",
+          "paragraphs": [
+            {
+              "narration": "What if your TV could shine brighter than most rooms? Samsung Display says its new QD‑OLED can hit a staggering 5,200 nits, a level that makes HDR feel like cinema at home. That number isn’t just hype; it’s a measurable boost over the 4,500‑nit panels you saw in 2026.",
+              "visual_query": "Bright TV screen"
+            },
+            {
+              "narration": "The company will unveil the breakthrough at CES next month, starting with an 83‑inch model. Smaller sizes—55, 65 and 77 inches—will follow, giving you options for any living space. Seeing a panel of that size light up to 5,200 nits is going to be a visual shock.",
+              "visual_query": "CES TV showcase"
+            },
+            {
+              "narration": "The secret lies in Samsung’s Nano Gap. By squeezing the gap between the blue OLED emitter and the quantum‑dot conversion layer, the panel loses far less light. Samsung claims this tighter spacing lifts luminous efficiency by up to 20 percent, turning more of the OLED’s output into usable brightness.",
+              "visual_query": "Nano gap illustration"
+            },
+            {
+              "narration": "Production kicks off in January, and Samsung says the first units should reach stores within the next six months. If the numbers hold, your next TV could deliver HDR highlights that stay vivid even in bright rooms, redefining what a home screen can do.",
+              "visual_query": "Factory assembly line"
+            }
+          ],
+          "facts": [
+            "Samsung Display's QD-OLED panel can reach 5,200 nits – verify via Samsung's official spec sheet or press release.",
+            "The 5,200‑nit output is about 16 % brighter than the 2026 panel that topped at 4,500 nits – verify by comparing the two spec sheets.",
+            "Samsung will showcase the new panel at CES next month, beginning with an 83‑inch model – verify via CES schedule or Samsung announcement.",
+            "Additional sizes of 55, 65 and 77 inches will also be offered – verify through Samsung's product lineup details.",
+            "Nano Gap technology narrows the space between the blue OLED emitter and the quantum‑dot layer, reducing light loss – verify via Samsung technical documentation or patents.",
+            "Samsung claims Nano Gap boosts luminous efficiency by up to 20 % – verify from Samsung's claim statements or technical brief.",
+            "Mass production of the panels begins in January – verify via Samsung's production timeline announcement.",
+            "First consumer units are expected within the next six months – verify through Samsung's rollout schedule."
+          ]
+        },
+        {
+          "title": "What Is QD‑OLED?",
+          "paragraphs": [
+            {
+              "narration": "Quantum‑dot OLED, or QD‑OLED, is built around a single blue OLED emitter. That blue light passes through a thin film of quantum‑dot nanocrystals, which act as a color converter. Together they form the core of Samsung’s new display architecture.",
+              "visual_query": "OLED panel closeup"
+            },
+            {
+              "narration": "The blue OLED emitter is an organic layer that lights up when electric current flows through it. Because OLED pixels generate light directly, the panel can be made very thin and each pixel can be turned on or off independently, giving deep blacks and fast response.",
+              "visual_query": "blue OLED emission"
+            },
+            {
+              "narration": "Quantum dots are tiny semiconductor particles that absorb the incoming blue photons and re‑emit them at precise wavelengths—mostly green and red. This conversion creates a full‑color image while preserving the purity and efficiency of the original light source.",
+              "visual_query": "quantum dot layer"
+            },
+            {
+              "narration": "In a QD‑OLED stack the blue OLED sits directly beneath the quantum‑dot film, separated only by a very thin gap. The result is a compact, high‑efficiency stack that delivers vivid colors and wide color volume without the need for separate red and green emitters.",
+              "visual_query": "TV cross‑section"
+            }
+          ],
+          "facts": [
+            "Samsung Display’s QD‑OLED panel uses a blue OLED emitter combined with a quantum‑dot conversion layer – can be verified in Samsung’s CES 2027 preview materials.",
+            "Blue OLED emitters produce light when electric current passes through an organic layer – confirmable via OLED technology references.",
+            "Quantum dots absorb blue photons and re‑emit green and red light at precise wavelengths – verifiable through quantum‑dot scientific literature."
+          ]
+        },
+        {
+          "title": "The Nano Gap Breakthrough",
+          "paragraphs": [
+            {
+              "narration": "Samsung’s Nano Gap squeezes the distance between the blue OLED emitter and the quantum‑dot conversion layer to a microscopic scale. By pulling the layers closer together, the panel lets more of the emitted blue photons travel straight into the dots, cutting down on scattering and diffusion.",
+              "visual_query": "microscopic layer gap"
+            },
+            {
+              "narration": "That tighter spacing means far less light is lost before it reaches the quantum dots. Samsung says the reduction in loss translates into a luminous efficiency gain of up to twenty percent, because the photons are used more directly for color conversion instead of being absorbed or reflected.",
+              "visual_query": "light passing layers"
+            },
+            {
+              "narration": "The efficiency boost shows up as brighter output. The new QD‑OLED panel reaches a peak of 5,200 nits, which is roughly sixteen percent higher than the 4,500‑nit ceiling of the 2026 version. More efficient photon use lets the screen hit those higher numbers without extra power.",
+              "visual_query": "bright TV screen"
+            },
+            {
+              "narration": "Beyond sheer brightness, the Nano Gap helps keep the panel cooler and reduces power draw for the same performance level. That means manufacturers can push larger screens, like the upcoming 83‑inch model, while still meeting energy and heat constraints.",
+              "visual_query": "large TV display"
+            }
+          ],
+          "facts": [
+            "Samsung Display announced a QD‑OLED panel with a peak brightness of 5,200 nits; verify via Samsung press release or CES 2027 preview information.",
+            "The previous 2026 QD‑OLED panel topped out at 4,500 nits; verify by comparing Samsung’s 2026 product specifications.",
+            "Nano Gap narrows the space between the panel's blue OLED and quantum‑dot layers, significantly reducing light loss and boosting luminous efficiency by as much as 20 percent; verify through Samsung’s technical brief on Nano Gap technology."
+          ]
+        },
+        {
+          "title": "From 4,500 to 5,200 Nits",
+          "paragraphs": [
+            {
+              "narration": "The new panel pushes peak brightness to 5,200 nits, roughly a 16 percent jump over the 2026 model that topped out at 4,500 nits. That extra punch translates into brighter highlights and a more impactful HDR experience, especially in well‑lit rooms where lower‑brightness panels can look washed out.",
+              "visual_query": "bright TV screen"
+            },
+            {
+              "narration": "The boost comes from Samsung’s Nano Gap architecture. By tightening the gap between the blue OLED emitter and the quantum‑dot conversion layer, the design cuts the amount of light that gets scattered or absorbed. This tighter coupling lets more of the OLED’s output reach the screen, lifting luminous efficiency by up to 20 percent.",
+              "visual_query": "nano gap illustration"
+            },
+            {
+              "narration": "The technology isn’t limited to a single size. Samsung will debut an 83‑inch QD‑OLED panel at CES, alongside 55‑, 65‑ and 77‑inch versions. Larger screens benefit even more from the higher peak, delivering cinema‑level brightness across a broader field of view.",
+              "visual_query": "large TV display"
+            },
+            {
+              "narration": "Samsung plans to start mass production of these Nano Gap panels in January, aiming to bring them to market within roughly six months. Early adopters can expect to see the brighter QD‑OLED models in retail stores later this year, raising the benchmark for consumer displays.",
+              "visual_query": "factory production line"
+            }
+          ],
+          "facts": [
+            "The new QD‑OLED panel reaches a peak brightness of 5,200 nits – verify via Samsung Display’s CES 2027 teaser or reputable tech news sources.",
+            "This is about 16 percent brighter than the 2026 panel, which topped out at 4,500 nits – verify by comparing the specifications listed in the Samsung announcement.",
+            "Nano Gap narrows the space between the blue OLED and quantum‑dot layers, significantly reducing light loss – verify by reading Samsung’s description of the Nano Gap technology.",
+            "The design boosts luminous efficiency by as much as 20 percent – verify through Samsung’s stated efficiency improvement figures.",
+            "Samsung will showcase an 83‑inch QD‑OLED panel at CES, with additional 55‑, 65‑ and 77‑inch variants – verify by checking the CES lineup announcement.",
+            "Mass production of the Nano Gap panels is scheduled to begin in January – verify through Samsung’s production schedule statements.",
+            "Consumers can expect availability within the next six months – verify by noting Samsung’s projected timeline in the press release."
+          ]
+        },
+        {
+          "title": "Why Brightness Matters",
+          "paragraphs": [
+            {
+              "narration": "Peak brightness is the engine behind HDR. When a TV can hit 5,200 nits, the brightest highlights blaze with a realism you can’t fake. Those extra nits separate the specular glint of a sunrise from the surrounding sky, giving the picture a three‑dimensional punch that flat, dim panels simply lack.",
+              "visual_query": "HDR bright TV scene"
+            },
+            {
+              "narration": "Contrast lives on that same brightness ladder. With a 5,200‑nit peak, the darkest shadows sit farther away from the highlights, so the ratio widens. That means a night‑time street scene will keep its inky blacks while still showing the streetlights as crisp, hot spots, delivering depth that feels almost tactile.",
+              "visual_query": "contrast dark bright TV"
+            },
+            {
+              "narration": "Color volume expands as brightness climbs. Quantum‑dot conversion already pushes pure hues, but when the panel can sustain over five thousand nits, those colors stay saturated even at the top end of HDR. The result is a richer palette where reds stay vivid and blues stay deep, no matter how bright the scene.",
+              "visual_query": "vibrant color spectrum display"
+            },
+            {
+              "narration": "In a bright living room or a sun‑lit kitchen, a 5,200‑nit screen cuts through ambient light. The image stays visible without wash‑out, letting you watch HDR movies on a large 83‑inch screen without dimming the lights. In other words, the TV becomes usable anywhere, not just in dark theaters.",
+              "visual_query": "living room sunlight TV"
+            }
+          ],
+          "facts": [
+            "Samsung Display's QD-OLED panel reaches a peak brightness of 5,200 nits – can be verified through Samsung’s official specifications released for CES 2027.",
+            "The 5,200‑nit peak is about 16% brighter than the 2026 panel's 4,500 nits – confirm by comparing Samsung’s spec sheets for the two model years.",
+            "Nano Gap technology narrows the distance between the blue OLED and quantum‑dot layers, reducing light loss and boosting luminous efficiency by up to 20% – documented in Samsung Display’s technical description of the Nano Gap breakthrough.",
+            "Samsung will showcase an 83‑inch QD‑OLED panel at CES, alongside 55‑, 65‑, and 77‑inch variants – listed in the CES preview announcements from Samsung Display.",
+            "Mass production of the new panels is scheduled to start in January, with consumer availability expected within six months – stated in Samsung Display’s production roadmap."
+          ]
+        },
+        {
+          "title": "Takeaway: The Future Is Brighter",
+          "paragraphs": [
+            {
+              "narration": "With 5,200 nits of peak brightness, Samsung’s new QD‑OLED panel promises cinema‑grade HDR in a living‑room setting, delivering the kind of punch and depth you’d expect in a theater but on a home screen.",
+              "visual_query": "home cinema setup"
+            },
+            {
+              "narration": "The lineup now includes an 83‑inch model, the largest yet, plus 55, 65 and 77‑inch options, meaning viewers can choose a size that fills the room without compromising the HDR impact that smaller panels already offered.",
+              "visual_query": "large television display"
+            },
+            {
+              "narration": "The breakthrough comes from Nano Gap, which squeezes the distance between the blue OLED emitter and the quantum‑dot layer. That tighter spacing cuts light loss, lifts luminous efficiency by as much as twenty percent, and pushes the brightness envelope beyond what previous QD‑OLED panels could achieve.",
+              "visual_query": "nanotech layer closeup"
+            },
+            {
+              "narration": "Samsung plans to begin mass production in January, and the first consumer units should appear within the next half‑year. By delivering this level of brightness and efficiency at scale, the Nano Gap QD‑OLED sets a new benchmark for future consumer displays.",
+              "visual_query": "factory assembly line"
+            }
+          ],
+          "facts": [
+            "Samsung Display announced a QD‑OLED panel with a 5,200‑nit peak brightness; this can be verified through Samsung's official CES 2027 press release.",
+            "The new panel is about 16 % brighter than the 2026 panel that topped out at 4,500 nits; comparison of Samsung's spec sheets confirms the percentage difference.",
+            "Nano Gap technology narrows the gap between the blue OLED emitter and the quantum‑dot layer, reducing light loss and boosting luminous efficiency by up to 20 %; Samsung’s technical description of Nano Gap provides this detail.",
+            "Samsung will showcase an 83‑inch QD‑OLED panel at CES, alongside 55‑, 65‑, and 77‑inch variants; CES preview announcements list these sizes.",
+            "Mass production of the Nano Gap QD‑OLED panels is scheduled to start in January, with consumer TVs expected within roughly six months; Samsung’s production timeline statements verify this schedule."
+          ]
+        }
+      ]
+    },
+    "fact_notes": [
+      "Samsung Display's QD-OLED panel can reach 5,200 nits – verify via Samsung's official spec sheet or press release.",
+      "The 5,200‑nit output is about 16 % brighter than the 2026 panel that topped at 4,500 nits – verify by comparing the two spec sheets.",
+      "Samsung will showcase the new panel at CES next month, beginning with an 83‑inch model – verify via CES schedule or Samsung announcement.",
+      "Additional sizes of 55, 65 and 77 inches will also be offered – verify through Samsung's product lineup details.",
+      "Nano Gap technology narrows the space between the blue OLED emitter and the quantum‑dot layer, reducing light loss – verify via Samsung technical documentation or patents.",
+      "Samsung claims Nano Gap boosts luminous efficiency by up to 20 % – verify from Samsung's claim statements or technical brief.",
+      "Mass production of the panels begins in January – verify via Samsung's production timeline announcement.",
+      "First consumer units are expected within the next six months – verify through Samsung's rollout schedule.",
+      "Samsung Display’s QD‑OLED panel uses a blue OLED emitter combined with a quantum‑dot conversion layer – can be verified in Samsung’s CES 2027 preview materials.",
+      "Blue OLED emitters produce light when electric current passes through an organic layer – confirmable via OLED technology references.",
+      "Quantum dots absorb blue photons and re‑emit green and red light at precise wavelengths – verifiable through quantum‑dot scientific literature.",
+      "Samsung Display announced a QD‑OLED panel with a peak brightness of 5,200 nits; verify via Samsung press release or CES 2027 preview information.",
+      "The previous 2026 QD‑OLED panel topped out at 4,500 nits; verify by comparing Samsung’s 2026 product specifications.",
+      "Nano Gap narrows the space between the panel's blue OLED and quantum‑dot layers, significantly reducing light loss and boosting luminous efficiency by as much as 20 percent; verify through Samsung’s technical brief on Nano Gap technology.",
+      "The new QD‑OLED panel reaches a peak brightness of 5,200 nits – verify via Samsung Display’s CES 2027 teaser or reputable tech news sources.",
+      "This is about 16 percent brighter than the 2026 panel, which topped out at 4,500 nits – verify by comparing the specifications listed in the Samsung announcement.",
+      "Nano Gap narrows the space between the blue OLED and quantum‑dot layers, significantly reducing light loss – verify by reading Samsung’s description of the Nano Gap technology.",
+      "The design boosts luminous efficiency by as much as 20 percent – verify through Samsung’s stated efficiency improvement figures.",
+      "Samsung will showcase an 83‑inch QD‑OLED panel at CES, with additional 55‑, 65‑ and 77‑inch variants – verify by checking the CES lineup announcement.",
+      "Mass production of the Nano Gap panels is scheduled to begin in January – verify through Samsung’s production schedule statements.",
+      "Consumers can expect availability within the next six months – verify by noting Samsung’s projected timeline in the press release.",
+      "Samsung Display's QD-OLED panel reaches a peak brightness of 5,200 nits – can be verified through Samsung’s official specifications released for CES 2027.",
+      "The 5,200‑nit peak is about 16% brighter than the 2026 panel's 4,500 nits – confirm by comparing Samsung’s spec sheets for the two model years.",
+      "Nano Gap technology narrows the distance between the blue OLED and quantum‑dot layers, reducing light loss and boosting luminous efficiency by up to 20% – documented in Samsung Display’s technical description of the Nano Gap breakthrough.",
+      "Samsung will showcase an 83‑inch QD‑OLED panel at CES, alongside 55‑, 65‑, and 77‑inch variants – listed in the CES preview announcements from Samsung Display.",
+      "Mass production of the new panels is scheduled to start in January, with consumer availability expected within six months – stated in Samsung Display’s production roadmap.",
+      "Samsung Display announced a QD‑OLED panel with a 5,200‑nit peak brightness; this can be verified through Samsung's official CES 2027 press release.",
+      "The new panel is about 16 % brighter than the 2026 panel that topped out at 4,500 nits; comparison of Samsung's spec sheets confirms the percentage difference.",
+      "Nano Gap technology narrows the gap between the blue OLED emitter and the quantum‑dot layer, reducing light loss and boosting luminous efficiency by up to 20 %; Samsung’s technical description of Nano Gap provides this detail.",
+      "Samsung will showcase an 83‑inch QD‑OLED panel at CES, alongside 55‑, 65‑, and 77‑inch variants; CES preview announcements list these sizes.",
+      "Mass production of the Nano Gap QD‑OLED panels is scheduled to start in January, with consumer TVs expected within roughly six months; Samsung’s production timeline statements verify this schedule."
+    ]
   },
   "proposal": null,
   "queue": [],
@@ -634,12 +854,7 @@
     "queue_active": true,
     "queue_finished_notified": false
   },
-  "worker": {
-    "run_id": 51327742338,
-    "job_id": "c462673630d7",
-    "mode": "draft",
-    "started": 1798027492.6867936
-  },
+  "worker": null,
   "sched_done": "2026-12-23",
   "edit_buffer": null,
   "legacy_jobs": [
