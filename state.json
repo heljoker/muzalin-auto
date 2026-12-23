@@ -1,12 +1,13 @@
 {
   "version": 3,
-  "tg_offset": 207837953,
+  "tg_offset": 207837954,
   "current": null,
-  "proposal": {
-    "id": "9764c4ebe6e6",
-    "kind": "long",
-    "topics": [
-      {
+  "proposal": null,
+  "queue": [
+    {
+      "id": "c462673630d7",
+      "kind": "long",
+      "topic": {
         "title": "Inside QD‑OLED: Why Samsung’s 2027 TVs Are So Bright",
         "angle": "Explaining the quantum‑dot layer that lets QD‑OLED reach 5,200 nits and why it matters for HDR home TV.",
         "why_now": "Samsung just announced new 5,200‑nit QD‑OLED panels for CES 2027, sparking consumer buzz.",
@@ -16,29 +17,12 @@
         "source_title": "Samsung Display teases bigger and brighter QD-OLED TVs for CES 2027",
         "source_summary": "Samsung Display's latest QD-OLED panel can reach a peak brightness of 5,200 nits and will eventually arrive in four sizes, including 83 inches."
       },
-      {
-        "title": "Bluetooth LE & Audio Codecs: How Your Earbuds Last All Day",
-        "angle": "How Bluetooth Low Energy, efficient codecs and power‑saving tricks let tiny earbuds run for 10+ hours on a single charge.",
-        "why_now": "Wireless earbuds sales are surging and new BLE 5.3 devices are hitting the market.",
-        "visual_idea": "People jogging with earbuds, Bluetooth signal graphics, close‑ups of circuit boards, battery icons filling up, and codec waveform animations."
-      },
-      {
-        "title": "Electric Kettle Secrets: Fast Boil, Auto‑Off, and Energy Efficiency",
-        "angle": "The physics of rapid heating, the thermostat safety loop, and modern smart‑kettle connectivity that cut energy use.",
-        "why_now": "Energy‑saving kitchen appliances are trending as consumers seek greener homes.",
-        "visual_idea": "Steam rising from a kettle, animated heating element, close‑up of thermostat sensors, smart‑home app screens, and eco‑label graphics."
-      }
-    ],
-    "selected": [
-      0
-    ],
-    "resolved": [
-      1,
-      2
-    ],
-    "created": 1798027433.9240675
-  },
-  "queue": [],
+      "status": "queued_draft",
+      "created": 1798027479.5229635,
+      "script_revision": 0,
+      "generation_started": false
+    }
+  ],
   "completed": [
     {
       "id": "eed52e64e3d4",
@@ -641,7 +625,7 @@
     "stopped": false,
     "stopped_at": 1798027411.5951755,
     "restarted_at": 1798027426.971395,
-    "queue_active": false,
+    "queue_active": true,
     "queue_finished_notified": false
   },
   "worker": null,
