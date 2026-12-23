@@ -10,11 +10,75 @@
       "why_now": "QR codes are everywhere—from menus to ads—yet few know the tech behind them.",
       "visual_idea": "People scanning QR codes on phones, animated zoom into a QR pattern turning squares into bits, and a close‑up of a QR code on a printed surface."
     },
-    "status": "worker_draft",
+    "status": "await_script_approval",
     "created": 1797987934.282226,
-    "script_revision": 0,
+    "script_revision": 1,
     "worker_mode": "draft",
-    "updated": 1797988189.0696301
+    "updated": 1797988189.0696301,
+    "draft": {
+      "title": "The Tiny Grid That Holds a World: Inside a QR Code",
+      "description": "QR codes look simple, but each black‑and‑white square is a tiny binary gate that can store up to three kilobytes of information. Learn how the pattern, error correction, and version size turn a picture into a fast data highway.\n\n#TechExplained #QRCode #EverydayEngineering #Shorts",
+      "tags": [
+        "qr code",
+        "data encoding",
+        "binary",
+        "technology",
+        "gadgets",
+        "engineering",
+        "smartphone",
+        "scanning",
+        "qr tutorial",
+        "tech explained"
+      ],
+      "scenes": [
+        {
+          "narration": "Did you know a tiny checkerboard can hold a whole webpage?",
+          "visual_query": "phone scanning QR"
+        },
+        {
+          "narration": "When you point your phone at a QR code, the camera quickly reads the contrast of black and white squares.",
+          "visual_query": "phone camera QR"
+        },
+        {
+          "narration": "Those squares are called modules, and each module represents a single binary digit – a 1 or a 0 in digital form.",
+          "visual_query": "QR modules closeup"
+        },
+        {
+          "narration": "The code arranges the bits in a precise pattern, automatically adding error‑correction blocks that let it recover from scratches or glare.",
+          "visual_query": "error correction visualization"
+        },
+        {
+          "narration": "A full‑size QR code, Version 40 with the lowest error level, can store up to 2,953 bytes, roughly three kilobytes of data.",
+          "visual_query": "large QR code version40"
+        },
+        {
+          "narration": "That’s enough for a URL, a small text file, or even a contact card, all packed into a picture you can scan in a split second.",
+          "visual_query": "QR code data examples"
+        },
+        {
+          "narration": "So the next time you scan a square, remember it’s a miniature data grid powering instant connections.",
+          "visual_query": "person scanning square"
+        },
+        {
+          "narration": "If you love the hidden tech behind everyday things, hit follow for more.",
+          "visual_query": "follow button animation"
+        }
+      ],
+      "fact_notes": [
+        "QR codes are two‑dimensional barcodes that are read by detecting contrast between black and white squares; this is documented in the ISO/IEC 18004 QR Code specification.",
+        "Each QR module corresponds to one binary digit (1 for black, 0 for white); the encoding process is described in the QR Code standard.",
+        "QR codes incorporate Reed‑Solomon error‑correction blocks allowing data recovery from damage or distortion; this is a well‑known feature of the QR format.",
+        "A Version 40 QR code with the lowest (Level L) error correction can store up to 2,953 bytes, about three kilobytes; capacity tables are published in QR code documentation.",
+        "QR codes commonly encode URLs, short text strings, and contact information (vCard), which are typical use cases demonstrated by many QR scanning apps."
+      ]
+    },
+    "fact_notes": [
+      "QR codes are two‑dimensional barcodes that are read by detecting contrast between black and white squares; this is documented in the ISO/IEC 18004 QR Code specification.",
+      "Each QR module corresponds to one binary digit (1 for black, 0 for white); the encoding process is described in the QR Code standard.",
+      "QR codes incorporate Reed‑Solomon error‑correction blocks allowing data recovery from damage or distortion; this is a well‑known feature of the QR format.",
+      "A Version 40 QR code with the lowest (Level L) error correction can store up to 2,953 bytes, about three kilobytes; capacity tables are published in QR code documentation.",
+      "QR codes commonly encode URLs, short text strings, and contact information (vCard), which are typical use cases demonstrated by many QR scanning apps."
+    ]
   },
   "proposal": null,
   "queue": [
@@ -359,12 +423,7 @@
     "stopped_at": 1797960826.138581,
     "restarted_at": 1797987887.539458
   },
-  "worker": {
-    "run_id": 51215560846,
-    "job_id": "ca90d7cbbee1",
-    "mode": "draft",
-    "started": 1797988200.0699143
-  },
+  "worker": null,
   "sched_done": "2026-12-22",
   "edit_buffer": null,
   "legacy_jobs": [
