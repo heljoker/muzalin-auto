@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "tg_offset": 207837923,
+  "tg_offset": 207837924,
   "current": null,
   "proposal": {
     "id": "d2d184994f9e",
@@ -29,7 +29,9 @@
         "visual_idea": "Home office setups, animated spectrum charts showing 2.4 GHz, 5 GHz, and 6 GHz bands, router antenna close‑ups, and people streaming games or video."
       }
     ],
-    "selected": [],
+    "selected": [
+      2
+    ],
     "created": 1797992134.7879553
   },
   "queue": [],
