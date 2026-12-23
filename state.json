@@ -1,8 +1,38 @@
 {
   "version": 3,
-  "tg_offset": 207837947,
+  "tg_offset": 207837948,
   "current": null,
-  "proposal": null,
+  "proposal": {
+    "id": "9764c4ebe6e6",
+    "kind": "long",
+    "topics": [
+      {
+        "title": "Inside QD‑OLED: Why Samsung’s 2027 TVs Are So Bright",
+        "angle": "Explaining the quantum‑dot layer that lets QD‑OLED reach 5,200 nits and why it matters for HDR home TV.",
+        "why_now": "Samsung just announced new 5,200‑nit QD‑OLED panels for CES 2027, sparking consumer buzz.",
+        "visual_idea": "Sleek TV close‑ups, vivid color gradients, factory production lines, animated quantum‑dot particles, and home cinema scenes.",
+        "kind": "news",
+        "source_url": "https://www.engadget.com/2355057/samsung-display-bigger-and-brighter-qd-oled-ces-2027/",
+        "source_title": "Samsung Display teases bigger and brighter QD-OLED TVs for CES 2027",
+        "source_summary": "Samsung Display's latest QD-OLED panel can reach a peak brightness of 5,200 nits and will eventually arrive in four sizes, including 83 inches."
+      },
+      {
+        "title": "Bluetooth LE & Audio Codecs: How Your Earbuds Last All Day",
+        "angle": "How Bluetooth Low Energy, efficient codecs and power‑saving tricks let tiny earbuds run for 10+ hours on a single charge.",
+        "why_now": "Wireless earbuds sales are surging and new BLE 5.3 devices are hitting the market.",
+        "visual_idea": "People jogging with earbuds, Bluetooth signal graphics, close‑ups of circuit boards, battery icons filling up, and codec waveform animations."
+      },
+      {
+        "title": "Electric Kettle Secrets: Fast Boil, Auto‑Off, and Energy Efficiency",
+        "angle": "The physics of rapid heating, the thermostat safety loop, and modern smart‑kettle connectivity that cut energy use.",
+        "why_now": "Energy‑saving kitchen appliances are trending as consumers seek greener homes.",
+        "visual_idea": "Steam rising from a kettle, animated heating element, close‑up of thermostat sensors, smart‑home app screens, and eco‑label graphics."
+      }
+    ],
+    "selected": [],
+    "resolved": [],
+    "created": 1798027433.9240675
+  },
   "queue": [],
   "completed": [
     {
@@ -509,7 +539,10 @@
     "Why mechanical keyboards click – the science of a tactile switch",
     "Samsung’s QD‑OLED TV breakthrough: 5,200‑nit brightness explained",
     "Why your electric toothbrush spins: the mechanics of ultrasonic cleaning",
-    "From RFID tags to smart shelves: how passive radio waves power IoT"
+    "From RFID tags to smart shelves: how passive radio waves power IoT",
+    "Inside QD‑OLED: Why Samsung’s 2027 TVs Are So Bright",
+    "Bluetooth LE & Audio Codecs: How Your Earbuds Last All Day",
+    "Electric Kettle Secrets: Fast Boil, Auto‑Off, and Energy Efficiency"
   ],
   "topic_registry": [
     {
@@ -517,56 +550,56 @@
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027406.6021674
+      "updated": 1798027432.0516841
     },
     {
       "title": "Meta's Muses: AI Agents That Can Chat With Each Other",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027406.6021836
+      "updated": 1798027432.0516999
     },
     {
       "title": "The One PC Part You Can Reuse Forever: The Power Supply",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027406.6022022
+      "updated": 1798027432.0517182
     },
     {
       "title": "SpaceX’s Double Catch: How Both Starship Stages Landed Mid‑Air",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027406.6022346
+      "updated": 1798027432.05175
     },
     {
       "title": "The Tiny Grid That Holds a World: Inside a QR Code",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027406.602263
+      "updated": 1798027432.0517771
     },
     {
       "title": "How Your Phone’s Proximity Sensor Knows When It’s Near Your Face",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027406.602299
+      "updated": 1798027432.051811
     },
     {
       "title": "The Hidden Reason Your Ethernet Speed Slows – Cat5e vs Cat6",
       "angle": "The cable’s category determines bandwidth, shielding, and crosstalk, which directly caps your internet speed.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027406.602339
+      "updated": 1798027432.0518498
     },
     {
       "title": "Wi‑Fi 6E Explained: Unlocking the 6 GHz Frontier for Faster Homes",
       "angle": "Describes the new 6 GHz spectrum, how it reduces congestion, the hardware changes in routers and devices, and real‑world performance gains for streaming and gaming.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027406.6023865
+      "updated": 1798027432.0518959
     },
     {
       "title": "How USB‑C chargers negotiate power with your phone",
@@ -584,7 +617,7 @@
       "title": "Code by humming? Inside the $99 vibe‑codable phone",
       "angle": "Explains how the new Violet Phone lets you program apps just by tapping rhythmic vibrations, turning music into code.",
       "status": "used",
-      "updated": 1798027406.6024587
+      "updated": 1798027432.051957
     }
   ],
   "control": {
