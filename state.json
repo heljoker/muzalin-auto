@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "tg_offset": 207837927,
+  "tg_offset": 207837928,
   "current": {
     "id": "00a5196f27bf",
     "kind": "long",
@@ -754,8 +754,8 @@
     "Wi‑Fi 6E Explained: Unlocking the 6 GHz Frontier for Faster Homes"
   ],
   "control": {
-    "stopped": false,
-    "stopped_at": 1797960826.138581,
+    "stopped": true,
+    "stopped_at": 1798017852.5213957,
     "restarted_at": 1797988589.9678078
   },
   "worker": null,
