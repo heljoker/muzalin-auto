@@ -10,7 +10,7 @@
       "why_now": "QR codes are everywhere—from menus to ads—yet few know the tech behind them.",
       "visual_idea": "People scanning QR codes on phones, animated zoom into a QR pattern turning squares into bits, and a close‑up of a QR code on a printed surface."
     },
-    "status": "worker_render",
+    "status": "await_ready",
     "created": 1797987934.282226,
     "script_revision": 1,
     "worker_mode": "render",
@@ -78,7 +78,15 @@
       "QR codes incorporate Reed‑Solomon error‑correction blocks allowing data recovery from damage or distortion; this is a well‑known feature of the QR format.",
       "A Version 40 QR code with the lowest (Level L) error correction can store up to 2,953 bytes, about three kilobytes; capacity tables are published in QR code documentation.",
       "QR codes commonly encode URLs, short text strings, and contact information (vCard), which are typical use cases demonstrated by many QR scanning apps."
-    ]
+    ],
+    "video_id": "BgYQVaoKlIw",
+    "title": "The Tiny Grid That Holds a World: Inside a QR Code",
+    "description": "QR codes look simple, but each black‑and‑white square is a tiny binary gate that can store up to three kilobytes of information. Learn how the pattern, error correction, and version size turn a picture into a fast data highway.\n\n#TechExplained #QRCode #EverydayEngineering #Shorts",
+    "seconds": 51,
+    "warning": "Длительность вне заданного диапазона; проверьте вручную.",
+    "source_url": "",
+    "artifact_run_id": 51215710538,
+    "checked_at": 1797988404.726842
   },
   "proposal": null,
   "queue": [
@@ -423,12 +431,7 @@
     "stopped_at": 1797960826.138581,
     "restarted_at": 1797987887.539458
   },
-  "worker": {
-    "run_id": 51215710538,
-    "job_id": "ca90d7cbbee1",
-    "mode": "render",
-    "started": 1797988248.1513722
-  },
+  "worker": null,
   "sched_done": "2026-12-22",
   "edit_buffer": null,
   "legacy_jobs": [
