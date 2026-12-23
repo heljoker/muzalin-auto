@@ -1,8 +1,38 @@
 {
   "version": 3,
-  "tg_offset": 207837968,
+  "tg_offset": 207837969,
   "current": null,
-  "proposal": null,
+  "proposal": {
+    "id": "d62f1548a662",
+    "kind": "short",
+    "topics": [
+      {
+        "title": "20‑Second Cement Additive That Cuts CO₂ Emissions 90%",
+        "angle": "A new cement ingredient can be produced in just 20 seconds and reduces the carbon footprint of concrete by nine‑tenths.",
+        "why_now": "Just announced, it could reshape construction as climate pressure mounts.",
+        "visual_idea": "Footage of a concrete plant, rapid mixing, time‑lapse of building structures, overlay of carbon‑emission graphics.",
+        "kind": "news",
+        "source_url": "https://newatlas.com/materials/microwave-plasma-cement-production-process/",
+        "source_title": "Cement ingredient made in 20 seconds cuts emissions by 90%",
+        "source_summary": "Cement manufacturing typically involves heating raw materials to extreme temperatures for hours by burning fossil fuels. Researchers from the University of California Berkeley, Stanford University and Lawrence Berkeley National Laboratory have now developed a microwave heating technique that achieves the same result in less time than it takes to heat a cup of coffee in a microwave oven, while dramatically cutting processing time and carbon emissions. Continue Reading Category: Materials , Engine"
+      },
+      {
+        "title": "How Your Phone’s Tiny Gyroscope Keeps It Level",
+        "angle": "A MEMS gyroscope senses rotation with vibrating silicon structures, letting phones auto‑rotate and stabilize video.",
+        "why_now": "More creators rely on smooth phone footage, making the tech more visible.",
+        "visual_idea": "Close‑up of a smartphone, animation of vibrating silicon crystals, footage of a phone rotating and video stabilization."
+      },
+      {
+        "title": "The Magnetron: Inside Your Microwave’s Powerhouse",
+        "angle": "A magnetron converts electricity into microwaves using a spinning electron stream and resonant cavities, heating food from the inside out.",
+        "why_now": "Holiday cooking spikes microwave use, prompting viewers to wonder how it works.",
+        "visual_idea": "Stock footage of a microwave interior, cutaway animation of a magnetron, steam rising from food."
+      }
+    ],
+    "selected": [],
+    "resolved": [],
+    "created": 1798035081.4068255
+  },
   "queue": [],
   "completed": [
     {
@@ -1005,7 +1035,10 @@
     "Electric Kettle Secrets: Fast Boil, Auto‑Off, and Energy Efficiency",
     "Samsung One UI 9’s Hidden AI Network Guard: Silent App Isolation",
     "Magnetic 240W USB‑PD Fast Charging: How the New Connectors Work",
-    "Smart Thermostats Unveiled: Sensors, Algorithms, and Cloud Control"
+    "Smart Thermostats Unveiled: Sensors, Algorithms, and Cloud Control",
+    "20‑Second Cement Additive That Cuts CO₂ Emissions 90%",
+    "How Your Phone’s Tiny Gyroscope Keeps It Level",
+    "The Magnetron: Inside Your Microwave’s Powerhouse"
   ],
   "topic_registry": [
     {
@@ -1013,56 +1046,56 @@
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028812.0942874
+      "updated": 1798035079.854025
     },
     {
       "title": "Meta's Muses: AI Agents That Can Chat With Each Other",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028812.0943034
+      "updated": 1798035079.8540409
     },
     {
       "title": "The One PC Part You Can Reuse Forever: The Power Supply",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028812.0943215
+      "updated": 1798035079.8540595
     },
     {
       "title": "SpaceX’s Double Catch: How Both Starship Stages Landed Mid‑Air",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028812.094358
+      "updated": 1798035079.8540924
     },
     {
       "title": "The Tiny Grid That Holds a World: Inside a QR Code",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028812.0943863
+      "updated": 1798035079.8541203
     },
     {
       "title": "How Your Phone’s Proximity Sensor Knows When It’s Near Your Face",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028812.0944536
+      "updated": 1798035079.8541553
     },
     {
       "title": "The Hidden Reason Your Ethernet Speed Slows – Cat5e vs Cat6",
       "angle": "The cable’s category determines bandwidth, shielding, and crosstalk, which directly caps your internet speed.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028812.0945828
+      "updated": 1798035079.854373
     },
     {
       "title": "Wi‑Fi 6E Explained: Unlocking the 6 GHz Frontier for Faster Homes",
       "angle": "Describes the new 6 GHz spectrum, how it reduces congestion, the hardware changes in routers and devices, and real‑world performance gains for streaming and gaming.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028812.0946279
+      "updated": 1798035079.8544269
     },
     {
       "title": "How USB‑C chargers negotiate power with your phone",
@@ -1080,7 +1113,7 @@
       "title": "Code by humming? Inside the $99 vibe‑codable phone",
       "angle": "Explains how the new Violet Phone lets you program apps just by tapping rhythmic vibrations, turning music into code.",
       "status": "used",
-      "updated": 1798028812.0946865
+      "updated": 1798035079.8544853
     },
     {
       "title": "Electric Kettle Secrets: Fast Boil, Auto‑Off, and Energy Efficiency",
@@ -1098,7 +1131,7 @@
       "title": "Inside QD‑OLED: Why Samsung’s 2027 TVs Are So Bright",
       "angle": "Explaining the quantum‑dot layer that lets QD‑OLED reach 5,200 nits and why it matters for HDR home TV.",
       "status": "used",
-      "updated": 1798028812.0945442
+      "updated": 1798035079.8542392
     },
     {
       "title": "Samsung One UI 9’s Hidden AI Network Guard: Silent App Isolation",
@@ -1116,7 +1149,7 @@
       "title": "Magnetic 240W USB‑PD Fast Charging: How the New Connectors Work",
       "angle": "Explains the engineering behind magnetic 240‑watt USB‑PD chargers, from magnetic latch to power‑delivery negotiation.",
       "status": "used",
-      "updated": 1798028812.0947754
+      "updated": 1798035079.8543344
     }
   ],
   "control": {
