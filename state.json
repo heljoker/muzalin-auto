@@ -1,24 +1,22 @@
 {
   "version": 3,
   "tg_offset": 207837966,
-  "current": null,
+  "current": {
+    "id": "9f92782e1490",
+    "kind": "long",
+    "topic": {
+      "title": "Magnetic 240W USB‑PD Fast Charging: How the New Connectors Work",
+      "angle": "Explains the engineering behind magnetic 240‑watt USB‑PD chargers, from magnetic latch to power‑delivery negotiation.",
+      "why_now": "High‑power magnetic chargers are hitting the market on flagship laptops and phones this year.",
+      "visual_idea": "Stock clips of magnetic charging ports snapping into place, close‑up of circuitry, and animated schematics of voltage conversion."
+    },
+    "status": "queued_draft",
+    "created": 1798028810.0973964,
+    "script_revision": 0,
+    "generation_started": true
+  },
   "proposal": null,
-  "queue": [
-    {
-      "id": "9f92782e1490",
-      "kind": "long",
-      "topic": {
-        "title": "Magnetic 240W USB‑PD Fast Charging: How the New Connectors Work",
-        "angle": "Explains the engineering behind magnetic 240‑watt USB‑PD chargers, from magnetic latch to power‑delivery negotiation.",
-        "why_now": "High‑power magnetic chargers are hitting the market on flagship laptops and phones this year.",
-        "visual_idea": "Stock clips of magnetic charging ports snapping into place, close‑up of circuitry, and animated schematics of voltage conversion."
-      },
-      "status": "queued_draft",
-      "created": 1798028810.0973964,
-      "script_revision": 0,
-      "generation_started": false
-    }
-  ],
+  "queue": [],
   "completed": [
     {
       "id": "eed52e64e3d4",
@@ -787,56 +785,56 @@
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028804.1099563
+      "updated": 1798028812.0942874
     },
     {
       "title": "Meta's Muses: AI Agents That Can Chat With Each Other",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028804.1099696
+      "updated": 1798028812.0943034
     },
     {
       "title": "The One PC Part You Can Reuse Forever: The Power Supply",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028804.1099865
+      "updated": 1798028812.0943215
     },
     {
       "title": "SpaceX’s Double Catch: How Both Starship Stages Landed Mid‑Air",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028804.1100097
+      "updated": 1798028812.094358
     },
     {
       "title": "The Tiny Grid That Holds a World: Inside a QR Code",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028804.1100354
+      "updated": 1798028812.0943863
     },
     {
       "title": "How Your Phone’s Proximity Sensor Knows When It’s Near Your Face",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028804.1100686
+      "updated": 1798028812.0944536
     },
     {
       "title": "The Hidden Reason Your Ethernet Speed Slows – Cat5e vs Cat6",
       "angle": "The cable’s category determines bandwidth, shielding, and crosstalk, which directly caps your internet speed.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028804.1101823
+      "updated": 1798028812.0945828
     },
     {
       "title": "Wi‑Fi 6E Explained: Unlocking the 6 GHz Frontier for Faster Homes",
       "angle": "Describes the new 6 GHz spectrum, how it reduces congestion, the hardware changes in routers and devices, and real‑world performance gains for streaming and gaming.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028804.1102283
+      "updated": 1798028812.0946279
     },
     {
       "title": "How USB‑C chargers negotiate power with your phone",
@@ -854,7 +852,7 @@
       "title": "Code by humming? Inside the $99 vibe‑codable phone",
       "angle": "Explains how the new Violet Phone lets you program apps just by tapping rhythmic vibrations, turning music into code.",
       "status": "used",
-      "updated": 1798028804.1102872
+      "updated": 1798028812.0946865
     },
     {
       "title": "Electric Kettle Secrets: Fast Boil, Auto‑Off, and Energy Efficiency",
@@ -872,7 +870,7 @@
       "title": "Inside QD‑OLED: Why Samsung’s 2027 TVs Are So Bright",
       "angle": "Explaining the quantum‑dot layer that lets QD‑OLED reach 5,200 nits and why it matters for HDR home TV.",
       "status": "used",
-      "updated": 1798028804.1101432
+      "updated": 1798028812.0945442
     },
     {
       "title": "Samsung One UI 9’s Hidden AI Network Guard: Silent App Isolation",
@@ -885,6 +883,12 @@
       "angle": "Breaks down how everyday smart thermostats combine temperature sensors, machine‑learning algorithms, and cloud services to optimize home heating.",
       "status": "deferred",
       "updated": 1798028804.110365
+    },
+    {
+      "title": "Magnetic 240W USB‑PD Fast Charging: How the New Connectors Work",
+      "angle": "Explains the engineering behind magnetic 240‑watt USB‑PD chargers, from magnetic latch to power‑delivery negotiation.",
+      "status": "used",
+      "updated": 1798028812.0947754
     }
   ],
   "control": {
