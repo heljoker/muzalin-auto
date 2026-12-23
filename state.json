@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "tg_offset": 207837918,
+  "tg_offset": 207837919,
   "current": {
     "id": "ca90d7cbbee1",
     "kind": "short",
@@ -426,7 +426,7 @@
   "control": {
     "stopped": false,
     "stopped_at": 1797960826.138581,
-    "restarted_at": 1797987887.539458
+    "restarted_at": 1797988589.9678078
   },
   "worker": null,
   "sched_done": "2026-12-22",
