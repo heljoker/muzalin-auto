@@ -10,7 +10,7 @@
       "why_now": "High‑power magnetic chargers are hitting the market on flagship laptops and phones this year.",
       "visual_idea": "Stock clips of magnetic charging ports snapping into place, close‑up of circuitry, and animated schematics of voltage conversion."
     },
-    "status": "worker_voice",
+    "status": "queued_render",
     "created": 1798028810.0973964,
     "script_revision": 1,
     "generation_started": true,
@@ -231,7 +231,9 @@
       "The magnetic release mechanism can physically separate the plug during a fault, reducing stress on the port; documented in manufacturer technical notes for magnetic charging systems.",
       "USB‑IF certification indicates compliance with PD protocol and safety requirements; can be verified on the USB‑IF certified product database.",
       "Cables rated for 5 A and 48 V must use appropriate copper alloy conductors and high‑temperature insulation; specifications are listed in USB‑IF cable rating guidelines."
-    ]
+    ],
+    "voice_artifact_run_id": 51332354192,
+    "voice_seconds": 425.4
   },
   "proposal": null,
   "queue": [],
@@ -1116,12 +1118,7 @@
     "queue_active": true,
     "queue_finished_notified": false
   },
-  "worker": {
-    "run_id": 51332354192,
-    "job_id": "9f92782e1490",
-    "mode": "voice",
-    "started": 1798028936.2473168
-  },
+  "worker": null,
   "sched_done": "2026-12-23",
   "edit_buffer": null,
   "legacy_jobs": [
