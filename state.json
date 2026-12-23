@@ -1,94 +1,7 @@
 {
   "version": 2,
-  "tg_offset": 207837921,
-  "current": {
-    "id": "dacae8e645c3",
-    "kind": "short",
-    "topic": {
-      "title": "How Your Phone’s Proximity Sensor Knows When It’s Near Your Face",
-      "angle": "An infrared LED and photodiode pair detect reflected light to instantly turn off the screen during calls.",
-      "why_now": "With video calls booming, understanding this sensor helps improve battery life.",
-      "visual_idea": "Someone on a video call, close‑up of a phone’s front panel, animated diagram showing IR light bouncing off a face back to the sensor."
-    },
-    "status": "await_ready",
-    "created": 1797987934.2822309,
-    "script_revision": 1,
-    "draft": {
-      "title": "How Your Phone’s IR Sensor Knows When It’s Near Your Face",
-      "description": "Your phone can instantly darken the screen the moment you bring it to your ear. Learn how a tiny infrared LED and photodiode pair detect reflected light to protect your privacy and save power.\n\n#TechExplained #PhoneTips #ProximitySensor #GadgetScience #Shorts",
-      "tags": [
-        "phone",
-        "proximity sensor",
-        "infrared",
-        "tech",
-        "gadget",
-        "how it works",
-        "smartphone",
-        "engineering",
-        "display",
-        "battery"
-      ],
-      "scenes": [
-        {
-          "narration": "Did you know your phone sees your face?",
-          "visual_query": "person holding phone"
-        },
-        {
-          "narration": "When you lift the device to your ear, a tiny infrared LED shines just above the front glass.",
-          "visual_query": "phone front panel"
-        },
-        {
-          "narration": "Next to it sits a photodiode that measures any IR light that bounces back from nearby objects.",
-          "visual_query": "phone sensor closeup"
-        },
-        {
-          "narration": "If the reflected signal is strong—typical when a face is within five centimeters—the sensor reports ‘close’ to the processor.",
-          "visual_query": "face near phone"
-        },
-        {
-          "narration": "The processor then immediately turns off the display and disables touch input, saving power and preventing accidental taps.",
-          "visual_query": "screen turning off"
-        },
-        {
-          "narration": "Because infrared is invisible to our eyes, the screen goes dark even in a dark room, and the sensor still works.",
-          "visual_query": "phone in dark room"
-        },
-        {
-          "narration": "The same sensor also helps the phone know when to dim the screen during pocket use, using the same reflect‑detect principle.",
-          "visual_query": "phone in pocket"
-        },
-        {
-          "narration": "That’s why the display vanishes the instant you say ‘hello’ on a call, saving battery and protecting privacy.",
-          "visual_query": "screen goes dark"
-        },
-        {
-          "narration": "If you enjoyed the quick look behind the tech, follow for more.",
-          "visual_query": "subscribe icon"
-        }
-      ],
-      "fact_notes": [
-        "Smartphones include a front‑facing infrared LED and photodiode used for proximity sensing; this can be verified in teardown guides or component specifications.",
-        "The proximity sensor measures reflected infrared light to detect objects within roughly five centimeters, a distance typical for a face during a call; sensor datasheets describe this operating range.",
-        "When the sensor reports a close object, the operating system disables the display and touch input; this behavior is observable during phone calls.",
-        "Infrared wavelengths are outside the visible spectrum, so they are invisible to human eyes and work in total darkness; basic physics of light confirms this.",
-        "The same proximity sensor also triggers screen dimming when the phone is placed in a pocket, using the same reflect‑detect principle; phone settings and manufacturer documentation describe this feature."
-      ]
-    },
-    "fact_notes": [
-      "Smartphones include a front‑facing infrared LED and photodiode used for proximity sensing; this can be verified in teardown guides or component specifications.",
-      "The proximity sensor measures reflected infrared light to detect objects within roughly five centimeters, a distance typical for a face during a call; sensor datasheets describe this operating range.",
-      "When the sensor reports a close object, the operating system disables the display and touch input; this behavior is observable during phone calls.",
-      "Infrared wavelengths are outside the visible spectrum, so they are invisible to human eyes and work in total darkness; basic physics of light confirms this.",
-      "The same proximity sensor also triggers screen dimming when the phone is placed in a pocket, using the same reflect‑detect principle; phone settings and manufacturer documentation describe this feature."
-    ],
-    "video_id": "J6ELWCBRWwI",
-    "title": "How Your Phone’s IR Sensor Knows When It’s Near Your Face",
-    "description": "Your phone can instantly darken the screen the moment you bring it to your ear. Learn how a tiny infrared LED and photodiode pair detect reflected light to protect your privacy and save power.\n\n#TechExplained #PhoneTips #ProximitySensor #GadgetScience #Shorts",
-    "seconds": 52,
-    "warning": "Длительность вне заданного диапазона; проверьте вручную.",
-    "source_url": "",
-    "checked_at": 1797988806.1616955
-  },
+  "tg_offset": 207837922,
+  "current": null,
   "proposal": null,
   "queue": [],
   "completed": [
@@ -464,6 +377,95 @@
       "source_url": "",
       "checked_at": 1797988404.726842,
       "ready_at": 1797988593.4146574
+    },
+    {
+      "id": "dacae8e645c3",
+      "kind": "short",
+      "topic": {
+        "title": "How Your Phone’s Proximity Sensor Knows When It’s Near Your Face",
+        "angle": "An infrared LED and photodiode pair detect reflected light to instantly turn off the screen during calls.",
+        "why_now": "With video calls booming, understanding this sensor helps improve battery life.",
+        "visual_idea": "Someone on a video call, close‑up of a phone’s front panel, animated diagram showing IR light bouncing off a face back to the sensor."
+      },
+      "status": "ready_to_publish",
+      "created": 1797987934.2822309,
+      "script_revision": 1,
+      "draft": {
+        "title": "How Your Phone’s IR Sensor Knows When It’s Near Your Face",
+        "description": "Your phone can instantly darken the screen the moment you bring it to your ear. Learn how a tiny infrared LED and photodiode pair detect reflected light to protect your privacy and save power.\n\n#TechExplained #PhoneTips #ProximitySensor #GadgetScience #Shorts",
+        "tags": [
+          "phone",
+          "proximity sensor",
+          "infrared",
+          "tech",
+          "gadget",
+          "how it works",
+          "smartphone",
+          "engineering",
+          "display",
+          "battery"
+        ],
+        "scenes": [
+          {
+            "narration": "Did you know your phone sees your face?",
+            "visual_query": "person holding phone"
+          },
+          {
+            "narration": "When you lift the device to your ear, a tiny infrared LED shines just above the front glass.",
+            "visual_query": "phone front panel"
+          },
+          {
+            "narration": "Next to it sits a photodiode that measures any IR light that bounces back from nearby objects.",
+            "visual_query": "phone sensor closeup"
+          },
+          {
+            "narration": "If the reflected signal is strong—typical when a face is within five centimeters—the sensor reports ‘close’ to the processor.",
+            "visual_query": "face near phone"
+          },
+          {
+            "narration": "The processor then immediately turns off the display and disables touch input, saving power and preventing accidental taps.",
+            "visual_query": "screen turning off"
+          },
+          {
+            "narration": "Because infrared is invisible to our eyes, the screen goes dark even in a dark room, and the sensor still works.",
+            "visual_query": "phone in dark room"
+          },
+          {
+            "narration": "The same sensor also helps the phone know when to dim the screen during pocket use, using the same reflect‑detect principle.",
+            "visual_query": "phone in pocket"
+          },
+          {
+            "narration": "That’s why the display vanishes the instant you say ‘hello’ on a call, saving battery and protecting privacy.",
+            "visual_query": "screen goes dark"
+          },
+          {
+            "narration": "If you enjoyed the quick look behind the tech, follow for more.",
+            "visual_query": "subscribe icon"
+          }
+        ],
+        "fact_notes": [
+          "Smartphones include a front‑facing infrared LED and photodiode used for proximity sensing; this can be verified in teardown guides or component specifications.",
+          "The proximity sensor measures reflected infrared light to detect objects within roughly five centimeters, a distance typical for a face during a call; sensor datasheets describe this operating range.",
+          "When the sensor reports a close object, the operating system disables the display and touch input; this behavior is observable during phone calls.",
+          "Infrared wavelengths are outside the visible spectrum, so they are invisible to human eyes and work in total darkness; basic physics of light confirms this.",
+          "The same proximity sensor also triggers screen dimming when the phone is placed in a pocket, using the same reflect‑detect principle; phone settings and manufacturer documentation describe this feature."
+        ]
+      },
+      "fact_notes": [
+        "Smartphones include a front‑facing infrared LED and photodiode used for proximity sensing; this can be verified in teardown guides or component specifications.",
+        "The proximity sensor measures reflected infrared light to detect objects within roughly five centimeters, a distance typical for a face during a call; sensor datasheets describe this operating range.",
+        "When the sensor reports a close object, the operating system disables the display and touch input; this behavior is observable during phone calls.",
+        "Infrared wavelengths are outside the visible spectrum, so they are invisible to human eyes and work in total darkness; basic physics of light confirms this.",
+        "The same proximity sensor also triggers screen dimming when the phone is placed in a pocket, using the same reflect‑detect principle; phone settings and manufacturer documentation describe this feature."
+      ],
+      "video_id": "J6ELWCBRWwI",
+      "title": "How Your Phone’s IR Sensor Knows When It’s Near Your Face",
+      "description": "Your phone can instantly darken the screen the moment you bring it to your ear. Learn how a tiny infrared LED and photodiode pair detect reflected light to protect your privacy and save power.\n\n#TechExplained #PhoneTips #ProximitySensor #GadgetScience #Shorts",
+      "seconds": 52,
+      "warning": "Длительность вне заданного диапазона; проверьте вручную.",
+      "source_url": "",
+      "checked_at": 1797988806.1616955,
+      "ready_at": 1797988983.9620347
     }
   ],
   "history": [
@@ -471,7 +473,8 @@
     "Meta's Muses: AI Agents That Can Chat With Each Other",
     "The One PC Part You Can Reuse Forever: The Power Supply",
     "SpaceX’s Double Catch: How Both Starship Stages Landed Mid‑Air",
-    "The Tiny Grid That Holds a World: Inside a QR Code"
+    "The Tiny Grid That Holds a World: Inside a QR Code",
+    "How Your Phone’s Proximity Sensor Knows When It’s Near Your Face"
   ],
   "offered": [
     "Hidden Battery Drains: The Truth About Always‑On USB Ports",
