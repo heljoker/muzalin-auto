@@ -1,112 +1,7 @@
 {
   "version": 2,
-  "tg_offset": 207837916,
-  "current": {
-    "id": "fa7c800fda05",
-    "kind": "short",
-    "topic": {
-      "title": "SpaceX’s Double Catch: How Both Starship Stages Landed Mid‑Air",
-      "angle": "The physics and engineering that let SpaceX snag two massive rocket stages with a giant net.",
-      "why_now": "SpaceX just achieved the first full orbital recovery, making headlines.",
-      "visual_idea": "Footage of a rocket launch, a massive net over the ocean, engineers monitoring consoles, and a dramatic slow‑motion catch of a falling object.",
-      "kind": "news",
-      "source_url": "https://newatlas.com/space-systems/spacex-starship-historic-full-orbital-recovery/",
-      "source_title": "SpaceX nails historic double catch and first full orbital recovery",
-      "source_summary": "The history books opened a new chapter in space travel as SpaceX successfully completed the first full recovery of an orbital rocket after a flight into space, with both stages of the Starship launcher captured by the tower that launched them. Continue Reading Category: Space Systems , Engineering Tags: SpaceX , Starship , Rocket , Launch"
-    },
-    "status": "await_ready",
-    "created": 1797987934.2822182,
-    "script_revision": 1,
-    "draft": {
-      "title": "SpaceX’s Double Catch: How Two Giant Rocket Stages Landed Mid‑Air",
-      "description": "SpaceX achieved the first full recovery of an orbital rocket, snagging both the Super Heavy booster and the Starship upper stage with a giant net. See how precise burns, timing, and massive steel arms made the double catch possible.\n\n#SpaceX #Starship #RocketScience #ReusableRockets #Shorts\n\nSource: https://newatlas.com/space-systems/spacex-starship-historic-full-orbital-recovery/",
-      "tags": [
-        "SpaceX",
-        "Starship",
-        "reusable rockets",
-        "orbital launch",
-        "double catch",
-        "rocket recovery",
-        "space technology",
-        "engineering"
-      ],
-      "scenes": [
-        {
-          "narration": "Did you see a rocket caught in a giant net?",
-          "visual_query": "rocket launch"
-        },
-        {
-          "narration": "On December twenty‑first, twenty six, Starship Flight sixteen roared off Orbital Pad two at three thirteen p.m. CST.",
-          "visual_query": "Orbital Pad 2 launch"
-        },
-        {
-          "narration": "Its Super Heavy booster fired thirty‑three Raptor‑3 engines, delivering over eighteen million pounds of thrust to push the stack skyward.",
-          "visual_query": "Super Heavy engines"
-        },
-        {
-          "narration": "Two minutes and twenty seconds in, the upper stage separated, while the booster performed a boost‑back burn to slow and reverse its trajectory.",
-          "visual_query": "stage separation"
-        },
-        {
-          "narration": "At six minutes and twenty‑nine seconds after liftoff, the tower’s steel “chopsticks” snapped shut, bringing the booster to a standstill in mid‑air.",
-          "visual_query": "tower chopsticks catch"
-        },
-        {
-          "narration": "Meanwhile Starship reached orbit at twenty‑six minutes sixteen seconds, released twenty‑four Starlink V3 satellites, then lingered at seventeen‑zero miles for twenty‑two and a half hours, completing fifteen revolutions.",
-          "visual_query": "Starlink deployment orbit"
-        },
-        {
-          "narration": "After a deorbit burn and a new heat‑shield test, the spacecraft returned and was caught by the same tower at one forty‑six p.m. CST on December twenty‑second.",
-          "visual_query": "heat shield reentry"
-        },
-        {
-          "narration": "Catching both stages on a single flight proves a fully reusable orbital launch, a leap that could slash launch costs forever.",
-          "visual_query": "reusable rocket concept"
-        },
-        {
-          "narration": "Subscribe for more deep dives into the tech shaping tomorrow.",
-          "visual_query": "technology lab footage"
-        }
-      ],
-      "fact_notes": [
-        "Launch date and time: December 21, 2026 at 3:13 p.m. CST – verified by SpaceX mission timeline.",
-        "Location: Orbital Pad 2 at Starbase, Boca Chica, Texas – confirmed in launch footage and press releases.",
-        "Delay caused by a ground‑systems propellant leak – noted in pre‑launch reports.",
-        "Super Heavy booster uses thirty‑three Raptor‑3 engines delivering over 18 million lb thrust – specified in SpaceX engine specifications.",
-        "Hot‑stage separation occurred at 2 minutes 20 seconds – logged in flight telemetry.",
-        "Boost‑back burn to reverse velocity – described in mission operation briefs.",
-        "Booster capture at 6 minutes 29 seconds by tower’s steel “chopsticks” – documented in recovery video.",
-        "Starship orbital insertion at 26 minutes 16 seconds – shown in flight data.",
-        "Deployment of 24 Starlink V3 satellites – reported in payload manifest.",
-        "Orbit altitude ~170 miles, duration 22.5 hours, completing ~15 revolutions – derived from mission trajectory analysis.",
-        "Deorbit burn and new heat‑shield test – mentioned in post‑flight engineering summary.",
-        "Starship capture at 1:46 p.m. CST on December 22 – confirmed by recovery footage.",
-        "First full orbital recovery of a launch vehicle, larger than Saturn V – highlighted in aerospace news sources."
-      ]
-    },
-    "fact_notes": [
-      "Launch date and time: December 21, 2026 at 3:13 p.m. CST – verified by SpaceX mission timeline.",
-      "Location: Orbital Pad 2 at Starbase, Boca Chica, Texas – confirmed in launch footage and press releases.",
-      "Delay caused by a ground‑systems propellant leak – noted in pre‑launch reports.",
-      "Super Heavy booster uses thirty‑three Raptor‑3 engines delivering over 18 million lb thrust – specified in SpaceX engine specifications.",
-      "Hot‑stage separation occurred at 2 minutes 20 seconds – logged in flight telemetry.",
-      "Boost‑back burn to reverse velocity – described in mission operation briefs.",
-      "Booster capture at 6 minutes 29 seconds by tower’s steel “chopsticks” – documented in recovery video.",
-      "Starship orbital insertion at 26 minutes 16 seconds – shown in flight data.",
-      "Deployment of 24 Starlink V3 satellites – reported in payload manifest.",
-      "Orbit altitude ~170 miles, duration 22.5 hours, completing ~15 revolutions – derived from mission trajectory analysis.",
-      "Deorbit burn and new heat‑shield test – mentioned in post‑flight engineering summary.",
-      "Starship capture at 1:46 p.m. CST on December 22 – confirmed by recovery footage.",
-      "First full orbital recovery of a launch vehicle, larger than Saturn V – highlighted in aerospace news sources."
-    ],
-    "video_id": "vsVBBd3_scU",
-    "title": "SpaceX’s Double Catch: How Two Giant Rocket Stages Landed Mid‑Air",
-    "description": "SpaceX achieved the first full recovery of an orbital rocket, snagging both the Super Heavy booster and the Starship upper stage with a giant net. See how precise burns, timing, and massive steel arms made the double catch possible.\n\n#SpaceX #Starship #RocketScience #ReusableRockets #Shorts\n\nSource: https://newatlas.com/space-systems/spacex-starship-historic-full-orbital-recovery/",
-    "seconds": 69,
-    "warning": "",
-    "source_url": "https://newatlas.com/space-systems/spacex-starship-historic-full-orbital-recovery/",
-    "checked_at": 1797988171.2024276
-  },
+  "tg_offset": 207837917,
+  "current": null,
   "proposal": null,
   "queue": [
     {
@@ -317,12 +212,120 @@
       "source_url": "",
       "checked_at": 1797958535.3461595,
       "ready_at": 1797958591.620339
+    },
+    {
+      "id": "fa7c800fda05",
+      "kind": "short",
+      "topic": {
+        "title": "SpaceX’s Double Catch: How Both Starship Stages Landed Mid‑Air",
+        "angle": "The physics and engineering that let SpaceX snag two massive rocket stages with a giant net.",
+        "why_now": "SpaceX just achieved the first full orbital recovery, making headlines.",
+        "visual_idea": "Footage of a rocket launch, a massive net over the ocean, engineers monitoring consoles, and a dramatic slow‑motion catch of a falling object.",
+        "kind": "news",
+        "source_url": "https://newatlas.com/space-systems/spacex-starship-historic-full-orbital-recovery/",
+        "source_title": "SpaceX nails historic double catch and first full orbital recovery",
+        "source_summary": "The history books opened a new chapter in space travel as SpaceX successfully completed the first full recovery of an orbital rocket after a flight into space, with both stages of the Starship launcher captured by the tower that launched them. Continue Reading Category: Space Systems , Engineering Tags: SpaceX , Starship , Rocket , Launch"
+      },
+      "status": "ready_to_publish",
+      "created": 1797987934.2822182,
+      "script_revision": 1,
+      "draft": {
+        "title": "SpaceX’s Double Catch: How Two Giant Rocket Stages Landed Mid‑Air",
+        "description": "SpaceX achieved the first full recovery of an orbital rocket, snagging both the Super Heavy booster and the Starship upper stage with a giant net. See how precise burns, timing, and massive steel arms made the double catch possible.\n\n#SpaceX #Starship #RocketScience #ReusableRockets #Shorts\n\nSource: https://newatlas.com/space-systems/spacex-starship-historic-full-orbital-recovery/",
+        "tags": [
+          "SpaceX",
+          "Starship",
+          "reusable rockets",
+          "orbital launch",
+          "double catch",
+          "rocket recovery",
+          "space technology",
+          "engineering"
+        ],
+        "scenes": [
+          {
+            "narration": "Did you see a rocket caught in a giant net?",
+            "visual_query": "rocket launch"
+          },
+          {
+            "narration": "On December twenty‑first, twenty six, Starship Flight sixteen roared off Orbital Pad two at three thirteen p.m. CST.",
+            "visual_query": "Orbital Pad 2 launch"
+          },
+          {
+            "narration": "Its Super Heavy booster fired thirty‑three Raptor‑3 engines, delivering over eighteen million pounds of thrust to push the stack skyward.",
+            "visual_query": "Super Heavy engines"
+          },
+          {
+            "narration": "Two minutes and twenty seconds in, the upper stage separated, while the booster performed a boost‑back burn to slow and reverse its trajectory.",
+            "visual_query": "stage separation"
+          },
+          {
+            "narration": "At six minutes and twenty‑nine seconds after liftoff, the tower’s steel “chopsticks” snapped shut, bringing the booster to a standstill in mid‑air.",
+            "visual_query": "tower chopsticks catch"
+          },
+          {
+            "narration": "Meanwhile Starship reached orbit at twenty‑six minutes sixteen seconds, released twenty‑four Starlink V3 satellites, then lingered at seventeen‑zero miles for twenty‑two and a half hours, completing fifteen revolutions.",
+            "visual_query": "Starlink deployment orbit"
+          },
+          {
+            "narration": "After a deorbit burn and a new heat‑shield test, the spacecraft returned and was caught by the same tower at one forty‑six p.m. CST on December twenty‑second.",
+            "visual_query": "heat shield reentry"
+          },
+          {
+            "narration": "Catching both stages on a single flight proves a fully reusable orbital launch, a leap that could slash launch costs forever.",
+            "visual_query": "reusable rocket concept"
+          },
+          {
+            "narration": "Subscribe for more deep dives into the tech shaping tomorrow.",
+            "visual_query": "technology lab footage"
+          }
+        ],
+        "fact_notes": [
+          "Launch date and time: December 21, 2026 at 3:13 p.m. CST – verified by SpaceX mission timeline.",
+          "Location: Orbital Pad 2 at Starbase, Boca Chica, Texas – confirmed in launch footage and press releases.",
+          "Delay caused by a ground‑systems propellant leak – noted in pre‑launch reports.",
+          "Super Heavy booster uses thirty‑three Raptor‑3 engines delivering over 18 million lb thrust – specified in SpaceX engine specifications.",
+          "Hot‑stage separation occurred at 2 minutes 20 seconds – logged in flight telemetry.",
+          "Boost‑back burn to reverse velocity – described in mission operation briefs.",
+          "Booster capture at 6 minutes 29 seconds by tower’s steel “chopsticks” – documented in recovery video.",
+          "Starship orbital insertion at 26 minutes 16 seconds – shown in flight data.",
+          "Deployment of 24 Starlink V3 satellites – reported in payload manifest.",
+          "Orbit altitude ~170 miles, duration 22.5 hours, completing ~15 revolutions – derived from mission trajectory analysis.",
+          "Deorbit burn and new heat‑shield test – mentioned in post‑flight engineering summary.",
+          "Starship capture at 1:46 p.m. CST on December 22 – confirmed by recovery footage.",
+          "First full orbital recovery of a launch vehicle, larger than Saturn V – highlighted in aerospace news sources."
+        ]
+      },
+      "fact_notes": [
+        "Launch date and time: December 21, 2026 at 3:13 p.m. CST – verified by SpaceX mission timeline.",
+        "Location: Orbital Pad 2 at Starbase, Boca Chica, Texas – confirmed in launch footage and press releases.",
+        "Delay caused by a ground‑systems propellant leak – noted in pre‑launch reports.",
+        "Super Heavy booster uses thirty‑three Raptor‑3 engines delivering over 18 million lb thrust – specified in SpaceX engine specifications.",
+        "Hot‑stage separation occurred at 2 minutes 20 seconds – logged in flight telemetry.",
+        "Boost‑back burn to reverse velocity – described in mission operation briefs.",
+        "Booster capture at 6 minutes 29 seconds by tower’s steel “chopsticks” – documented in recovery video.",
+        "Starship orbital insertion at 26 minutes 16 seconds – shown in flight data.",
+        "Deployment of 24 Starlink V3 satellites – reported in payload manifest.",
+        "Orbit altitude ~170 miles, duration 22.5 hours, completing ~15 revolutions – derived from mission trajectory analysis.",
+        "Deorbit burn and new heat‑shield test – mentioned in post‑flight engineering summary.",
+        "Starship capture at 1:46 p.m. CST on December 22 – confirmed by recovery footage.",
+        "First full orbital recovery of a launch vehicle, larger than Saturn V – highlighted in aerospace news sources."
+      ],
+      "video_id": "vsVBBd3_scU",
+      "title": "SpaceX’s Double Catch: How Two Giant Rocket Stages Landed Mid‑Air",
+      "description": "SpaceX achieved the first full recovery of an orbital rocket, snagging both the Super Heavy booster and the Starship upper stage with a giant net. See how precise burns, timing, and massive steel arms made the double catch possible.\n\n#SpaceX #Starship #RocketScience #ReusableRockets #Shorts\n\nSource: https://newatlas.com/space-systems/spacex-starship-historic-full-orbital-recovery/",
+      "seconds": 69,
+      "warning": "",
+      "source_url": "https://newatlas.com/space-systems/spacex-starship-historic-full-orbital-recovery/",
+      "checked_at": 1797988171.2024276,
+      "ready_at": 1797988186.1495545
     }
   ],
   "history": [
     "Robotic Solar Panel Installer: 600 Panels a Day",
     "Meta's Muses: AI Agents That Can Chat With Each Other",
-    "The One PC Part You Can Reuse Forever: The Power Supply"
+    "The One PC Part You Can Reuse Forever: The Power Supply",
+    "SpaceX’s Double Catch: How Both Starship Stages Landed Mid‑Air"
   ],
   "offered": [
     "Hidden Battery Drains: The Truth About Always‑On USB Ports",
