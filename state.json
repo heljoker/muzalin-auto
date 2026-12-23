@@ -14,10 +14,12 @@
       "source_title": "This $99 phone has a vibe-codable OS",
       "source_summary": "Using AI to code your own custom apps is slowly taking off, and now there's a phone that lets you vibe-code almost all of its software. The $99 Violet Phone from Immortal Protocols is designed to offer an alternative to established operating systems like iOS, Android, and Linux, and instead ships with an open-source VioletOS […]"
     },
-    "status": "queued_draft",
+    "status": "worker_draft",
     "created": 1798024729.355431,
     "script_revision": 0,
-    "generation_started": true
+    "generation_started": true,
+    "worker_mode": "draft",
+    "updated": 1798024733.608561
   },
   "proposal": null,
   "queue": [],
