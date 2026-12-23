@@ -10,7 +10,7 @@
       "why_now": "New routers and smartphones supporting Wi‑Fi 6E are hitting the market, and users want to know what the extra band really offers.",
       "visual_idea": "Home office setups, animated spectrum charts showing 2.4 GHz, 5 GHz, and 6 GHz bands, router antenna close‑ups, and people streaming games or video."
     },
-    "status": "worker_render",
+    "status": "failed",
     "created": 1797992158.6603637,
     "script_revision": 1,
     "worker_mode": "render",
@@ -246,7 +246,9 @@
       "Regulators in the US, Europe, and other regions have opened the 6 GHz band for unlicensed use; verify via public announcements from the FCC, CEPT, etc.",
       "Wi‑Fi 6E is an official Wi‑Fi Alliance specification; verify on the Wi‑Fi Alliance website under certified standards.",
       "The upcoming Wi‑Fi 7 standard is planned to operate in the 6 GHz band as well; verify through Wi‑Fi Alliance roadmap publications."
-    ]
+    ],
+    "last_worker_conclusion": "failure",
+    "error": "Worker завершился: failure"
   },
   "proposal": null,
   "queue": [],
@@ -756,12 +758,7 @@
     "stopped_at": 1797960826.138581,
     "restarted_at": 1797988589.9678078
   },
-  "worker": {
-    "run_id": 51226857195,
-    "job_id": "00a5196f27bf",
-    "mode": "render",
-    "started": 1797992355.166688
-  },
+  "worker": null,
   "sched_done": "2026-12-22",
   "edit_buffer": null,
   "legacy_jobs": [
