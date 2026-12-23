@@ -1,40 +1,23 @@
 {
   "version": 2,
-  "tg_offset": 207837924,
+  "tg_offset": 207837925,
   "current": null,
-  "proposal": {
-    "id": "d2d184994f9e",
-    "kind": "long",
-    "topics": [
-      {
-        "title": "Starship’s Full Orbital Recovery: How SpaceX Catches Both Stages Mid‑Air",
-        "angle": "A step‑by‑step breakdown of the hardware and software that let SpaceX retrieve the entire Starship launch vehicle, from heat‑shield separation to the drone‑ship ‘catch’ of both stages.",
-        "why_now": "SpaceX just announced its first complete orbital recovery, a historic milestone for reusable rockets.",
-        "visual_idea": "Launch footage, animated trajectories, close‑ups of landing legs and grid fins, drone‑ship operations, and engineers monitoring telemetry screens.",
-        "kind": "news",
-        "source_url": "https://www.engadget.com/2354936/spacex-recovers-starship-launch-vehicle-first-time/",
-        "source_title": "SpaceX recovers its entire Starship launch vehicle for the first time",
-        "source_summary": "SpaceX says it's the first time an entire orbital launch system was recovered."
-      },
-      {
-        "title": "How AI Noise‑Cancelling Headphones Turn Chaos into Quiet",
-        "angle": "Explains the microphone array, digital signal processing, and AI algorithms that detect ambient sound and generate inverse waves to silence it, and why newer models sound better than ever.",
-        "why_now": "AI‑enhanced audio is now standard in premium earbuds and over‑ear headphones, sparking consumer curiosity.",
-        "visual_idea": "People wearing headphones in noisy environments, close‑ups of headset microphones, waveform graphics, and AI neural‑network visualizations."
-      },
-      {
+  "proposal": null,
+  "queue": [
+    {
+      "id": "00a5196f27bf",
+      "kind": "long",
+      "topic": {
         "title": "Wi‑Fi 6E Explained: Unlocking the 6 GHz Frontier for Faster Homes",
         "angle": "Describes the new 6 GHz spectrum, how it reduces congestion, the hardware changes in routers and devices, and real‑world performance gains for streaming and gaming.",
         "why_now": "New routers and smartphones supporting Wi‑Fi 6E are hitting the market, and users want to know what the extra band really offers.",
         "visual_idea": "Home office setups, animated spectrum charts showing 2.4 GHz, 5 GHz, and 6 GHz bands, router antenna close‑ups, and people streaming games or video."
-      }
-    ],
-    "selected": [
-      2
-    ],
-    "created": 1797992134.7879553
-  },
-  "queue": [],
+      },
+      "status": "queued_draft",
+      "created": 1797992158.6603637,
+      "script_revision": 0
+    }
+  ],
   "completed": [
     {
       "id": "eed52e64e3d4",
