@@ -1,6 +1,6 @@
 {
-  "version": 2,
-  "tg_offset": 207837931,
+  "version": 3,
+  "tg_offset": 207837932,
   "current": {
     "id": "00a5196f27bf",
     "kind": "long",
@@ -753,6 +753,7 @@
     "How AI Noise‑Cancelling Headphones Turn Chaos into Quiet",
     "Wi‑Fi 6E Explained: Unlocking the 6 GHz Frontier for Faster Homes"
   ],
+  "topic_registry": [],
   "control": {
     "stopped": false,
     "stopped_at": 1798017852.5213957,
