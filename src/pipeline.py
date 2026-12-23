@@ -72,11 +72,11 @@ def write_short(topic, cfg, context, feedback=None):
     return data
 
 
-def verify_video(path):
-    """Проверка результата сборки: контейнер читается, есть видео и аудио, длительность положительная."""
+def verify_video(path, min_seconds=0):
+    """Проверяет контейнер, аудио/видео потоки и обязательную длительность."""
     proc = subprocess.run(['ffprobe', '-v', 'error', '-show_entries',
                            'format=duration:stream=codec_type', '-of', 'json', str(path)],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, encoding='utf-8', errors='replace')
     if proc.returncode != 0:
         raise RuntimeError('ffprobe не смог прочитать готовое видео: ' + (proc.stderr or '')[-1000:])
     try:
@@ -85,9 +85,10 @@ def verify_video(path):
         types = {x.get('codec_type') for x in info.get('streams', [])}
     except (ValueError, KeyError, TypeError) as exc:
         raise RuntimeError('Некорректные метаданные готового видео') from exc
-    if path.stat().st_size < 100000 or duration <= 0 or 'video' not in types or 'audio' not in types:
-        raise RuntimeError('Проверка готового видео не пройдена: размер=%d, длительность=%.2f, потоки=%s' %
-                           (path.stat().st_size, duration, sorted(types)))
+    if (path.stat().st_size < 100000 or duration < float(min_seconds) or
+            'video' not in types or 'audio' not in types):
+        raise RuntimeError('Проверка готового видео не пройдена: размер=%d, длительность=%.2f сек. (минимум %.2f), потоки=%s' %
+                           (path.stat().st_size, duration, float(min_seconds), sorted(types)))
     log('Проверка видео пройдена:', path.stat().st_size, 'bytes;', round(duration, 2), 'sec;', sorted(types))
     return duration
 
@@ -127,39 +128,47 @@ def apply_edited_draft(job, cfg, text):
     return job
 
 
+def prepare_voice(job, cfg, output_dir):
+    ensure_ffmpeg()
+    out = output_dir
+    out.mkdir(parents=True, exist_ok=True)
+    audio = tts.synth_scenes(job['draft']['scenes'], cfg, out)
+    audio = tts.enforce_min_duration(job['draft']['scenes'], audio, out, cfg['short']['min_seconds'])
+    tts.save_manifest(audio, out / 'audio_manifest.json')
+    return {'audio_seconds': round(sum(audio['durs']), 2), 'scenes': len(audio['durs'])}
+
+
+def _load_prepared_audio(out):
+    manifest = out / 'audio_manifest.json'
+    if not manifest.exists() or not (out / 'narration.mp3').exists():
+        raise RuntimeError('Не найдены сохранённые материалы озвучки. Повторите отдельный этап voice.')
+    return tts.load_manifest(manifest)
+
+
 def render_draft(job, cfg, output_dir=None):
     ensure_ffmpeg()
     out = output_dir or WORK
     out.mkdir(parents=True, exist_ok=True)
-    for f in out.iterdir():
+    # Оставляем неизменными файлы завершённого TTS-этапа.
+    for f in list(out.iterdir()):
+        if f.name == 'audio_manifest.json' or f.name == 'narration.mp3' or (f.is_file() and f.name.startswith('a') and f.suffix == '.mp3'):
+            continue
         if f.is_file():
             f.unlink()
         elif f.is_dir():
             shutil.rmtree(f)
     s = cfg['short']
     script = job['draft']
-    feedback, best = None, None
-    for attempt in range(2):
-        # Повторная генерация озвучки нужна для точной длительности; сценарий остаётся утверждённым.
-        audio = tts.synth_scenes(script['scenes'], cfg, out)
-        total = sum(audio['durs'])
-        best = (audio, total)
-        log('Длительность:', round(total), 'с')
-        if s['min_seconds'] <= total <= s['max_seconds']:
-            break
-        if attempt == 0:
-            log('Длительность вне диапазона; используем утверждённый сценарий без переписывания.')
-    audio, total = best
+    audio = _load_prepared_audio(out)
     subs.build_ass(audio['words'], out / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'])
     final = build.build_video(script['scenes'], audio['durs'], out, s, 'portrait', cfg)
-    verified_duration = verify_video(final)
+    verified_duration = verify_video(final, min_seconds=s['min_seconds'])
     preview = final if final.stat().st_size < 48000000 else build.make_preview(out)
     video_id = yt.upload(final, script, cfg)
     return {
         'video_id': video_id, 'title': script['title'], 'description': script['description'],
         'seconds': round(verified_duration), 'kind': 'short', 'preview_path': str(preview),
-        'warning': '' if s['min_seconds'] <= total <= s['max_seconds'] else 'Длительность вне заданного диапазона; проверьте вручную.',
-        'fact_notes': script.get('fact_notes', []),
+        'warning': '', 'fact_notes': script.get('fact_notes', []),
         'source_url': job['topic'].get('source_url', ''),
     }
 

@@ -17,7 +17,7 @@ BTN_SHORT = '▶ Шортс сейчас'
 BTN_LONG = '▶ Длинное видео сейчас'
 BTN_STOP = '⏹ Стоп'
 BTN_RESTART = '🔄 Рестарт'
-STATE_VERSION = 2
+STATE_VERSION = 3
 
 
 def log(*args):
@@ -39,7 +39,7 @@ def env(name):
 def _default_state():
     return {
         'version': STATE_VERSION, 'tg_offset': 0, 'current': None, 'proposal': None, 'queue': [], 'completed': [],
-        'history': [], 'offered': [], 'control': {'stopped': False},
+        'history': [], 'offered': [], 'topic_registry': [], 'control': {'stopped': False},
         'worker': None, 'sched_done': None, 'edit_buffer': None, 'legacy_jobs': [],
     }
 
@@ -68,6 +68,8 @@ def load_state():
         state['history'] = []
     if not isinstance(state.get('offered'), list):
         state['offered'] = []
+    if not isinstance(state.get('topic_registry'), list):
+        state['topic_registry'] = []
     if not isinstance(state.get('control'), dict):
         state['control'] = {'stopped': False}
     state['control'].setdefault('stopped', False)
@@ -234,6 +236,29 @@ def cancel_worker(run_id):
         return False
     return True
 
+
+
+def delete_worker_artifact(run_id, artifact_name='worker-output'):
+    """Удаляет временный GitHub Actions artifact, не затрагивая видео на YouTube."""
+    if not run_id:
+        return False
+    listing = gh('api', 'repos/{owner}/{repo}/actions/runs/' + str(run_id) + '/artifacts?per_page=100', check=False)
+    if listing.returncode:
+        log('Не удалось получить список artifacts для удаления:', listing.stderr[-400:])
+        return False
+    try:
+        artifacts = json.loads(listing.stdout).get('artifacts', [])
+    except (ValueError, TypeError):
+        return False
+    item = next((x for x in artifacts if x.get('name') == artifact_name), None)
+    if not item:
+        return False
+    deleted = gh('api', '-X', 'DELETE', 'repos/{owner}/{repo}/actions/artifacts/' + str(item['id']), check=False)
+    if deleted.returncode:
+        log('Не удалось удалить artifact %s из run %s: %s' % (artifact_name, run_id, deleted.stderr[-400:]))
+        return False
+    log('Удалён временный artifact', artifact_name, 'run', run_id)
+    return True
 
 def merge_worker_usage(artifact_dir):
     """Merge worker-side LLM counters into the coordinator's durable usage.json."""

@@ -37,6 +37,8 @@ sys.modules.setdefault('googleapiclient.http', http)
 import pipeline
 import long_form
 import poll
+import send_topics
+import worker
 
 
 class StateTests(unittest.TestCase):
@@ -45,6 +47,7 @@ class StateTests(unittest.TestCase):
         self.assertEqual(state['queue'], [])
         self.assertFalse(state['control']['stopped'])
         self.assertIsNone(state['proposal'])
+        self.assertEqual(state['topic_registry'], [])
 
     def test_atomic_save_and_load(self):
         old = common.STATE_FILE
@@ -84,6 +87,8 @@ class QueueFlowTests(unittest.TestCase):
             'accept_edit': poll._accept_edit,
             'cancel_worker': poll.common.cancel_worker,
             'answer': poll.tg.answer_callback,
+            'publish': poll.yt.publish,
+            'delete': poll.yt.delete,
             'call': poll.tg.call,
             'send': poll.tg.send,
             'persist': poll.common.persist,
@@ -96,6 +101,8 @@ class QueueFlowTests(unittest.TestCase):
         poll._accept_edit = lambda text, cfg, state, job: job.update({'captured_edit': text})
         poll.common.cancel_worker = lambda run_id: True
         poll.tg.answer_callback = lambda *a, **k: None
+        poll.yt.publish = lambda video_id: 'public'
+        poll.yt.delete = lambda video_id: (_ for _ in ()).throw(AssertionError('delete must not be called'))
         poll.tg.call = lambda *a, **k: None
         poll.tg.send = lambda *a, **k: None
         poll.common.persist = lambda *a, **k: True
@@ -109,6 +116,8 @@ class QueueFlowTests(unittest.TestCase):
         poll._accept_edit = self.original['accept_edit']
         poll.common.cancel_worker = self.original['cancel_worker']
         poll.tg.answer_callback = self.original['answer']
+        poll.yt.publish = self.original['publish']
+        poll.yt.delete = self.original['delete']
         poll.tg.call = self.original['call']
         poll.tg.send = self.original['send']
         poll.common.persist = self.original['persist']
@@ -127,15 +136,37 @@ class QueueFlowTests(unittest.TestCase):
         self.assertNotEqual(state['queue'][0]['id'], state['queue'][1]['id'])
         self.assertIsNone(state['proposal'])
 
-    def test_ready_confirmation_is_the_only_queue_transition(self):
+    def test_publish_callback_confirms_public_and_completes_job(self):
         state = common._default_state()
-        state['current'] = {'id': 'job1', 'status': 'await_ready', 'topic': {'title': 'Topic'},
-                            'draft': {'title': 'Approved', 'scenes': []}, 'worker_mode': 'render'}
-        poll.on_callback(self.callback('ready:job1'), {}, state)
+        state['control']['queue_active'] = True
+        state['current'] = {'id': 'job1', 'status': 'await_ready', 'video_id': 'video1',
+                            'topic': {'title': 'Topic'}, 'draft': {'title': 'Approved', 'scenes': []},
+                            'worker_mode': 'render'}
+        poll.on_callback(self.callback('publish:job1'), {}, state)
         self.assertIsNone(state['current'])
         self.assertEqual(state['history'], ['Topic'])
-        self.assertEqual(state['completed'][0]['draft']['title'], 'Approved')
+        self.assertEqual(state['completed'][0]['publication_decision'], 'published')
         self.assertNotIn('worker_mode', state['completed'][0])
+
+    def test_keep_private_completes_without_publish_or_delete(self):
+        state = common._default_state()
+        state['current'] = {'id': 'job1', 'status': 'await_ready', 'video_id': 'video1',
+                            'topic': {'title': 'Topic'}, 'draft': {'title': 'Approved'}}
+        poll.on_callback(self.callback('keep_private:job1'), {}, state)
+        self.assertIsNone(state['current'])
+        self.assertEqual(state['completed'][0]['publication_decision'], 'kept_private')
+
+    def test_stop_archives_and_clears_active_work_without_deleting_video(self):
+        state = common._default_state()
+        state['current'] = {'id': 'job1', 'video_id': 'video1', 'topic': {'title': 'Topic'}, 'status': 'await_ready'}
+        state['queue'] = [{'id': 'job2', 'topic': {'title': 'Next'}}]
+        state['proposal'] = {'id': 'p1', 'topics': []}
+        poll._stop(state)
+        self.assertIsNone(state['current'])
+        self.assertEqual(state['queue'], [])
+        self.assertIsNone(state['proposal'])
+        self.assertTrue(state['control']['stopped'])
+        self.assertTrue(state['legacy_jobs'][0]['private_video_preserved'])
 
     def test_script_edit_can_be_received_in_multiple_messages(self):
         state = common._default_state()
@@ -162,18 +193,74 @@ class QueueFlowTests(unittest.TestCase):
                 (common.ROOT / 'usage.json').write_text(json.dumps({'date': today, 'n': {'openrouter': 2}}))
                 artifact = common.ROOT / 'artifact'
                 artifact.mkdir()
-                (artifact / 'usage.json').write_text(json.dumps({'date': today, 'n': {'openrouter': 5, 'groq': 1}}))
+                (artifact / 'usage.json').write_text(json.dumps({'date': today, 'n': {'openrouter': 5, 'mistral': 1}}))
                 self.assertTrue(common.merge_worker_usage(artifact))
                 merged = json.loads((common.ROOT / 'usage.json').read_text())
                 self.assertEqual(merged['n']['openrouter'], 5)
-                self.assertEqual(merged['n']['groq'], 1)
+                self.assertEqual(merged['n']['mistral'], 1)
         finally:
             common.ROOT = old_root
+
+
+    def test_worker_voice_artifact_keeps_only_audio_and_manifest(self):
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            for name in ('a00.mp3', 'narration.mp3', 'audio_manifest.json', 'result.json', 'usage.json', 'clip.mp4', 'subs.ass'):
+                (out / name).write_text('x')
+            worker._remove_heavy_files(out, 'voice')
+            self.assertTrue((out / 'a00.mp3').exists())
+            self.assertTrue((out / 'narration.mp3').exists())
+            self.assertTrue((out / 'audio_manifest.json').exists())
+            self.assertTrue((out / 'result.json').exists())
+            self.assertFalse((out / 'clip.mp4').exists())
+            self.assertFalse((out / 'subs.ass').exists())
+
+    def test_worker_render_artifact_keeps_preview_not_source_audio(self):
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            for name in ('preview.mp4', 'final.mp4', 'a00.mp3', 'narration.mp3', 'result.json', 'usage.json'):
+                (out / name).write_text('x')
+            worker._remove_heavy_files(out, 'render')
+            self.assertTrue((out / 'preview.mp4').exists())
+            self.assertTrue((out / 'result.json').exists())
+            self.assertFalse((out / 'final.mp4').exists())
+            self.assertFalse((out / 'a00.mp3').exists())
+            self.assertFalse((out / 'narration.mp3').exists())
 
     def test_worker_does_not_write_shared_state(self):
         source = (ROOT / 'src' / 'worker.py').read_text(encoding='utf-8')
         self.assertNotIn('common.persist(', source)
         self.assertNotIn('common.save_state(', source)
+
+
+class TopicRegistryTests(unittest.TestCase):
+    def test_topic_statuses_are_persistent_and_deferred_is_not_blocked(self):
+        state = common._default_state()
+        topic = {'title': 'Wi-Fi 7 Explained', 'angle': 'How multi-link operation works'}
+        send_topics.set_topic_status(state, topic, 'deferred')
+        self.assertEqual(state['topic_registry'][0]['status'], 'deferred')
+        send_topics.set_topic_status(state, topic, 'used')
+        self.assertEqual(state['topic_registry'][0]['status'], 'used')
+        send_topics.set_topic_status(state, topic, 'rejected')
+        self.assertEqual(state['topic_registry'][0]['status'], 'rejected')
+
+    def test_fuzzy_duplicate_detects_rephrased_title(self):
+        blocked = [{'title': 'Wi-Fi 7 Explained: What Changes in Your Home Network'}]
+        candidate = {'title': 'What WiFi 7 Changes for Home Networks'}
+        self.assertTrue(send_topics._is_fuzzy_duplicate(candidate, blocked))
+
+
+    def test_unstarted_queued_topic_is_not_marked_used(self):
+        state = common._default_state()
+        state['queue'] = [{'id': 'q1', 'topic': {'title': 'Not Started Yet'}, 'generation_started': False}]
+        registry = send_topics._registry(state)
+        self.assertFalse(any(x['title'] == 'Not Started Yet' for x in registry))
+
+    def test_topic_registry_migrates_failed_current_job_to_used(self):
+        state = common._default_state()
+        state['current'] = {'status': 'failed', 'topic': {'title': 'Previously Started Topic', 'angle': 'Angle'}}
+        registry = send_topics._registry(state)
+        self.assertEqual(registry[0]['status'], 'used')
 
 
 if __name__ == '__main__':

@@ -12,7 +12,7 @@ import pipeline
 def main():
     mode = os.environ.get('WORKER_MODE', '').strip()
     raw = os.environ.get('WORKER_JOB_JSON', '')
-    if mode not in ('draft', 'render'):
+    if mode not in ('draft', 'voice', 'render'):
         raise SystemExit('WORKER_MODE должен быть draft или render')
     if not raw:
         raise SystemExit('Не передан WORKER_JOB_JSON')
@@ -35,9 +35,29 @@ def main():
             (out / 'script.txt').write_text(
                 _script_text(job), encoding='utf-8')
             result = {'ok': True, 'mode': mode, 'job': job}
+        elif mode == 'voice':
+            if not job.get('draft'):
+                raise ValueError('Для voice требуется согласованный draft')
+            if job.get('kind') == 'long':
+                import long_form
+                meta = long_form.prepare_voice(job, cfg, out)
+            else:
+                meta = pipeline.prepare_voice(job, cfg, out)
+            result = {'ok': True, 'mode': mode, 'job_id': job['id'], 'audio': meta}
         else:
             if not job.get('draft'):
                 raise ValueError('Для render требуется согласованный draft')
+            voice_run_id = job.get('voice_artifact_run_id')
+            if not voice_run_id:
+                raise ValueError('Не указан voice_artifact_run_id для отдельного этапа озвучки')
+            voice_dir = out / 'voice-source'
+            common.gh('run', 'download', str(voice_run_id), '-n', 'worker-output', '-D', str(voice_dir), timeout=300)
+            for item in voice_dir.iterdir():
+                if item.is_file() and (item.name == 'audio_manifest.json' or item.name == 'narration.mp3' or (item.name.startswith('a') and item.suffix == '.mp3')):
+                    shutil.copy2(item, out / item.name)
+            shutil.rmtree(voice_dir, ignore_errors=True)
+            if not (out / 'audio_manifest.json').exists():
+                raise RuntimeError('В voice artifact отсутствуют файлы озвучки')
             if job.get('kind') == 'long':
                 import long_form
                 meta = long_form.render_draft(job, cfg, out)
@@ -50,12 +70,13 @@ def main():
             result = {'ok': True, 'mode': mode, 'job_id': job['id'], 'meta': meta}
         (out / 'result.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
         _copy_usage(out)
-        _remove_heavy_files(out)
+        _remove_heavy_files(out, mode)
     except Exception as exc:
         failure = {'ok': False, 'mode': mode, 'job_id': job.get('id'),
                    'error': repr(exc), 'traceback': traceback.format_exc()[-12000:]}
         (out / 'result.json').write_text(json.dumps(failure, ensure_ascii=False, indent=2), encoding='utf-8')
         _copy_usage(out)
+        _remove_heavy_files(out, 'failed')
         raise
 
 
@@ -65,10 +86,15 @@ def _copy_usage(out):
         shutil.copy2(usage, out / 'usage.json')
 
 
-def _remove_heavy_files(out):
-    # Итоговое видео уже загружено в YouTube; в artifact оставляем только превью и метаданные.
-    for item in out.iterdir():
-        if item.name in ('preview.mp4', 'result.json', 'script.txt', 'usage.json'):
+def _remove_heavy_files(out, mode='render'):
+    # В voice artifact сохраняем только аудио, тайминги и служебные метаданные.
+    keep = {'result.json', 'usage.json', 'script.txt'}
+    if mode == 'voice':
+        keep.update({'audio_manifest.json', 'narration.mp3'})
+    elif mode == 'render':
+        keep.add('preview.mp4')
+    for item in list(out.iterdir()):
+        if item.name in keep or (mode == 'voice' and item.is_file() and item.name.startswith('a') and item.suffix == '.mp3'):
             continue
         if item.is_file():
             item.unlink()

@@ -18,7 +18,7 @@ from common import (BTN_LONG, BTN_SHORT, BTN_STOP, BTN_RESTART, NL, env,
                     load_config, load_state, log, save_state)
 
 LONG_POLL_SECONDS = 25
-ACTIVE_WORKER_STATES = ('worker_draft', 'worker_render')
+ACTIVE_WORKER_STATES = ('worker_draft', 'worker_voice', 'worker_render')
 
 
 def _authorized(update):
@@ -79,7 +79,7 @@ def _start_worker(state, job, mode):
     if state.get('worker'):
         return False
     job['worker_mode'] = mode
-    job['status'] = 'worker_draft' if mode == 'draft' else 'worker_render'
+    job['status'] = {'draft': 'worker_draft', 'voice': 'worker_voice', 'render': 'worker_render'}[mode]
     job['updated'] = time.time()
     save_state(state)
     common.persist('job: worker queued')
@@ -87,8 +87,9 @@ def _start_worker(state, job, mode):
     state['worker'] = {'run_id': int(run_id), 'job_id': job['id'], 'mode': mode, 'started': time.time()}
     save_state(state)
     common.persist('job: worker dispatched')
-    tg.send(('Готовлю сценарий' if mode == 'draft' else 'Сценарий утверждён. Начинаю сборку видео') +
-            '. Задание №' + job['id'] + '.')
+    stage_message = {'draft': 'Готовлю сценарий', 'voice': 'Сценарий утверждён. Начинаю отдельный этап озвучки',
+                     'render': 'Озвучка готова. Начинаю подбор видеоматериалов и сборку'}[mode]
+    tg.send(stage_message + '. Задание №' + job['id'] + '.')
     return True
 
 
@@ -103,6 +104,8 @@ def _resume_current(state):
     status = job.get('status')
     if status == 'queued_draft':
         mode = 'draft'
+    elif status == 'queued_voice':
+        mode = 'voice'
     elif status == 'queued_render':
         mode = 'render'
     else:
@@ -116,12 +119,24 @@ def _resume_current(state):
         common.persist('worker: resume dispatch failed')
         tg.send('Не удалось восстановить этап %s: %s' % (mode, job['error'][-1000:]))
 
+def _notify_queue_finished(state):
+    control = state.setdefault('control', {})
+    if control.get('queue_active') and not control.get('queue_finished_notified') and not state.get('current') and not state.get('queue'):
+        control['queue_finished_notified'] = True
+        save_state(state)
+        common.persist('queue: completed')
+        tg.send('Все задания очереди завершены. Генерация остановлена. Чтобы начать новый цикл, нажмите «▶ Шортс сейчас» или «▶ Длинное видео сейчас».')
+
+
 def _start_next(state):
     if state.get('control', {}).get('stopped') or state.get('worker') or state.get('current'):
         return
     if not state.get('queue'):
+        _notify_queue_finished(state)
         return
     job = state['queue'].pop(0)
+    job['generation_started'] = True
+    send_topics.set_topic_status(state, job['topic'], 'used')
     state['current'] = job
     save_state(state)
     common.persist('queue: next job')
@@ -170,7 +185,7 @@ def _worker_finished(state):
         except Exception as usage_error:
             log('Не удалось забрать usage из failed worker:', repr(usage_error))
         can_resume = state.get('control', {}).get('stopped') or state.get('control', {}).get('resume_pending')
-        job['status'] = (('queued_draft' if mode == 'draft' else 'queued_render') if can_resume else 'failed')
+        job['status'] = ({'draft': 'queued_draft', 'voice': 'queued_voice', 'render': 'queued_render'}[mode] if can_resume else 'failed')
         state.setdefault('control', {}).pop('resume_pending', None)
         job['last_worker_conclusion'] = conclusion
         job['error'] = 'Worker завершился: ' + str(conclusion)
@@ -196,6 +211,17 @@ def _worker_finished(state):
             common.persist('script: generated')
             _send_script(job)
             shutil.rmtree(folder, ignore_errors=True)
+        elif mode == 'voice':
+            if not (folder / 'audio_manifest.json').exists():
+                raise RuntimeError('Voice worker завершился без audio_manifest.json')
+            job['voice_artifact_run_id'] = int(worker['run_id'])
+            job['voice_seconds'] = (result.get('audio') or {}).get('audio_seconds')
+            job['status'] = 'queued_render'
+            state['worker'] = None
+            save_state(state)
+            common.persist('voice: generated')
+            shutil.rmtree(folder, ignore_errors=True)
+            _start_worker(state, job, 'render')
         else:
             meta = result['meta']
             job.update(meta)
@@ -213,9 +239,12 @@ def _worker_finished(state):
                        'Название: ' + str(meta.get('title', '')) + NL +
                        'Длительность: ' + str(meta.get('seconds', '?')) + ' сек.' + warning + NL +
                        'Проверка/настройка публикации: ' + yt.studio_url(meta['video_id']))
-            buttons = [[{'text': 'Проверено, готово к публикации → следующий ролик',
-                         'callback_data': 'ready:' + job['id']}]]
+            buttons = [[{'text': '🌐 Опубликовать', 'callback_data': 'publish:' + job['id']}],
+                       [{'text': '🔒 Оставить приватным', 'callback_data': 'keep_private:' + job['id']}]]
             tg.send_video(preview, caption, buttons)
+            # Telegram уже получил превью; временный artifact больше не нужен.
+            if common.delete_worker_artifact(worker['run_id']):
+                job.pop('artifact_run_id', None)
             notes = meta.get('fact_notes') or []
             if meta.get('source_url') or notes:
                 msg = 'Проверьте факты перед публикацией.'
@@ -234,7 +263,9 @@ def _worker_finished(state):
                     log('Не удалось отправить примечание об обложке:', repr(e))
             # Удаляем скачанный артефакт и служебные файлы после успешной передачи превью в Telegram.
             shutil.rmtree(folder, ignore_errors=True)
-            for temporary_key in ('artifact_run_id', 'worker_mode', 'updated', 'edit_started',
+            if job.get('voice_artifact_run_id'):
+                common.delete_worker_artifact(job['voice_artifact_run_id'])
+            for temporary_key in ('voice_artifact_run_id', 'voice_seconds', 'worker_mode', 'updated', 'edit_started',
                                   'edit_parts', 'error', 'last_worker_conclusion'):
                 job.pop(temporary_key, None)
             save_state(state)
@@ -293,48 +324,69 @@ def on_callback(cb, cfg, state):
         return
     act, ref = parts[0], parts[1]
     proposal = state.get('proposal')
-    if act in ('toggle', 'queue', 'skip'):
-        if act == 'queue' and state.get('control', {}).get('stopped'):
-            tg.send('Система остановлена. Нельзя добавлять задания до нажатия «Рестарт».')
+    if act in ('toggle', 'queue', 'skip', 'defer', 'reject'):
+        if act in ('queue', 'defer', 'reject') and state.get('control', {}).get('stopped'):
+            tg.send('Система остановлена. Нельзя менять темы до нажатия «Рестарт».')
             return
         if not proposal or proposal.get('id') != ref:
             tg.send('Эта кнопка выбора тем устарела.')
             return
+        selected = sorted(set(proposal.get('selected', [])))
+        resolved = set(proposal.get('resolved', []))
         if act == 'toggle':
             try:
                 idx = int(parts[2])
-                if idx < 0 or idx >= len(proposal['topics']):
+                if idx < 0 or idx >= len(proposal['topics']) or idx in resolved:
                     raise ValueError()
             except (IndexError, ValueError):
-                tg.send('Не удалось определить тему.')
+                tg.send('Не удалось определить тему или она уже обработана.')
                 return
-            selected = proposal.setdefault('selected', [])
             if idx in selected:
                 selected.remove(idx)
             else:
                 selected.append(idx)
-            buttons = [[{'text': ('☑ ' if i in selected else '☐ ') + str(i + 1) + '. ' + t['title'][:38],
-                         'callback_data': 'toggle:%s:%d' % (ref, i)}]
-                       for i, t in enumerate(proposal['topics'])]
-            buttons += [[{'text': 'Создать выбранные ролики (' + str(len(selected)) + ')', 'callback_data': 'queue:' + ref}],
-                        [{'text': 'Отменить выбор', 'callback_data': 'skip:' + ref}]]
-            # Обновляем клавиатуру того же сообщения, без создания новых сообщений.
+            proposal['selected'] = selected
             try:
                 tg.call('editMessageReplyMarkup', chat_id=cb['message']['chat']['id'],
-                        message_id=cb['message']['message_id'], reply_markup=json.dumps({'inline_keyboard': buttons}))
+                        message_id=cb['message']['message_id'],
+                        reply_markup=json.dumps({'inline_keyboard': send_topics._proposal_buttons(proposal)}))
             except Exception as e:
                 log('Не удалось обновить клавиатуру тем:', repr(e))
+            save_state(state)
+            common.persist('topics: selection changed')
             return
         if act == 'skip':
             _clear_inline_buttons(cb)
             state['proposal'] = None
             save_state(state)
             common.persist('topics: skipped')
-            tg.send('Выбор тем отменён.')
+            tg.send('Список тем закрыт. Неотмеченные темы не считаются использованными и могут быть предложены снова.')
             return
-        selected = sorted(set(proposal.get('selected', [])))
         if not selected:
-            tg.send('Сначала отметьте хотя бы одну тему.')
+            tg.send('Сначала отметьте одну или несколько тем.')
+            return
+        if act in ('defer', 'reject'):
+            status = 'deferred' if act == 'defer' else 'rejected'
+            for idx in selected:
+                topic = proposal['topics'][idx]
+                send_topics.set_topic_status(state, topic, status)
+                resolved.add(idx)
+            proposal['resolved'] = sorted(resolved)
+            proposal['selected'] = []
+            remaining = [i for i in range(len(proposal['topics'])) if i not in resolved]
+            if not remaining:
+                state['proposal'] = None
+                _clear_inline_buttons(cb)
+            else:
+                try:
+                    tg.call('editMessageReplyMarkup', chat_id=cb['message']['chat']['id'],
+                            message_id=cb['message']['message_id'],
+                            reply_markup=json.dumps({'inline_keyboard': send_topics._proposal_buttons(proposal)}))
+                except Exception as e:
+                    log('Не удалось обновить список тем:', repr(e))
+            save_state(state)
+            common.persist('topics: ' + status)
+            tg.send('Отмечено тем: %d. Статус: %s.' % (len(selected), 'Отложено' if status == 'deferred' else 'Отклонено'))
             return
         if state.get('current') or state.get('queue'):
             tg.send('Очередь уже занята. Новые задания не добавлены.')
@@ -344,12 +396,16 @@ def on_callback(cb, cfg, state):
         for idx in selected:
             topic = proposal['topics'][idx]
             state['queue'].append({'id': uuid.uuid4().hex[:12], 'kind': kind, 'topic': topic,
-                                   'status': 'queued_draft', 'created': time.time(), 'script_revision': 0})
+                                   'status': 'queued_draft', 'created': time.time(), 'script_revision': 0,
+                                   'generation_started': False})
         count = len(selected)
         state['proposal'] = None
+        control = state.setdefault('control', {})
+        control['queue_active'] = True
+        control['queue_finished_notified'] = False
         save_state(state)
         common.persist('queue: created')
-        tg.send('В очередь добавлено роликов: %d. Генерация строго последовательная.' % count)
+        tg.send('В очередь добавлено роликов: %d. Каждая тема получит статус «Использовано» при фактическом старте своего задания. Генерация строго последовательная.' % count)
         _start_next(state)
         return
 
@@ -370,7 +426,7 @@ def on_callback(cb, cfg, state):
             return
         _clear_inline_buttons(cb)
         try:
-            _start_worker(state, job, 'render')
+            _start_worker(state, job, 'voice')
         except Exception:
             job['status'] = 'failed'
             job['error'] = traceback.format_exc()[-5000:]
@@ -382,21 +438,38 @@ def on_callback(cb, cfg, state):
         _begin_edit(job)
         save_state(state)
         common.persist('script: edit requested')
-    elif act == 'ready' and job.get('status') == 'await_ready':
+    elif act in ('publish', 'keep_private') and job.get('status') == 'await_ready':
+        if act == 'publish':
+            try:
+                privacy = yt.publish(job['video_id'])
+                if privacy != 'public':
+                    raise RuntimeError('YouTube API не подтвердил privacyStatus=public (получено: %s)' % privacy)
+                job['publication_decision'] = 'published'
+                job['published_at'] = time.time()
+                decision = 'Видео опубликовано: YouTube подтвердил статус public.'
+            except Exception as e:
+                tg.send('Не удалось подтвердить публикацию. Видео не считается опубликованным; оно остаётся в текущем задании. Ошибка: ' + str(e)[:900])
+                return
         _clear_inline_buttons(cb)
-        job['status'] = 'ready_to_publish'
-        job['ready_at'] = time.time()
+        if act == 'keep_private':
+            job['publication_decision'] = 'kept_private'
+            job['private_decision_at'] = time.time()
+            decision = 'Видео оставлено приватным. Публикация и удаление не выполнялись.'
+        if job.get('artifact_run_id'):
+            common.delete_worker_artifact(job['artifact_run_id'])
+        job['status'] = 'completed'
+        job['completed_at'] = time.time()
         for temporary_key in ('worker_mode', 'updated', 'edit_started', 'edit_parts',
-                              'artifact_run_id', 'error', 'last_worker_conclusion'):
+                              'artifact_run_id', 'voice_artifact_run_id', 'voice_seconds', 'error', 'last_worker_conclusion'):
             job.pop(temporary_key, None)
         state.setdefault('completed', []).append(job.copy())
-        state['history'].append(job['topic']['title'])
-        state['history'] = state['history'][-100:]
+        state.setdefault('history', []).append(job['topic']['title'])
         state['current'] = None
         save_state(state)
-        common.persist('job: ready to publish')
-        tg.send('Ролик подтверждён как готовый к публикации. Он остаётся приватным — публикация выполняется отдельно в YouTube Studio. Перехожу к следующему заданию.')
+        common.persist('job: ' + job['publication_decision'])
+        tg.send(decision + NL + 'Перехожу к следующему заданию, если оно есть.')
         _start_next(state)
+
     else:
         tg.send('Действие недоступно при статусе: ' + str(job.get('status')))
 
@@ -448,54 +521,74 @@ def _health_check(cfg):
         checks.append(('Pixabay', False, str(e)[:180]))
     return checks
 
+def _archive_active_work(state, reason):
+    archived = state.setdefault('legacy_jobs', [])
+    current = state.get('current')
+    if current:
+        item = current.copy()
+        if state.get('worker'):
+            item['worker_run'] = state['worker'].copy()
+        item['status'] = reason
+        item['archived_at'] = time.time()
+        # Не удаляем и не меняем приватное видео на YouTube.
+        if item.get('video_id'):
+            item['private_video_preserved'] = True
+        archived.append(item)
+    # Artifact активного worker не удаляем до проверки результата: worker мог уже
+    # загрузить приватное видео на YouTube, а coordinator ещё не успел прочитать result.json.
+    for queued in state.get('queue', []):
+        item = queued.copy()
+        item['status'] = reason
+        item['archived_at'] = time.time()
+        archived.append(item)
+    state['current'] = None
+    state['queue'] = []
+    state['proposal'] = None
+    state['worker'] = None
+    state['edit_buffer'] = None
+
+
 def _stop(state):
-    state.setdefault('control', {})['stopped'] = True
-    state['control']['stopped_at'] = time.time()
+    worker = state.get('worker')
+    cancelled = common.cancel_worker(worker.get('run_id')) if worker else True
+    _archive_active_work(state, 'stopped_by_user')
+    control = state.setdefault('control', {})
+    control['stopped'] = True
+    control['stopped_at'] = time.time()
+    control['queue_active'] = False
+    control['queue_finished_notified'] = False
     save_state(state)
     persisted = True
     try:
-        common.persist('control: stopped')
+        common.persist('control: stopped and reset')
     except Exception as e:
         persisted = False
-        log('Не удалось подтвердить сохранение флага Stop:', repr(e))
-    worker = state.get('worker')
-    cancelled = common.cancel_worker(worker.get('run_id')) if worker else True
-    message = 'Остановка принята. Новые задания заблокированы. '
-    message += 'Активный worker отменяется.' if worker and cancelled else ('Не удалось подтвердить отмену worker; проверьте Actions.' if worker else 'Активного worker нет.')
-    message += ' Флаг остановки сохранён.' if persisted else ' ВНИМАНИЕ: не удалось записать флаг остановки в Git; проверьте Actions → poll logs.'
-    message += ' Для продолжения нажмите «Рестарт».'
+        log('Не удалось подтвердить сохранение Stop:', repr(e))
+    message = 'Остановка выполнена: текущая задача, очередь и предложение тем сброшены в начало. '
+    message += 'Активный worker отменён. ' if worker and cancelled else ('Не удалось подтвердить отмену worker; проверьте Actions. ' if worker else '')
+    message += 'Все уже загруженные видео сохранены приватными; удаление не выполнялось. '
+    message += 'Флаги остановки сохранены.' if persisted else 'ВНИМАНИЕ: Git не подтвердил сохранение состояния.'
+    message += ' Нажмите «Рестарт», чтобы начать новый чистый цикл.'
     tg.send(message)
 
 
 def _restart(state, cfg):
-    state.setdefault('control', {})['stopped'] = False
-    state['control']['restarted_at'] = time.time()
-    if state.get('worker'):
-        state['control']['resume_pending'] = True
+    worker = state.get('worker')
+    if worker:
+        common.cancel_worker(worker.get('run_id'))
+    _archive_active_work(state, 'archived_on_restart')
+    control = state.setdefault('control', {})
+    control['stopped'] = False
+    control.pop('resume_pending', None)
+    control['queue_active'] = False
+    control['queue_finished_notified'] = False
+    control['restarted_at'] = time.time()
     save_state(state)
-    common.persist('control: restarted')
+    common.persist('control: clean restart')
     checks = _health_check(cfg)
     report = NL.join(('OK' if ok else 'FAIL') + ' ' + name + ': ' + detail for name, ok, detail in checks)
-    tg.send('Система разблокирована. Проверка доступности сервисов:' + NL + report + NL +
-            'Очередь и незавершённая стадия сохранены; восстановление продолжается независимо от отдельных проверок.')
-    if not state.get('worker'):
-        job = state.get('current')
-        if job and (job.get('status') in ('worker_draft', 'queued_draft') or
-                    (job.get('status') == 'failed' and job.get('worker_mode', 'draft') == 'draft')):
-            job['status'] = 'queued_draft'
-            try:
-                _start_worker(state, job, 'draft')
-            except Exception as e:
-                tg.send('Не удалось восстановить генерацию сценария: ' + str(e)[:1000])
-        elif job and (job.get('status') in ('worker_render', 'queued_render') or
-                      (job.get('status') == 'failed' and job.get('worker_mode') == 'render')):
-            job['status'] = 'queued_render'
-            try:
-                _start_worker(state, job, 'render')
-            except Exception as e:
-                tg.send('Не удалось восстановить сборку видео: ' + str(e)[:1000])
-        else:
-            _start_next(state)
+    tg.send('Запущен новый чистый цикл. Старые незавершённые задания не восстанавливаются; приватные видео сохранены. Проверка сервисов:' + NL + report + NL +
+            'Выберите «▶ Шортс сейчас» или «▶ Длинное видео сейчас».')
 
 
 def on_message(msg, cfg, state):
@@ -534,6 +627,8 @@ def on_message(msg, cfg, state):
             _send_script(job)
         except Exception as e:
             tg.send('Не удалось повторно отправить сценарий: ' + str(e)[:500])
+    elif text.startswith('/preview') and job and job.get('status') == 'await_ready' and not job.get('artifact_run_id'):
+        tg.send('Превью уже отправлено в Telegram. Временный artifact очищен после успешной передачи; откройте предыдущее сообщение с видео.')
     elif text.startswith('/preview') and job and job.get('status') == 'await_ready' and job.get('artifact_run_id'):
         try:
             result, folder = common.download_worker_artifact(job['artifact_run_id'])
@@ -542,10 +637,10 @@ def on_message(msg, cfg, state):
                 raise RuntimeError('В сохранённом artifact нет preview.mp4')
             tg.send_video(preview, 'Повторная отправка превью: ' + str(job.get('title', 'ролик')) +
                           NL + yt.studio_url(job['video_id']),
-                          [[{'text': 'Проверено, готово к публикации → следующий ролик',
-                             'callback_data': 'ready:' + job['id']} ]])
+                          [[{'text': '🌐 Опубликовать', 'callback_data': 'publish:' + job['id']}],
+                           [{'text': '🔒 Оставить приватным', 'callback_data': 'keep_private:' + job['id']}]])
             shutil.rmtree(folder, ignore_errors=True)
-            for temporary_key in ('artifact_run_id', 'worker_mode', 'updated', 'edit_started',
+            for temporary_key in ('voice_artifact_run_id', 'voice_seconds', 'worker_mode', 'updated', 'edit_started',
                                   'edit_parts', 'error', 'last_worker_conclusion'):
                 job.pop(temporary_key, None)
             save_state(state)
@@ -617,8 +712,8 @@ def main():
 
     # Миграция старого одиночного current: не удаляем данные и не публикуем автоматически.
     old = state.get('current')
-    if old and not state.get('worker') and old.get('status') in ('worker_draft', 'worker_render'):
-        old['status'] = 'queued_draft' if old.get('status') == 'worker_draft' else 'queued_render'
+    if old and not state.get('worker') and old.get('status') in ('worker_draft', 'worker_voice', 'worker_render'):
+        old['status'] = {'worker_draft': 'queued_draft', 'worker_voice': 'queued_voice', 'worker_render': 'queued_render'}[old.get('status')]
         save_state(state)
         common.persist('recovery: orphaned worker state')
     if old and old.get('status') == 'cancelled':
@@ -635,12 +730,9 @@ def main():
         save_state(state)
         common.persist('migration: topic proposal')
         proposal = state['proposal']
-        buttons = [[{'text': '☐ %d. %s' % (i + 1, t['title'][:38]),
-                      'callback_data': 'toggle:%s:%d' % (proposal['id'], i)}]
-                   for i, t in enumerate(proposal['topics'])]
-        buttons += [[{'text': 'Создать выбранные ролики', 'callback_data': 'queue:' + proposal['id']}],
-                    [{'text': 'Отменить выбор', 'callback_data': 'skip:' + proposal['id']}]]
-        tg.send('Восстановлен прежний список тем. Выберите темы для очереди:', buttons)
+        proposal.setdefault('resolved', [])
+        tg.send('Восстановлен прежний список тем. Выберите действие для отмеченных тем:',
+                send_topics._proposal_buttons(proposal))
     elif old and old.get('status') == 'await_approval':
         old['status'] = 'await_ready'
         log('Миграция: старое await_approval переведено в await_ready; публикация не выполняется автоматически.')
@@ -648,7 +740,8 @@ def main():
         common.persist('migration: await_ready')
         if old.get('video_id'):
             tg.send('Найден ранее загруженный приватный ролик. Проверьте его в YouTube Studio: ' + yt.studio_url(old['video_id']),
-                    [[{'text': 'Проверено, готово к публикации → следующий ролик', 'callback_data': 'ready:' + old['id']} ]])
+                    [[{'text': '🌐 Опубликовать', 'callback_data': 'publish:' + old['id']}],
+                     [{'text': '🔒 Оставить приватным', 'callback_data': 'keep_private:' + old['id']} ]])
     elif old and old.get('status') == 'await_insert' and old.get('draft'):
         old['status'] = 'await_script_approval'
         old['script_revision'] = max(1, int(old.get('script_revision', 0)))
@@ -660,7 +753,7 @@ def main():
         save_state(state)
         common.persist('migration: interrupted job')
 
-    tg.send_menu('Бот запущен. /status — состояние, /stop — остановить, /restart — продолжить.')
+    tg.send_menu('Бот запущен. /status — состояние. «Стоп» сбрасывает текущий цикл; «Рестарт» начинает новый.')
     while True:
         cfg = load_config()
         if not state.get('control', {}).get('stopped'):
@@ -691,6 +784,7 @@ def main():
             _worker_finished(state)
             if not state.get('control', {}).get('stopped'):
                 _resume_current(state)
+                _notify_queue_finished(state)
         except Exception:
             log('Worker coordinator error:', traceback.format_exc())
         if not loop or time.time() >= deadline:

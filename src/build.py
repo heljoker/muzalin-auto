@@ -6,9 +6,9 @@ from common import NL, ROOT, log
 from footage import download, find_clip
 
 def run(cmd, cwd):
-    p = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True)
+    p = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, encoding='utf-8', errors='replace')
     if p.returncode != 0:
-        raise RuntimeError('ffmpeg: ' + p.stderr[-800:])
+        raise RuntimeError('ffmpeg (exit %d): ' % p.returncode + (p.stderr or p.stdout or '')[-1600:])
 
 def build_video(scenes, durs, workdir, fmt, orientation, cfg):
     W, H = fmt['width'], fmt['height']

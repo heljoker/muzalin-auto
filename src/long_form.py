@@ -85,11 +85,23 @@ def _mmss(x):
     return '%d:%02d' % (int(x // 60), int(x % 60))
 
 
+def prepare_voice(job, cfg, output_dir):
+    ensure_ffmpeg()
+    out = output_dir
+    out.mkdir(parents=True, exist_ok=True)
+    scenes = [p for ch in job['draft']['chapters'] for p in ch['paragraphs']]
+    audio = tts.synth_scenes(scenes, cfg, out)
+    tts.save_manifest(audio, out / 'audio_manifest.json')
+    return {'audio_seconds': round(sum(audio['durs']), 2), 'scenes': len(audio['durs'])}
+
+
 def render_draft(job, cfg, output_dir=None):
     ensure_ffmpeg()
     out = output_dir or WORK
     out.mkdir(parents=True, exist_ok=True)
-    for f in out.iterdir():
+    for f in list(out.iterdir()):
+        if f.name == 'audio_manifest.json' or f.name == 'narration.mp3' or (f.is_file() and f.name.startswith('a') and f.suffix == '.mp3'):
+            continue
         if f.is_file():
             f.unlink()
         elif f.is_dir():
@@ -100,7 +112,9 @@ def render_draft(job, cfg, output_dir=None):
     for ch in d['chapters']:
         marks.append((len(scenes), ch['title']))
         scenes.extend(ch['paragraphs'])
-    audio = tts.synth_scenes(scenes, cfg, out)
+    if not (out / 'audio_manifest.json').exists() or not (out / 'narration.mp3').exists():
+        raise RuntimeError('Не найдены сохранённые материалы озвучки. Повторите отдельный этап voice.')
+    audio = tts.load_manifest(out / 'audio_manifest.json')
     durs = audio['durs']
     total = sum(durs)
     cum = [0.0]

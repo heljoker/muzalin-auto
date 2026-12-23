@@ -38,7 +38,7 @@ step('Telegram', lambda: 'сообщение ' + str(tg.send('Проверка �
 providers = llm.active_providers(cfg)
 if not providers:
     print('FAIL ИИ - не найден ни один ключ: добавьте в Secrets CEREBRAS_API_KEY, MISTRAL_API_KEY, '
-          'CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN, GROQ_API_KEY или OPENROUTER_API_KEY')
+          'CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN или OPENROUTER_API_KEY')
 for p in providers:
     step('ИИ ключ ' + p['name'], lambda p=p: provider_ok(p))
 if providers:
