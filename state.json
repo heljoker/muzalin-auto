@@ -18,8 +18,6 @@
     "created": 1798027479.5229635,
     "script_revision": 1,
     "generation_started": true,
-    "worker_mode": "render",
-    "updated": 1798028252.8689075,
     "draft": {
       "title": "Inside Samsung’s 5,200‑Nit QD‑OLED: The Nano Gap Explained",
       "description": "We break down how Samsung Display pushed QD‑OLED brightness to a record‑breaking 5,200 nits for its 2027 TV lineup. Learn what the Nano Gap technology is, why narrowing the space between layers matters, and how this boost transforms HDR performance in your living room. By the end you’ll see why this new panel could redefine home cinema standards.\n\nSource: https://www.engadget.com/2355057/samsung-display-bigger-and-brighter-qd-oled-ces-2027/",
@@ -240,15 +238,12 @@
       "Samsung will showcase an 83‑inch QD‑OLED panel at CES, alongside 55‑, 65‑, and 77‑inch variants; CES preview announcements list these sizes.",
       "Mass production of the Nano Gap QD‑OLED panels is scheduled to start in January, with consumer TVs expected within roughly six months; Samsung’s production timeline statements verify this schedule."
     ],
-    "voice_artifact_run_id": 51328280088,
-    "voice_seconds": 403.58,
     "video_id": "lr50eVd5jlU",
     "title": "Inside Samsung’s 5,200‑Nit QD‑OLED: The Nano Gap Explained",
     "description": "We break down how Samsung Display pushed QD‑OLED brightness to a record‑breaking 5,200 nits for its 2027 TV lineup. Learn what the Nano Gap technology is, why narrowing the space between layers matters, and how this boost transforms HDR performance in your living room. By the end you’ll see why this new panel could redefine home cinema standards.\n\nSource: https://www.engadget.com/2355057/samsung-display-bigger-and-brighter-qd-oled-ces-2027/\n\n0:00 Why 5,200 Nits?\n1:11 What Is QD‑OLED?\n2:12 The Nano Gap Breakthrough\n3:18 From 4,500 to 5,200 Nits\n4:30 Why Brightness Matters\n5:46 Takeaway: The Future Is Brighter",
     "seconds": 404,
     "warning": "",
     "source_url": "https://www.engadget.com/2355057/samsung-display-bigger-and-brighter-qd-oled-ces-2027/",
-    "artifact_run_id": 51330198895,
     "checked_at": 1798028549.6894755
   },
   "proposal": null,
