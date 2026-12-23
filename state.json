@@ -10,11 +10,11 @@
       "why_now": "New routers and smartphones supporting Wi‑Fi 6E are hitting the market, and users want to know what the extra band really offers.",
       "visual_idea": "Home office setups, animated spectrum charts showing 2.4 GHz, 5 GHz, and 6 GHz bands, router antenna close‑ups, and people streaming games or video."
     },
-    "status": "failed",
+    "status": "worker_render",
     "created": 1797992158.6603637,
     "script_revision": 1,
     "worker_mode": "render",
-    "updated": 1797992349.3138568,
+    "updated": 1798017857.8736072,
     "draft": {
       "title": "Wi‑Fi 6E Explained: How the New 6 GHz Band Supercharges Home Networks",
       "description": "Wi‑Fi 6E adds a brand‑new 6 GHz spectrum to consumer routers, opening up dozens of fresh channels. In this video we break down why that matters, what hardware upgrades are needed, and how much faster streaming and gaming can become. You'll see real‑world tests, learn how to upgrade your gear, and discover why early adoption future‑proofs your home network.",
