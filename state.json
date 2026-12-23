@@ -1,24 +1,22 @@
 {
   "version": 3,
   "tg_offset": 207837973,
-  "current": null,
+  "current": {
+    "id": "566109028207",
+    "kind": "short",
+    "topic": {
+      "title": "The Magnetron: Inside Your Microwave’s Powerhouse",
+      "angle": "A magnetron converts electricity into microwaves using a spinning electron stream and resonant cavities, heating food from the inside out.",
+      "why_now": "Holiday cooking spikes microwave use, prompting viewers to wonder how it works.",
+      "visual_idea": "Stock footage of a microwave interior, cutaway animation of a magnetron, steam rising from food."
+    },
+    "status": "queued_draft",
+    "created": 1798035129.3037753,
+    "script_revision": 0,
+    "generation_started": true
+  },
   "proposal": null,
-  "queue": [
-    {
-      "id": "566109028207",
-      "kind": "short",
-      "topic": {
-        "title": "The Magnetron: Inside Your Microwave’s Powerhouse",
-        "angle": "A magnetron converts electricity into microwaves using a spinning electron stream and resonant cavities, heating food from the inside out.",
-        "why_now": "Holiday cooking spikes microwave use, prompting viewers to wonder how it works.",
-        "visual_idea": "Stock footage of a microwave interior, cutaway animation of a magnetron, steam rising from food."
-      },
-      "status": "queued_draft",
-      "created": 1798035129.3037753,
-      "script_revision": 0,
-      "generation_started": false
-    }
-  ],
+  "queue": [],
   "completed": [
     {
       "id": "eed52e64e3d4",
@@ -1031,56 +1029,56 @@
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798035106.151981
+      "updated": 1798035131.2758758
     },
     {
       "title": "Meta's Muses: AI Agents That Can Chat With Each Other",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798035106.151998
+      "updated": 1798035131.2758918
     },
     {
       "title": "The One PC Part You Can Reuse Forever: The Power Supply",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798035106.1520169
+      "updated": 1798035131.27591
     },
     {
       "title": "SpaceX’s Double Catch: How Both Starship Stages Landed Mid‑Air",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798035106.1520536
+      "updated": 1798035131.275946
     },
     {
       "title": "The Tiny Grid That Holds a World: Inside a QR Code",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798035106.1520822
+      "updated": 1798035131.275974
     },
     {
       "title": "How Your Phone’s Proximity Sensor Knows When It’s Near Your Face",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798035106.152118
+      "updated": 1798035131.2760084
     },
     {
       "title": "The Hidden Reason Your Ethernet Speed Slows – Cat5e vs Cat6",
       "angle": "The cable’s category determines bandwidth, shielding, and crosstalk, which directly caps your internet speed.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798035106.1523464
+      "updated": 1798035131.2762275
     },
     {
       "title": "Wi‑Fi 6E Explained: Unlocking the 6 GHz Frontier for Faster Homes",
       "angle": "Describes the new 6 GHz spectrum, how it reduces congestion, the hardware changes in routers and devices, and real‑world performance gains for streaming and gaming.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798035106.1523926
+      "updated": 1798035131.2762716
     },
     {
       "title": "How USB‑C chargers negotiate power with your phone",
@@ -1098,7 +1096,7 @@
       "title": "Code by humming? Inside the $99 vibe‑codable phone",
       "angle": "Explains how the new Violet Phone lets you program apps just by tapping rhythmic vibrations, turning music into code.",
       "status": "used",
-      "updated": 1798035106.15247
+      "updated": 1798035131.2763293
     },
     {
       "title": "Electric Kettle Secrets: Fast Boil, Auto‑Off, and Energy Efficiency",
@@ -1116,7 +1114,7 @@
       "title": "Inside QD‑OLED: Why Samsung’s 2027 TVs Are So Bright",
       "angle": "Explaining the quantum‑dot layer that lets QD‑OLED reach 5,200 nits and why it matters for HDR home TV.",
       "status": "used",
-      "updated": 1798035106.1522076
+      "updated": 1798035131.276094
     },
     {
       "title": "Samsung One UI 9’s Hidden AI Network Guard: Silent App Isolation",
@@ -1134,13 +1132,19 @@
       "title": "Magnetic 240W USB‑PD Fast Charging: How the New Connectors Work",
       "angle": "Explains the engineering behind magnetic 240‑watt USB‑PD chargers, from magnetic latch to power‑delivery negotiation.",
       "status": "used",
-      "updated": 1798035106.152306
+      "updated": 1798035131.2761886
     },
     {
       "title": "How Your Phone’s Tiny Gyroscope Keeps It Level",
       "angle": "A MEMS gyroscope senses rotation with vibrating silicon structures, letting phones auto‑rotate and stabilize video.",
       "status": "rejected",
       "updated": 1798035106.1525645
+    },
+    {
+      "title": "The Magnetron: Inside Your Microwave’s Powerhouse",
+      "angle": "A magnetron converts electricity into microwaves using a spinning electron stream and resonant cavities, heating food from the inside out.",
+      "status": "used",
+      "updated": 1798035131.276435
     }
   ],
   "control": {
