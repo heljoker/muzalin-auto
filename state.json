@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "tg_offset": 207837964,
+  "tg_offset": 207837965,
   "current": null,
   "proposal": {
     "id": "99c127369a7c",
@@ -29,7 +29,9 @@
         "visual_idea": "Footage of modern wall thermostats, HVAC ducts, data‑center clouds, and animated graphs of temperature trends."
       }
     ],
-    "selected": [],
+    "selected": [
+      1
+    ],
     "resolved": [
       0,
       2
