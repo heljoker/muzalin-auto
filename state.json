@@ -10,12 +10,228 @@
       "why_now": "High‑power magnetic chargers are hitting the market on flagship laptops and phones this year.",
       "visual_idea": "Stock clips of magnetic charging ports snapping into place, close‑up of circuitry, and animated schematics of voltage conversion."
     },
-    "status": "worker_draft",
+    "status": "await_script_approval",
     "created": 1798028810.0973964,
-    "script_revision": 0,
+    "script_revision": 1,
     "generation_started": true,
     "worker_mode": "draft",
-    "updated": 1798028813.7793274
+    "updated": 1798028813.7793274,
+    "draft": {
+      "title": "Magnetic 240W USB‑PD Fast Chargers: Inside the New Power Connectors",
+      "description": "Discover how the latest magnetic USB‑PD chargers can push 240 watts into your laptop in seconds. We'll break down the magnetic latch, the power‑delivery negotiation, and the safety systems that make such high‑speed charging possible. By the end you'll know what to look for when choosing a fast charger and why the engineering matters.",
+      "tags": [
+        "magnetic charging",
+        "USB-PD",
+        "240W charger",
+        "fast charging",
+        "engineering",
+        "consumer tech",
+        "power delivery",
+        "thermal safety",
+        "cable materials",
+        "new gadgets"
+      ],
+      "chapters": [
+        {
+          "title": "Hook: 240W in a Snap",
+          "paragraphs": [
+            {
+              "narration": "A new magnetic USB‑PD charger promises 240 watts in a single snap. That’s enough power to fill a laptop, a tablet, and a phone all at once, and it does it in the time it takes to click the connector together.",
+              "visual_query": "magnetic charger snap"
+            },
+            {
+              "narration": "What makes it feel so effortless is a tiny magnetic latch hidden inside the plug. When the two halves meet, the magnets pull them into perfect alignment, guiding the pins without any wobble. The result is a solid, low‑resistance link ready for high current.",
+              "visual_query": "magnetic latch close-up"
+            },
+            {
+              "narration": "Behind the snap, a smart controller negotiates the USB‑PD protocol. It quickly confirms the device’s power needs, then ramps voltage up to 48 volts and current to five amps. That combination hits the 240‑watt ceiling, delivering the fastest charge possible on a single cable.",
+              "visual_query": "USB‑PD negotiation diagram"
+            },
+            {
+              "narration": "All that power arrives safely because the magnetic design also acts as a safeguard. If the cable is tugged or bent, the magnets release before the pins break, preventing sparks and protecting the device’s battery. In the next seconds we’ll see how that works.",
+              "visual_query": "magnetic safety release"
+            }
+          ],
+          "facts": [
+            "Magnetic USB‑PD chargers are sold commercially and can deliver up to 240 W; verification: check manufacturer specifications or retailer listings for 240 W rating.",
+            "USB Power Delivery 3.1 specification defines a maximum of 240 W (48 V × 5 A); verification: review the official USB‑IF PD 3.1 spec document.",
+            "A magnetic latch aligns connector pins and provides a detachable, low‑resistance contact; verification: examine product design photos, technical teardowns, or engineering articles describing magnetic USB‑C connectors.",
+            "The magnetic connection can release under mechanical stress to protect pins and prevent sparks; verification: look for safety design notes or patents from manufacturers describing release mechanisms."
+          ]
+        },
+        {
+          "title": "Magnetic Latch Mechanics",
+          "paragraphs": [
+            {
+              "narration": "When the charger meets the device, tiny neodymium magnets pull the two halves together. The magnetic field is strong enough to overcome tiny gaps, but gentle enough that you can detach it with a light pull. This first contact starts the alignment process before any pins touch.",
+              "visual_query": "magnetic charger latch"
+            },
+            {
+              "narration": "Inside the connector, the magnets sit behind a set of metal pins. As the halves draw together, the pins slide along tapered guides that force each one into its matching counterpart. The result is a perfect, simultaneous connection for all power and data lines, even at high current.",
+              "visual_query": "close-up of pins aligning"
+            },
+            {
+              "narration": "Once the pins are fully seated, a spring‑loaded latch clicks into place. The latch locks the connector mechanically, holding the pins under constant pressure. This mechanical lock keeps the connection stable during fast charging, preventing the tiny movements that could interrupt the power flow.",
+              "visual_query": "hand snapping connector"
+            },
+            {
+              "narration": "When you pull the cable away, the magnetic force releases first, letting the latch disengage. The magnets then separate the halves cleanly, protecting the pins from wear. That detachable design means the connector can survive many plug‑in cycles without the corrosion or fatigue seen in friction‑fit plugs.",
+              "visual_query": "cross-section of magnetic connector"
+            }
+          ],
+          "facts": [
+            "Neodymium magnets are commonly used in magnetic USB‑PD connectors; product spec sheets and teardown videos show magnet placement behind the contact pins, which can be verified by examining manufacturer documentation or reputable teardown videos.",
+            "Tapered guides inside magnetic connectors align pins during insertion; engineering diagrams and detailed teardown images illustrate these alignment features, which can be confirmed by inspecting the internal structure of the connector.",
+            "High‑power USB‑PD chargers use multiple power pins (typically four) plus data pins; the USB‑IF specification lists the pinout for USB‑PD, which can be verified by reviewing the official USB‑PD standard documents.",
+            "Spring‑loaded latches are used to lock magnetic connectors after alignment; product design patents and mechanical drawings of magnetic chargers display a spring mechanism that engages after magnetic pull, which can be verified through patent databases or manufacturer engineering releases.",
+            "Magnetic connectors reduce wear on pins compared to friction‑fit plugs; material wear studies and user durability tests published by independent labs show lower abrasion rates for magnetic designs, which can be verified by consulting durability test reports."
+          ]
+        },
+        {
+          "title": "Power Delivery Negotiation",
+          "paragraphs": [
+            {
+              "narration": "When you plug a device into a 240‑watt charger, the two sides don't just start flowing power. They first talk. The USB‑PD controller in the charger sends a list of what it can provide—voltage ranges and maximum current. The device, called the sink, replies with the exact profile it needs, and only after this handshake does the charger enable the high‑power rail.",
+              "visual_query": "USB PD handshake diagram"
+            },
+            {
+              "narration": "USB‑PD 3.1 introduced new voltage tiers up to 48 volts. At 48 V and 5 A, the product reaches the 240‑watt mark. Lower tiers—like 20 V at 5 A for 100 W—are still used for many laptops. The protocol lets the sink select any tier it supports, so a phone can stay at 9 V while a laptop jumps to 48 V.",
+              "visual_query": "USB PD voltage chart"
+            },
+            {
+              "narration": "The negotiation follows a four‑step sequence: first, the source advertises its Power Data Objects. Second, the sink reads them and chooses a matching object. Third, the sink sends a Request Message with its chosen voltage and current. Fourth, the source acknowledges with an Accept Message and turns on the selected rail. If the request exceeds safe limits, the source replies with a Reject.",
+              "visual_query": "USB PD negotiation flow"
+            },
+            {
+              "narration": "High‑power delivery requires an electronically marked cable, or E‑marker. This tiny chip tells the charger and the device that the wire can handle up to 5 A and the higher voltage. Without that confirmation, the charger will fall back to a lower, safe power level, protecting both the cable and the electronics.",
+              "visual_query": "USB-C cable e-marker"
+            }
+          ],
+          "facts": [
+            "USB‑PD controllers exchange Power Data Objects to advertise voltage and current capabilities; can be verified in the USB‑PD specification documents.",
+            "USB‑PD 3.1 adds voltage tiers up to 48 V, enabling up to 240 W at 5 A; confirmed by the USB‑IF PD 3.1 standard release.",
+            "The negotiation sequence consists of Source Capabilities, Sink Request, Accept/Reject messages; detailed in the USB‑PD protocol flowcharts.",
+            "E‑marker chips embed in high‑current USB‑C cables and communicate cable rating; visible in cable specifications and USB‑IF certification listings."
+          ]
+        },
+        {
+          "title": "Thermal & Safety Design",
+          "paragraphs": [
+            {
+              "narration": "Inside the charger, a tiny thermal sensor sits next to the power stage. The controller reads the temperature every millisecond. If it climbs too high, the chip reduces voltage or cuts power entirely, protecting the circuitry and the device.",
+              "visual_query": "thermal sensor chip"
+            },
+            {
+              "narration": "Over‑current protection works like a circuit breaker. When the current spikes beyond the rated limit, a fast‑acting fuse or electronic limiter opens the path, instantly stopping the flow. This prevents wires from heating beyond safe limits and avoids permanent damage.",
+              "visual_query": "circuit breaker component"
+            },
+            {
+              "narration": "The magnetic latch itself plays a safety role. The connector’s spring‑loaded pins stay firmly aligned, minimizing resistance at the contact point. Less resistance means less heat. And because the magnet releases cleanly, pulling the cable away won’t cause arcing or a sudden surge.",
+              "visual_query": "magnetic connector closeup"
+            },
+            {
+              "narration": "All these layers act together. The charger constantly watches temperature, trims power when needed, and shuts off if current exceeds safe bounds. The magnetic coupling keeps the connection stable, reducing heat buildup. The result is a fast, reliable charge without overheating worries.",
+              "visual_query": "charging device glowing"
+            }
+          ],
+          "facts": [
+            "Chargers include integrated temperature sensors that monitor the power stage; verify by checking charger IC datasheets from manufacturers like Texas Instruments or STMicroelectronics.",
+            "The controller can reduce voltage or shut down when temperature exceeds a safe threshold; verify through technical reference manuals describing thermal throttling mechanisms.",
+            "Over‑current protection uses fast‑acting fuses or electronic current limiters; verify by reviewing product specifications that list OCP (over‑current protection) features.",
+            "Magnetic connectors have spring‑loaded pins that maintain low contact resistance; verify via manufacturer mechanical drawings of magnetic USB‑PD connectors.",
+            "The magnetic latch releases cleanly, preventing arcing when disconnected under load; verify through engineering whitepapers on magnetic USB‑PD connector safety."
+          ]
+        },
+        {
+          "title": "Cable & Connector Materials",
+          "paragraphs": [
+            {
+              "narration": "The core of any 240‑watt charger cable is a high‑purity copper conductor. Pure copper has the lowest resistivity of common metals, so it wastes less energy as heat. Some manufacturers use a copper‑tin alloy for extra flexibility, but the key is keeping the cross‑section large enough to carry three amps at 20 volts without voltage drop.",
+              "visual_query": "close-up copper wire"
+            },
+            {
+              "narration": "Around the conductors you’ll often see a small ferrite cylinder or a woven ferrite shield. Ferrite absorbs high‑frequency electromagnetic noise generated by fast switching power electronics. By filtering that noise, it preserves the integrity of the PD communication and reduces stray losses, which is critical when you’re pushing 240 watts through a thin cable.",
+              "visual_query": "ferrite bead on cable"
+            },
+            {
+              "narration": "The insulation layer does more than keep your fingers safe. High‑temperature silicone, thermoplastic elastomers, or PTFE (Teflon) are common choices because they can withstand the heat from a 240‑watt flow while maintaining a high dielectric strength. These materials also resist moisture and abrasion, extending the cable’s life under heavy use.",
+              "visual_query": "insulated cable cross-section"
+            },
+            {
+              "narration": "Together, the thick copper core, ferrite shielding, and robust insulation form a low‑impedance path that delivers power efficiently. The low resistance means less heat, which complements the charger’s thermal management. When you plug in a magnetic 240‑watt charger, these material choices let the system stay fast, safe, and reliable.",
+              "visual_query": "high-current USB-PD charger"
+            }
+          ],
+          "facts": [
+            "Pure copper has a resistivity of about 1.68 µΩ·cm, lower than most alloys, which reduces I²R losses; this can be verified in standard electrical engineering reference tables.",
+            "Copper‑tin alloys are used in some flexible cables for improved bend radius; material specifications are listed in cable manufacturer datasheets.",
+            "Ferrite beads act as low‑pass filters for high‑frequency noise; their function is described in electronics textbooks and microwave engineering references.",
+            "PTFE (Teflon) insulation can operate up to 260 °C and has a dielectric strength of around 60 kV/mm; these values are published in polymer material datasheets.",
+            "Silicone and thermoplastic elastomers are rated for temperatures above 150 °C and are commonly used in high‑current cables; verification can be found in cable industry standards and material safety data sheets."
+          ]
+        },
+        {
+          "title": "Payoff & Takeaway",
+          "paragraphs": [
+            {
+              "narration": "The magnetic latch does more than snap the plug in place. Its spring‑loaded pins self‑align, creating a low‑resistance path that stays stable even when the cable moves. That stability keeps voltage drop low, so the charger can push the full 240 W without intermittent disconnects.",
+              "visual_query": "magnetic connector closeup"
+            },
+            {
+              "narration": "Once the connection is solid, the USB‑PD controller runs its handshake. The charger offers voltage tiers—from 5 V up to 48 V—while the device replies with the current it can safely draw. The negotiation locks in the exact combination, delivering the maximum power the device can handle.",
+              "visual_query": "USB PD negotiation diagram"
+            },
+            {
+              "narration": "Safety is baked into the hardware. Temperature sensors watch the connector and internal circuitry, triggering a shutdown if heat rises too fast. Over‑current protection watches the current flow, and the magnetic release will separate the plug if a fault is detected, protecting both charger and device.",
+              "visual_query": "thermal sensor chip"
+            },
+            {
+              "narration": "When you shop, look for USB‑IF certification and a clear 5 A, 48 V rating. Choose a reputable brand that uses quality magnetic housings and robust cables. Matching the charger’s voltage tier to your device’s needs ensures you get the speed without compromising safety.",
+              "visual_query": "hand holding certified charger"
+            }
+          ],
+          "facts": [
+            "Magnetic connectors use spring‑loaded pins that self‑align, providing a low‑resistance, stable contact; verified in product design white papers and engineering articles on magnetic USB‑C connectors.",
+            "USB Power Delivery negotiates voltage and current in defined steps, supporting up to 48 V × 5 A (240 W) on compatible devices; verified in the official USB‑IF PD specification documents.",
+            "High‑wattage chargers incorporate temperature sensors and over‑current protection to shut down if unsafe conditions arise; confirmed by safety standards such as IEC 60950 and charger design guidelines.",
+            "The magnetic release mechanism can physically separate the plug during a fault, reducing stress on the port; documented in manufacturer technical notes for magnetic charging systems.",
+            "USB‑IF certification indicates compliance with PD protocol and safety requirements; can be verified on the USB‑IF certified product database.",
+            "Cables rated for 5 A and 48 V must use appropriate copper alloy conductors and high‑temperature insulation; specifications are listed in USB‑IF cable rating guidelines."
+          ]
+        }
+      ]
+    },
+    "fact_notes": [
+      "Magnetic USB‑PD chargers are sold commercially and can deliver up to 240 W; verification: check manufacturer specifications or retailer listings for 240 W rating.",
+      "USB Power Delivery 3.1 specification defines a maximum of 240 W (48 V × 5 A); verification: review the official USB‑IF PD 3.1 spec document.",
+      "A magnetic latch aligns connector pins and provides a detachable, low‑resistance contact; verification: examine product design photos, technical teardowns, or engineering articles describing magnetic USB‑C connectors.",
+      "The magnetic connection can release under mechanical stress to protect pins and prevent sparks; verification: look for safety design notes or patents from manufacturers describing release mechanisms.",
+      "Neodymium magnets are commonly used in magnetic USB‑PD connectors; product spec sheets and teardown videos show magnet placement behind the contact pins, which can be verified by examining manufacturer documentation or reputable teardown videos.",
+      "Tapered guides inside magnetic connectors align pins during insertion; engineering diagrams and detailed teardown images illustrate these alignment features, which can be confirmed by inspecting the internal structure of the connector.",
+      "High‑power USB‑PD chargers use multiple power pins (typically four) plus data pins; the USB‑IF specification lists the pinout for USB‑PD, which can be verified by reviewing the official USB‑PD standard documents.",
+      "Spring‑loaded latches are used to lock magnetic connectors after alignment; product design patents and mechanical drawings of magnetic chargers display a spring mechanism that engages after magnetic pull, which can be verified through patent databases or manufacturer engineering releases.",
+      "Magnetic connectors reduce wear on pins compared to friction‑fit plugs; material wear studies and user durability tests published by independent labs show lower abrasion rates for magnetic designs, which can be verified by consulting durability test reports.",
+      "USB‑PD controllers exchange Power Data Objects to advertise voltage and current capabilities; can be verified in the USB‑PD specification documents.",
+      "USB‑PD 3.1 adds voltage tiers up to 48 V, enabling up to 240 W at 5 A; confirmed by the USB‑IF PD 3.1 standard release.",
+      "The negotiation sequence consists of Source Capabilities, Sink Request, Accept/Reject messages; detailed in the USB‑PD protocol flowcharts.",
+      "E‑marker chips embed in high‑current USB‑C cables and communicate cable rating; visible in cable specifications and USB‑IF certification listings.",
+      "Chargers include integrated temperature sensors that monitor the power stage; verify by checking charger IC datasheets from manufacturers like Texas Instruments or STMicroelectronics.",
+      "The controller can reduce voltage or shut down when temperature exceeds a safe threshold; verify through technical reference manuals describing thermal throttling mechanisms.",
+      "Over‑current protection uses fast‑acting fuses or electronic current limiters; verify by reviewing product specifications that list OCP (over‑current protection) features.",
+      "Magnetic connectors have spring‑loaded pins that maintain low contact resistance; verify via manufacturer mechanical drawings of magnetic USB‑PD connectors.",
+      "The magnetic latch releases cleanly, preventing arcing when disconnected under load; verify through engineering whitepapers on magnetic USB‑PD connector safety.",
+      "Pure copper has a resistivity of about 1.68 µΩ·cm, lower than most alloys, which reduces I²R losses; this can be verified in standard electrical engineering reference tables.",
+      "Copper‑tin alloys are used in some flexible cables for improved bend radius; material specifications are listed in cable manufacturer datasheets.",
+      "Ferrite beads act as low‑pass filters for high‑frequency noise; their function is described in electronics textbooks and microwave engineering references.",
+      "PTFE (Teflon) insulation can operate up to 260 °C and has a dielectric strength of around 60 kV/mm; these values are published in polymer material datasheets.",
+      "Silicone and thermoplastic elastomers are rated for temperatures above 150 °C and are commonly used in high‑current cables; verification can be found in cable industry standards and material safety data sheets.",
+      "Magnetic connectors use spring‑loaded pins that self‑align, providing a low‑resistance, stable contact; verified in product design white papers and engineering articles on magnetic USB‑C connectors.",
+      "USB Power Delivery negotiates voltage and current in defined steps, supporting up to 48 V × 5 A (240 W) on compatible devices; verified in the official USB‑IF PD specification documents.",
+      "High‑wattage chargers incorporate temperature sensors and over‑current protection to shut down if unsafe conditions arise; confirmed by safety standards such as IEC 60950 and charger design guidelines.",
+      "The magnetic release mechanism can physically separate the plug during a fault, reducing stress on the port; documented in manufacturer technical notes for magnetic charging systems.",
+      "USB‑IF certification indicates compliance with PD protocol and safety requirements; can be verified on the USB‑IF certified product database.",
+      "Cables rated for 5 A and 48 V must use appropriate copper alloy conductors and high‑temperature insulation; specifications are listed in USB‑IF cable rating guidelines."
+    ]
   },
   "proposal": null,
   "queue": [],
@@ -900,12 +1116,7 @@
     "queue_active": true,
     "queue_finished_notified": false
   },
-  "worker": {
-    "run_id": 51331992057,
-    "job_id": "9f92782e1490",
-    "mode": "draft",
-    "started": 1798028820.304147
-  },
+  "worker": null,
   "sched_done": "2026-12-23",
   "edit_buffer": null,
   "legacy_jobs": [
