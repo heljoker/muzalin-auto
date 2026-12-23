@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "tg_offset": 207837963,
+  "tg_offset": 207837964,
   "current": null,
   "proposal": {
     "id": "99c127369a7c",
@@ -29,11 +29,11 @@
         "visual_idea": "Footage of modern wall thermostats, HVAC ducts, data‑center clouds, and animated graphs of temperature trends."
       }
     ],
-    "selected": [
-      2,
-      0
+    "selected": [],
+    "resolved": [
+      0,
+      2
     ],
-    "resolved": [],
     "created": 1798028760.4946716
   },
   "queue": [],
@@ -805,56 +805,56 @@
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028758.966767
+      "updated": 1798028804.1099563
     },
     {
       "title": "Meta's Muses: AI Agents That Can Chat With Each Other",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028758.9667833
+      "updated": 1798028804.1099696
     },
     {
       "title": "The One PC Part You Can Reuse Forever: The Power Supply",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028758.9668028
+      "updated": 1798028804.1099865
     },
     {
       "title": "SpaceX’s Double Catch: How Both Starship Stages Landed Mid‑Air",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028758.9668357
+      "updated": 1798028804.1100097
     },
     {
       "title": "The Tiny Grid That Holds a World: Inside a QR Code",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028758.9668634
+      "updated": 1798028804.1100354
     },
     {
       "title": "How Your Phone’s Proximity Sensor Knows When It’s Near Your Face",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028758.9668984
+      "updated": 1798028804.1100686
     },
     {
       "title": "The Hidden Reason Your Ethernet Speed Slows – Cat5e vs Cat6",
       "angle": "The cable’s category determines bandwidth, shielding, and crosstalk, which directly caps your internet speed.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028758.9670196
+      "updated": 1798028804.1101823
     },
     {
       "title": "Wi‑Fi 6E Explained: Unlocking the 6 GHz Frontier for Faster Homes",
       "angle": "Describes the new 6 GHz spectrum, how it reduces congestion, the hardware changes in routers and devices, and real‑world performance gains for streaming and gaming.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798028758.967064
+      "updated": 1798028804.1102283
     },
     {
       "title": "How USB‑C chargers negotiate power with your phone",
@@ -872,7 +872,7 @@
       "title": "Code by humming? Inside the $99 vibe‑codable phone",
       "angle": "Explains how the new Violet Phone lets you program apps just by tapping rhythmic vibrations, turning music into code.",
       "status": "used",
-      "updated": 1798028758.9671216
+      "updated": 1798028804.1102872
     },
     {
       "title": "Electric Kettle Secrets: Fast Boil, Auto‑Off, and Energy Efficiency",
@@ -890,7 +890,19 @@
       "title": "Inside QD‑OLED: Why Samsung’s 2027 TVs Are So Bright",
       "angle": "Explaining the quantum‑dot layer that lets QD‑OLED reach 5,200 nits and why it matters for HDR home TV.",
       "status": "used",
-      "updated": 1798028758.9669812
+      "updated": 1798028804.1101432
+    },
+    {
+      "title": "Samsung One UI 9’s Hidden AI Network Guard: Silent App Isolation",
+      "angle": "A deep look at Samsung’s newly‑buried privacy feature that automatically cuts internet access for apps in One UI 9.",
+      "status": "deferred",
+      "updated": 1798028804.1099455
+    },
+    {
+      "title": "Smart Thermostats Unveiled: Sensors, Algorithms, and Cloud Control",
+      "angle": "Breaks down how everyday smart thermostats combine temperature sensors, machine‑learning algorithms, and cloud services to optimize home heating.",
+      "status": "deferred",
+      "updated": 1798028804.110365
     }
   ],
   "control": {
