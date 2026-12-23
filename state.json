@@ -13,8 +13,6 @@
     "status": "await_ready",
     "created": 1797987934.282226,
     "script_revision": 1,
-    "worker_mode": "render",
-    "updated": 1797988239.6162803,
     "draft": {
       "title": "The Tiny Grid That Holds a World: Inside a QR Code",
       "description": "QR codes look simple, but each black‑and‑white square is a tiny binary gate that can store up to three kilobytes of information. Learn how the pattern, error correction, and version size turn a picture into a fast data highway.\n\n#TechExplained #QRCode #EverydayEngineering #Shorts",
@@ -85,7 +83,6 @@
     "seconds": 51,
     "warning": "Длительность вне заданного диапазона; проверьте вручную.",
     "source_url": "",
-    "artifact_run_id": 51215710538,
     "checked_at": 1797988404.726842
   },
   "proposal": null,
