@@ -1,38 +1,8 @@
 {
   "version": 3,
-  "tg_offset": 207837944,
+  "tg_offset": 207837945,
   "current": null,
-  "proposal": {
-    "id": "1d62eec1b888",
-    "kind": "long",
-    "topics": [
-      {
-        "title": "Samsung’s QD‑OLED TV breakthrough: 5,200‑nit brightness explained",
-        "angle": "Explain how quantum‑dot OLED panels achieve record brightness and what that means for home viewing.",
-        "why_now": "CES 2027 teasers just revealed the specs, sparking consumer interest.",
-        "visual_idea": "Sleek large‑screen TVs in living rooms, factory assembly lines, close‑ups of glowing panels, side‑by‑side comparison of TV brightness vs sunlight.",
-        "kind": "news",
-        "source_url": "https://www.engadget.com/2355057/samsung-display-bigger-and-brighter-qd-oled-ces-2027/",
-        "source_title": "Samsung Display teases bigger and brighter QD-OLED TVs for CES 2027",
-        "source_summary": "Samsung Display's latest QD-OLED panel can reach a peak brightness of 5,200 nits and will eventually arrive in four sizes, including 83 inches."
-      },
-      {
-        "title": "Why your electric toothbrush spins: the mechanics of ultrasonic cleaning",
-        "angle": "Dive into the motor, vibration frequencies, and fluid dynamics that make electric toothbrushes superior.",
-        "why_now": "Home‑care market is booming and consumers are looking for health‑tech upgrades.",
-        "visual_idea": "Bathroom sinks with rotating brushes, macro shots of bristles, animated water droplets vibrating, schematic of motor and ultrasonic transducer."
-      },
-      {
-        "title": "From RFID tags to smart shelves: how passive radio waves power IoT",
-        "angle": "Reveal how tiny, battery‑free RFID chips communicate with readers to enable inventory tracking and contactless payments.",
-        "why_now": "Retailers are rolling out RFID‑enabled shelves this year, making the tech more visible.",
-        "visual_idea": "Warehouse aisles, workers scanning shelves, close‑ups of RFID tags on products, animated radio‑wave paths linking tags to readers."
-      }
-    ],
-    "selected": [],
-    "resolved": [],
-    "created": 1798027408.545309
-  },
+  "proposal": null,
   "queue": [],
   "completed": [
     {
@@ -618,8 +588,8 @@
     }
   ],
   "control": {
-    "stopped": false,
-    "stopped_at": 1798017852.5213957,
+    "stopped": true,
+    "stopped_at": 1798027411.5951755,
     "restarted_at": 1798027400.1222515,
     "queue_active": false,
     "queue_finished_notified": false
