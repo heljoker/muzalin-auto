@@ -1,8 +1,38 @@
 {
   "version": 3,
-  "tg_offset": 207837956,
+  "tg_offset": 207837957,
   "current": null,
-  "proposal": null,
+  "proposal": {
+    "id": "99c127369a7c",
+    "kind": "long",
+    "topics": [
+      {
+        "title": "Samsung One UI 9’s Hidden AI Network Guard: Silent App Isolation",
+        "angle": "A deep look at Samsung’s newly‑buried privacy feature that automatically cuts internet access for apps in One UI 9.",
+        "why_now": "One UI 9 just launched, bringing the AI Network Guard to consumers for the first time.",
+        "visual_idea": "Close‑ups of Samsung phone screens navigating settings, animated data‑flow graphics showing apps being blocked, and footage of a secure lock symbol overlay.",
+        "kind": "news",
+        "source_url": "https://www.engadget.com/2347938/one-ui-9-best-privacy-feature-buried/",
+        "source_title": "One UI 9's best privacy feature is buried where almost no one will find it",
+        "source_summary": "AI Network Guard cuts apps off from the internet altogether."
+      },
+      {
+        "title": "Magnetic 240W USB‑PD Fast Charging: How the New Connectors Work",
+        "angle": "Explains the engineering behind magnetic 240‑watt USB‑PD chargers, from magnetic latch to power‑delivery negotiation.",
+        "why_now": "High‑power magnetic chargers are hitting the market on flagship laptops and phones this year.",
+        "visual_idea": "Stock clips of magnetic charging ports snapping into place, close‑up of circuitry, and animated schematics of voltage conversion."
+      },
+      {
+        "title": "Smart Thermostats Unveiled: Sensors, Algorithms, and Cloud Control",
+        "angle": "Breaks down how everyday smart thermostats combine temperature sensors, machine‑learning algorithms, and cloud services to optimize home heating.",
+        "why_now": "Adoption spikes as energy‑saving regulations encourage smarter HVAC management.",
+        "visual_idea": "Footage of modern wall thermostats, HVAC ducts, data‑center clouds, and animated graphs of temperature trends."
+      }
+    ],
+    "selected": [],
+    "resolved": [],
+    "created": 1798028760.4946716
+  },
   "queue": [],
   "completed": [
     {
@@ -761,7 +791,10 @@
     "From RFID tags to smart shelves: how passive radio waves power IoT",
     "Inside QD‑OLED: Why Samsung’s 2027 TVs Are So Bright",
     "Bluetooth LE & Audio Codecs: How Your Earbuds Last All Day",
-    "Electric Kettle Secrets: Fast Boil, Auto‑Off, and Energy Efficiency"
+    "Electric Kettle Secrets: Fast Boil, Auto‑Off, and Energy Efficiency",
+    "Samsung One UI 9’s Hidden AI Network Guard: Silent App Isolation",
+    "Magnetic 240W USB‑PD Fast Charging: How the New Connectors Work",
+    "Smart Thermostats Unveiled: Sensors, Algorithms, and Cloud Control"
   ],
   "topic_registry": [
     {
@@ -769,56 +802,56 @@
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027481.7441108
+      "updated": 1798028758.966767
     },
     {
       "title": "Meta's Muses: AI Agents That Can Chat With Each Other",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027481.7441275
+      "updated": 1798028758.9667833
     },
     {
       "title": "The One PC Part You Can Reuse Forever: The Power Supply",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027481.7441456
+      "updated": 1798028758.9668028
     },
     {
       "title": "SpaceX’s Double Catch: How Both Starship Stages Landed Mid‑Air",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027481.7441833
+      "updated": 1798028758.9668357
     },
     {
       "title": "The Tiny Grid That Holds a World: Inside a QR Code",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027481.7442112
+      "updated": 1798028758.9668634
     },
     {
       "title": "How Your Phone’s Proximity Sensor Knows When It’s Near Your Face",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027481.7442458
+      "updated": 1798028758.9668984
     },
     {
       "title": "The Hidden Reason Your Ethernet Speed Slows – Cat5e vs Cat6",
       "angle": "The cable’s category determines bandwidth, shielding, and crosstalk, which directly caps your internet speed.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027481.7442853
+      "updated": 1798028758.9670196
     },
     {
       "title": "Wi‑Fi 6E Explained: Unlocking the 6 GHz Frontier for Faster Homes",
       "angle": "Describes the new 6 GHz spectrum, how it reduces congestion, the hardware changes in routers and devices, and real‑world performance gains for streaming and gaming.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027481.744333
+      "updated": 1798028758.967064
     },
     {
       "title": "How USB‑C chargers negotiate power with your phone",
@@ -836,7 +869,7 @@
       "title": "Code by humming? Inside the $99 vibe‑codable phone",
       "angle": "Explains how the new Violet Phone lets you program apps just by tapping rhythmic vibrations, turning music into code.",
       "status": "used",
-      "updated": 1798027481.7443955
+      "updated": 1798028758.9671216
     },
     {
       "title": "Electric Kettle Secrets: Fast Boil, Auto‑Off, and Energy Efficiency",
@@ -854,7 +887,7 @@
       "title": "Inside QD‑OLED: Why Samsung’s 2027 TVs Are So Bright",
       "angle": "Explaining the quantum‑dot layer that lets QD‑OLED reach 5,200 nits and why it matters for HDR home TV.",
       "status": "used",
-      "updated": 1798027481.7444973
+      "updated": 1798028758.9669812
     }
   ],
   "control": {
