@@ -1,255 +1,7 @@
 {
   "version": 3,
-  "tg_offset": 207837932,
-  "current": {
-    "id": "00a5196f27bf",
-    "kind": "long",
-    "topic": {
-      "title": "Wi‑Fi 6E Explained: Unlocking the 6 GHz Frontier for Faster Homes",
-      "angle": "Describes the new 6 GHz spectrum, how it reduces congestion, the hardware changes in routers and devices, and real‑world performance gains for streaming and gaming.",
-      "why_now": "New routers and smartphones supporting Wi‑Fi 6E are hitting the market, and users want to know what the extra band really offers.",
-      "visual_idea": "Home office setups, animated spectrum charts showing 2.4 GHz, 5 GHz, and 6 GHz bands, router antenna close‑ups, and people streaming games or video."
-    },
-    "status": "failed",
-    "created": 1797992158.6603637,
-    "script_revision": 1,
-    "worker_mode": "render",
-    "updated": 1798017857.8736072,
-    "draft": {
-      "title": "Wi‑Fi 6E Explained: How the New 6 GHz Band Supercharges Home Networks",
-      "description": "Wi‑Fi 6E adds a brand‑new 6 GHz spectrum to consumer routers, opening up dozens of fresh channels. In this video we break down why that matters, what hardware upgrades are needed, and how much faster streaming and gaming can become. You'll see real‑world tests, learn how to upgrade your gear, and discover why early adoption future‑proofs your home network.",
-      "tags": [
-        "Wi-Fi 6E",
-        "6GHz",
-        "router",
-        "home networking",
-        "gaming",
-        "streaming",
-        "technology",
-        "new gadgets",
-        "wireless",
-        "performance"
-      ],
-      "chapters": [
-        {
-          "title": "Why Your Wi‑Fi Sucks",
-          "paragraphs": [
-            {
-              "narration": "If your streaming buffers, games lag, or downloads crawl, you’re not alone. Most home routers juggle dozens of devices on the same two bands. In the next few seconds we’ll show how a fresh 6 GHz slice of spectrum can instantly lift those bottlenecks and cut the lag you feel.",
-              "visual_query": "frustrated person computer"
-            },
-            {
-              "narration": "The problem starts with limited spectrum. The 2.4 GHz band is crowded, shared with Bluetooth gadgets, microwaves, and older routers. Even the 5 GHz band, while wider, still offers a finite number of channels that quickly fill up when multiple phones, laptops, and smart devices compete.",
-              "visual_query": "wifi router spectrum"
-            },
-            {
-              "narration": "When neighboring apartments run routers on the same channels, their signals clash. That interference forces each device to wait for a clear moment to speak, which shows up as latency spikes and reduced download speeds. The more devices in the room, the worse the contention becomes.",
-              "visual_query": "apartment wifi interference"
-            },
-            {
-              "narration": "Imagine opening a brand‑new lane on a busy highway. That’s what the 6 GHz band does for Wi‑Fi. By moving traffic onto a less‑used spectrum, you get more clean channels, lower contention, and a noticeable jump in responsiveness. Stay tuned to see how that works in practice.",
-              "visual_query": "highway new lane"
-            }
-          ],
-          "facts": [
-            "Home Wi‑Fi commonly operates on the 2.4 GHz and 5 GHz bands; verify by checking router specifications or Wi‑Fi standard documentation.",
-            "The 2.4 GHz band is shared with Bluetooth devices, microwaves, and other consumer electronics, leading to congestion; verify via FCC spectrum allocation charts.",
-            "More devices on a single Wi‑Fi channel increase contention and reduce overall throughput; verify in IEEE 802.11 standards describing CSMA/CA behavior.",
-            "In dense living environments, neighboring routers often use overlapping channels, causing interference; verify with Wi‑Fi site survey tools that map channel usage.",
-            "Latency spikes occur when bandwidth is limited and multiple devices compete for the same spectrum; verify in networking textbooks that explain the relationship between bandwidth and latency.",
-            "Wi‑Fi 6E introduces a new 6 GHz spectrum, expanding the number of available channels beyond the existing 5 GHz band; verify through Wi‑Fi Alliance announcements and specification documents."
-          ]
-        },
-        {
-          "title": "What Is 6 GHz?",
-          "paragraphs": [
-            {
-              "narration": "The ‘6 GHz’ in Wi‑Fi 6E refers to a newly allocated slice of radio spectrum, sitting just above the traditional 5 GHz band. In the United States the band stretches from 5.925 GHz up to 7.125 GHz, offering fresh air for wireless signals.",
-              "visual_query": "spectrum chart animation"
-            },
-            {
-              "narration": "Because this band is empty of legacy traffic, it can be divided into many wide channels. Wi‑Fi 6E can use 80 MHz and even 160 MHz channel widths, which are far larger than the typical 20 MHz channels of older Wi‑Fi generations, enabling higher raw throughput.",
-              "visual_query": "router antenna closeup"
-            },
-            {
-              "narration": "The extra spectrum also means far more non‑overlapping channels. Where the 5 GHz band provides only a handful of usable 80 MHz channels, the 6 GHz band opens up dozens, dramatically reducing the chance that neighboring networks will interfere with each other.",
-              "visual_query": "channel grid illustration"
-            },
-            {
-              "narration": "Regulators worldwide have only recently opened this band for unlicensed use, which is why Wi‑Fi 6E devices are just now appearing. The FCC in the U.S. and similar bodies in Europe have set power limits and rules to keep the band clean.",
-              "visual_query": "FCC regulator building"
-            }
-          ],
-          "facts": [
-            "Wi‑Fi 6E operates in the 6 GHz band, defined as 5.925 GHz to 7.125 GHz in the United States; this can be verified through FCC spectrum allocation tables or the Wi‑Fi Alliance specification documents.",
-            "The traditional 5 GHz Wi‑Fi band occupies roughly 5.15 GHz to 5.85 GHz; verification is available in IEEE 802.11 standard documentation and Wi‑Fi technical references.",
-            "Wi‑Fi 6E supports channel widths of 80 MHz and 160 MHz, larger than the 20 MHz channels used by earlier Wi‑Fi generations; this is described in the IEEE 802.11ax amendment and Wi‑Fi Alliance product specifications.",
-            "The 6 GHz band provides many more non‑overlapping 80 MHz channels than the 5 GHz band; counting channel allocations in official spectrum charts confirms this difference.",
-            "Regulatory bodies such as the FCC have recently opened the 6 GHz band for unlicensed Wi‑Fi use and set specific power limits; this is documented in FCC rulemaking releases (e.g., Part 15 rules)."
-          ]
-        },
-        {
-          "title": "Reducing Congestion",
-          "paragraphs": [
-            {
-              "narration": "When dozens of routers sit side by side, they all fight for the same slice of spectrum. On the 2.4 GHz and 5 GHz bands, many devices end up on overlapping channels, which creates congestion and forces each packet to wait its turn.",
-              "visual_query": "Wi-Fi router crowded"
-            },
-            {
-              "narration": "The 6 GHz band adds a whole new chunk of spectrum, opening up dozens of fresh 80‑MHz channels and several 160‑MHz options. Because these channels don't overlap with each other, each network can claim its own lane and avoid the traffic jam that slows older bands.",
-              "visual_query": "6GHz spectrum chart"
-            },
-            {
-              "narration": "Higher frequencies also travel a shorter distance, so a 6 GHz signal fades quicker through walls. In an apartment building, that means neighboring routers are less likely to hear each other, further cutting down on co‑channel interference and keeping your connection cleaner.",
-              "visual_query": "Apartment building Wi-Fi"
-            },
-            {
-              "narration": "The result is a smoother experience. With fewer devices fighting for the same channel, streaming 4K video or playing fast‑paced games experiences less lag, and the network can sustain higher throughput even when multiple gadgets are online at once.",
-              "visual_query": "Smooth video streaming"
-            }
-          ],
-          "facts": [
-            "Wi‑Fi interference occurs when multiple routers operate on overlapping 20‑MHz or 40‑MHz channels; verification: technical Wi‑Fi standards documents (IEEE 802.11) describe channel overlap and interference.",
-            "The 6 GHz band adds at least 1,200 MHz of new spectrum and provides up to 14 additional 80‑MHz channels; verification: FCC allocation tables and Wi‑Fi 6E specification sheets.",
-            "Non‑overlapping channels reduce co‑channel interference because each network can transmit without competing on the same frequency; verification: Wi‑Fi performance research papers on channel allocation.",
-            "Higher‑frequency signals (like 6 GHz) have shorter range and are more attenuated by walls compared to 2.4 GHz; verification: RF propagation studies and manufacturer datasheets.",
-            "Reduced interference leads to lower latency and higher sustained throughput for bandwidth‑heavy tasks such as 4K streaming and online gaming; verification: independent Wi‑Fi performance benchmarking reports."
-          ]
-        },
-        {
-          "title": "Hardware Changes",
-          "paragraphs": [
-            {
-              "narration": "To handle the 6 GHz spectrum, routers need a brand‑new RF front‑end. That means a band‑pass filter that passes 5.925 to 7.125 GHz, plus power amplifiers and low‑noise amplifiers designed for those frequencies. Without those components the signal never reaches the antenna.",
-              "visual_query": "router RF board"
-            },
-            {
-              "narration": "Antenna design also changes. The shorter wavelength at 6 GHz lets engineers pack more elements into the same physical space, creating larger arrays that can steer beams more precisely. This tighter spacing improves MU‑MIMO performance but requires careful tuning to avoid unwanted resonances.",
-              "visual_query": "antenna array closeup"
-            },
-            {
-              "narration": "The heart of the upgrade is the chipset. Modern Wi‑Fi 6E silicon from vendors like Qualcomm and Intel integrates a dedicated 6 GHz transceiver, supporting OFDMA and MU‑MIMO across all three bands. The chip combines the three radios onto a single die, simplifying board layout.",
-              "visual_query": "silicon chip closeup"
-            },
-            {
-              "narration": "Client devices aren’t exempt. Smartphones, laptops, and gaming consoles now carry internal 6 GHz antennas and a matching transceiver. Designers must reshape the antenna geometry inside metal chassis and pass regulatory certification for the new band before the device can ship.",
-              "visual_query": "smartphone Wi‑Fi module"
-            }
-          ],
-          "facts": [
-            "Wi‑Fi 6E operates in the 5.925 GHz to 7.125 GHz spectrum allocated by the FCC; verification: FCC spectrum allocation documents.",
-            "An RF front‑end for 6 GHz includes a band‑pass filter covering that range; verification: router design whitepapers or component datasheets.",
-            "Power amplifiers and low‑noise amplifiers are required for 6 GHz operation; verification: component datasheets from RF manufacturers.",
-            "Antenna arrays for 6 GHz use more elements and tighter spacing due to shorter wavelength; verification: RF engineering textbooks or antenna design publications.",
-            "Higher frequencies enable finer beamforming but need careful tuning to avoid resonances; verification: RF design literature.",
-            "Chipsets from Qualcomm, Intel, and MediaTek now integrate dedicated 6 GHz radios supporting OFDMA and MU‑MIMO; verification: official product specification sheets.",
-            "Multi‑band routers combine 2.4 GHz, 5 GHz, and 6 GHz radios on a single chipset; verification: router technical specifications.",
-            "Client devices require internal 6 GHz antennas and must obtain regulatory certification for the new band; verification: device teardown reports and certification filings."
-          ]
-        },
-        {
-          "title": "Real‑World Gains",
-          "paragraphs": [
-            {
-              "narration": "When you watch a 4K movie on a Wi‑Fi‑6E router, the extra 6 GHz spectrum lets the stream stay above 25 Mbps, which is the bitrate most 4K content requires. In side‑by‑side tests the video stays steady, while the same scene on a 5 GHz link often drops frames or buffers.",
-              "visual_query": "4K streaming TV"
-            },
-            {
-              "narration": "Competitive gamers notice the difference in ping. The wider channels and lower interference cut round‑trip latency by a few milliseconds, and the more consistent link reduces occasional spikes that can ruin a match. Benchmarks show a tighter latency envelope compared with Wi‑Fi 6 on 5 GHz.",
-              "visual_query": "Gaming laptop low latency"
-            },
-            {
-              "narration": "The real advantage appears when several devices share the network. A family can stream two 4K movies, run a console game, and browse on phones, all on the 6 GHz band, without the throughput throttling you see when everything fights for space on 2.4 GHz and 5 GHz.",
-              "visual_query": "Family using devices"
-            },
-            {
-              "narration": "Those gains translate into future‑proofing. As more phones, laptops, and AR headsets adopt Wi‑Fi 6E, the 6 GHz band will carry the bulk of high‑bandwidth traffic, keeping your home network fast and stable even as data demands grow.",
-              "visual_query": "Future tech devices"
-            }
-          ],
-          "facts": [
-            "4K video typically requires 15‑25 Mbps sustained bitrate; verify through streaming service specifications such as Netflix or Amazon Prime.",
-            "Wi‑Fi 6E adds up to 1,200 MHz of new spectrum in the 6 GHz band, providing additional 160 MHz channels; verify via Wi‑Fi Alliance Wi‑Fi 6E specifications and FCC allocation documents.",
-            "More spectrum reduces channel overlap, lowering interference and allowing higher throughput; verify with RF engineering textbooks and Wi‑Fi 6E performance analyses.",
-            "Latency on 6 GHz is often a few milliseconds lower than on 5 GHz due to reduced contention; verify through independent lab tests comparing Wi‑Fi 6E and Wi‑Fi 6 latency.",
-            "Extra non‑overlapping channels in the 6 GHz band improve multi‑device performance, preventing throughput throttling; verify via network performance studies in dense household scenarios.",
-            "Major smartphone, laptop, and AR headset manufacturers have released Wi‑Fi 6E‑compatible models; verify through product announcements from companies like Apple, Samsung, Dell, and others."
-          ]
-        },
-        {
-          "title": "Takeaway: Future‑Ready Wi‑Fi",
-          "paragraphs": [
-            {
-              "narration": "Choosing a Wi‑Fi 6E router means you’re buying space. The fresh 6 GHz spectrum adds a whole new slice of airwaves, so when the next wave of high‑bandwidth gadgets arrives, your home network already has room to breathe. It’s a safeguard against tomorrow’s traffic spikes.",
-              "visual_query": "new router installation"
-            },
-            {
-              "narration": "The wider 6 GHz band lets devices use larger channel widths—up to 160 MHz—so a single stream can carry more data. That translates to smoother 8K video, lag‑free AR experiences, and reliable multi‑player gaming, even when several devices share the same connection.",
-              "visual_query": "family VR gaming"
-            },
-            {
-              "narration": "Regulators worldwide have opened the 6 GHz window, and the Wi‑Fi Alliance has baked it into the official 6E specification. Because Wi‑Fi 7 will also rely on this band, a 6E‑ready router becomes a bridge to the next generation without another hardware swap.",
-              "visual_query": "global spectrum map"
-            },
-            {
-              "narration": "Upgrading is as simple as swapping the router. Existing devices that support 6 GHz will instantly see the benefit, while older gear stays on the 2.4 GHz or 5 GHz bands. The result is a network that feels fast today and remains ready for the devices of tomorrow.",
-              "visual_query": "hand plugging router"
-            }
-          ],
-          "facts": [
-            "Wi‑Fi 6E operates in the 6 GHz band (5.925‑7.125 GHz) allocated by regulatory bodies; verify via FCC or equivalent spectrum allocation documents.",
-            "The 6 GHz band adds up to roughly 1200 MHz of new spectrum; verify through official frequency allocation charts published by regulators.",
-            "Devices supporting Wi‑Fi 6E can use channel widths up to 160 MHz in the 6 GHz band; verify in the Wi‑Fi Alliance 6E specification documents.",
-            "Wider channels allow higher data throughput, enabling smoother 8K video and AR experiences; verify by consulting networking theory on channel bandwidth and throughput.",
-            "Regulators in the US, Europe, and other regions have opened the 6 GHz band for unlicensed use; verify via public announcements from the FCC, CEPT, etc.",
-            "Wi‑Fi 6E is an official Wi‑Fi Alliance specification; verify on the Wi‑Fi Alliance website under certified standards.",
-            "The upcoming Wi‑Fi 7 standard is planned to operate in the 6 GHz band as well; verify through Wi‑Fi Alliance roadmap publications."
-          ]
-        }
-      ]
-    },
-    "fact_notes": [
-      "Home Wi‑Fi commonly operates on the 2.4 GHz and 5 GHz bands; verify by checking router specifications or Wi‑Fi standard documentation.",
-      "The 2.4 GHz band is shared with Bluetooth devices, microwaves, and other consumer electronics, leading to congestion; verify via FCC spectrum allocation charts.",
-      "More devices on a single Wi‑Fi channel increase contention and reduce overall throughput; verify in IEEE 802.11 standards describing CSMA/CA behavior.",
-      "In dense living environments, neighboring routers often use overlapping channels, causing interference; verify with Wi‑Fi site survey tools that map channel usage.",
-      "Latency spikes occur when bandwidth is limited and multiple devices compete for the same spectrum; verify in networking textbooks that explain the relationship between bandwidth and latency.",
-      "Wi‑Fi 6E introduces a new 6 GHz spectrum, expanding the number of available channels beyond the existing 5 GHz band; verify through Wi‑Fi Alliance announcements and specification documents.",
-      "Wi‑Fi 6E operates in the 6 GHz band, defined as 5.925 GHz to 7.125 GHz in the United States; this can be verified through FCC spectrum allocation tables or the Wi‑Fi Alliance specification documents.",
-      "The traditional 5 GHz Wi‑Fi band occupies roughly 5.15 GHz to 5.85 GHz; verification is available in IEEE 802.11 standard documentation and Wi‑Fi technical references.",
-      "Wi‑Fi 6E supports channel widths of 80 MHz and 160 MHz, larger than the 20 MHz channels used by earlier Wi‑Fi generations; this is described in the IEEE 802.11ax amendment and Wi‑Fi Alliance product specifications.",
-      "The 6 GHz band provides many more non‑overlapping 80 MHz channels than the 5 GHz band; counting channel allocations in official spectrum charts confirms this difference.",
-      "Regulatory bodies such as the FCC have recently opened the 6 GHz band for unlicensed Wi‑Fi use and set specific power limits; this is documented in FCC rulemaking releases (e.g., Part 15 rules).",
-      "Wi‑Fi interference occurs when multiple routers operate on overlapping 20‑MHz or 40‑MHz channels; verification: technical Wi‑Fi standards documents (IEEE 802.11) describe channel overlap and interference.",
-      "The 6 GHz band adds at least 1,200 MHz of new spectrum and provides up to 14 additional 80‑MHz channels; verification: FCC allocation tables and Wi‑Fi 6E specification sheets.",
-      "Non‑overlapping channels reduce co‑channel interference because each network can transmit without competing on the same frequency; verification: Wi‑Fi performance research papers on channel allocation.",
-      "Higher‑frequency signals (like 6 GHz) have shorter range and are more attenuated by walls compared to 2.4 GHz; verification: RF propagation studies and manufacturer datasheets.",
-      "Reduced interference leads to lower latency and higher sustained throughput for bandwidth‑heavy tasks such as 4K streaming and online gaming; verification: independent Wi‑Fi performance benchmarking reports.",
-      "Wi‑Fi 6E operates in the 5.925 GHz to 7.125 GHz spectrum allocated by the FCC; verification: FCC spectrum allocation documents.",
-      "An RF front‑end for 6 GHz includes a band‑pass filter covering that range; verification: router design whitepapers or component datasheets.",
-      "Power amplifiers and low‑noise amplifiers are required for 6 GHz operation; verification: component datasheets from RF manufacturers.",
-      "Antenna arrays for 6 GHz use more elements and tighter spacing due to shorter wavelength; verification: RF engineering textbooks or antenna design publications.",
-      "Higher frequencies enable finer beamforming but need careful tuning to avoid resonances; verification: RF design literature.",
-      "Chipsets from Qualcomm, Intel, and MediaTek now integrate dedicated 6 GHz radios supporting OFDMA and MU‑MIMO; verification: official product specification sheets.",
-      "Multi‑band routers combine 2.4 GHz, 5 GHz, and 6 GHz radios on a single chipset; verification: router technical specifications.",
-      "Client devices require internal 6 GHz antennas and must obtain regulatory certification for the new band; verification: device teardown reports and certification filings.",
-      "4K video typically requires 15‑25 Mbps sustained bitrate; verify through streaming service specifications such as Netflix or Amazon Prime.",
-      "Wi‑Fi 6E adds up to 1,200 MHz of new spectrum in the 6 GHz band, providing additional 160 MHz channels; verify via Wi‑Fi Alliance Wi‑Fi 6E specifications and FCC allocation documents.",
-      "More spectrum reduces channel overlap, lowering interference and allowing higher throughput; verify with RF engineering textbooks and Wi‑Fi 6E performance analyses.",
-      "Latency on 6 GHz is often a few milliseconds lower than on 5 GHz due to reduced contention; verify through independent lab tests comparing Wi‑Fi 6E and Wi‑Fi 6 latency.",
-      "Extra non‑overlapping channels in the 6 GHz band improve multi‑device performance, preventing throughput throttling; verify via network performance studies in dense household scenarios.",
-      "Major smartphone, laptop, and AR headset manufacturers have released Wi‑Fi 6E‑compatible models; verify through product announcements from companies like Apple, Samsung, Dell, and others.",
-      "Wi‑Fi 6E operates in the 6 GHz band (5.925‑7.125 GHz) allocated by regulatory bodies; verify via FCC or equivalent spectrum allocation documents.",
-      "The 6 GHz band adds up to roughly 1200 MHz of new spectrum; verify through official frequency allocation charts published by regulators.",
-      "Devices supporting Wi‑Fi 6E can use channel widths up to 160 MHz in the 6 GHz band; verify in the Wi‑Fi Alliance 6E specification documents.",
-      "Wider channels allow higher data throughput, enabling smoother 8K video and AR experiences; verify by consulting networking theory on channel bandwidth and throughput.",
-      "Regulators in the US, Europe, and other regions have opened the 6 GHz band for unlicensed use; verify via public announcements from the FCC, CEPT, etc.",
-      "Wi‑Fi 6E is an official Wi‑Fi Alliance specification; verify on the Wi‑Fi Alliance website under certified standards.",
-      "The upcoming Wi‑Fi 7 standard is planned to operate in the 6 GHz band as well; verify through Wi‑Fi Alliance roadmap publications."
-    ],
-    "last_worker_conclusion": "cancelled",
-    "error": "Worker завершился: cancelled"
-  },
+  "tg_offset": 207837933,
+  "current": null,
   "proposal": null,
   "queue": [],
   "completed": [
@@ -757,7 +509,9 @@
   "control": {
     "stopped": false,
     "stopped_at": 1798017852.5213957,
-    "restarted_at": 1798017854.7147954
+    "restarted_at": 1798024662.9525576,
+    "queue_active": false,
+    "queue_finished_notified": false
   },
   "worker": null,
   "sched_done": "2026-12-23",
@@ -806,6 +560,256 @@
       "title": "Why Your Ethernet Cable Might Be Slowing Your Speed – Cat5e vs Cat6",
       "description": "Ever wonder why a new Ethernet cable doesn’t speed up your internet? Learn how cable categories, types, and shielding set the limits for your home network. Understanding the difference helps you pick the right wire without overpaying.\n\n#Ethernet #TechExplained #Networking #CableCategories #Shorts\n\nSource: https://www.engadget.com/2347333/ethernet-cable-type-vs-categories-differences-explained/",
       "seconds": 61
+    },
+    {
+      "id": "00a5196f27bf",
+      "kind": "long",
+      "topic": {
+        "title": "Wi‑Fi 6E Explained: Unlocking the 6 GHz Frontier for Faster Homes",
+        "angle": "Describes the new 6 GHz spectrum, how it reduces congestion, the hardware changes in routers and devices, and real‑world performance gains for streaming and gaming.",
+        "why_now": "New routers and smartphones supporting Wi‑Fi 6E are hitting the market, and users want to know what the extra band really offers.",
+        "visual_idea": "Home office setups, animated spectrum charts showing 2.4 GHz, 5 GHz, and 6 GHz bands, router antenna close‑ups, and people streaming games or video."
+      },
+      "status": "archived_on_restart",
+      "created": 1797992158.6603637,
+      "script_revision": 1,
+      "worker_mode": "render",
+      "updated": 1798017857.8736072,
+      "draft": {
+        "title": "Wi‑Fi 6E Explained: How the New 6 GHz Band Supercharges Home Networks",
+        "description": "Wi‑Fi 6E adds a brand‑new 6 GHz spectrum to consumer routers, opening up dozens of fresh channels. In this video we break down why that matters, what hardware upgrades are needed, and how much faster streaming and gaming can become. You'll see real‑world tests, learn how to upgrade your gear, and discover why early adoption future‑proofs your home network.",
+        "tags": [
+          "Wi-Fi 6E",
+          "6GHz",
+          "router",
+          "home networking",
+          "gaming",
+          "streaming",
+          "technology",
+          "new gadgets",
+          "wireless",
+          "performance"
+        ],
+        "chapters": [
+          {
+            "title": "Why Your Wi‑Fi Sucks",
+            "paragraphs": [
+              {
+                "narration": "If your streaming buffers, games lag, or downloads crawl, you’re not alone. Most home routers juggle dozens of devices on the same two bands. In the next few seconds we’ll show how a fresh 6 GHz slice of spectrum can instantly lift those bottlenecks and cut the lag you feel.",
+                "visual_query": "frustrated person computer"
+              },
+              {
+                "narration": "The problem starts with limited spectrum. The 2.4 GHz band is crowded, shared with Bluetooth gadgets, microwaves, and older routers. Even the 5 GHz band, while wider, still offers a finite number of channels that quickly fill up when multiple phones, laptops, and smart devices compete.",
+                "visual_query": "wifi router spectrum"
+              },
+              {
+                "narration": "When neighboring apartments run routers on the same channels, their signals clash. That interference forces each device to wait for a clear moment to speak, which shows up as latency spikes and reduced download speeds. The more devices in the room, the worse the contention becomes.",
+                "visual_query": "apartment wifi interference"
+              },
+              {
+                "narration": "Imagine opening a brand‑new lane on a busy highway. That’s what the 6 GHz band does for Wi‑Fi. By moving traffic onto a less‑used spectrum, you get more clean channels, lower contention, and a noticeable jump in responsiveness. Stay tuned to see how that works in practice.",
+                "visual_query": "highway new lane"
+              }
+            ],
+            "facts": [
+              "Home Wi‑Fi commonly operates on the 2.4 GHz and 5 GHz bands; verify by checking router specifications or Wi‑Fi standard documentation.",
+              "The 2.4 GHz band is shared with Bluetooth devices, microwaves, and other consumer electronics, leading to congestion; verify via FCC spectrum allocation charts.",
+              "More devices on a single Wi‑Fi channel increase contention and reduce overall throughput; verify in IEEE 802.11 standards describing CSMA/CA behavior.",
+              "In dense living environments, neighboring routers often use overlapping channels, causing interference; verify with Wi‑Fi site survey tools that map channel usage.",
+              "Latency spikes occur when bandwidth is limited and multiple devices compete for the same spectrum; verify in networking textbooks that explain the relationship between bandwidth and latency.",
+              "Wi‑Fi 6E introduces a new 6 GHz spectrum, expanding the number of available channels beyond the existing 5 GHz band; verify through Wi‑Fi Alliance announcements and specification documents."
+            ]
+          },
+          {
+            "title": "What Is 6 GHz?",
+            "paragraphs": [
+              {
+                "narration": "The ‘6 GHz’ in Wi‑Fi 6E refers to a newly allocated slice of radio spectrum, sitting just above the traditional 5 GHz band. In the United States the band stretches from 5.925 GHz up to 7.125 GHz, offering fresh air for wireless signals.",
+                "visual_query": "spectrum chart animation"
+              },
+              {
+                "narration": "Because this band is empty of legacy traffic, it can be divided into many wide channels. Wi‑Fi 6E can use 80 MHz and even 160 MHz channel widths, which are far larger than the typical 20 MHz channels of older Wi‑Fi generations, enabling higher raw throughput.",
+                "visual_query": "router antenna closeup"
+              },
+              {
+                "narration": "The extra spectrum also means far more non‑overlapping channels. Where the 5 GHz band provides only a handful of usable 80 MHz channels, the 6 GHz band opens up dozens, dramatically reducing the chance that neighboring networks will interfere with each other.",
+                "visual_query": "channel grid illustration"
+              },
+              {
+                "narration": "Regulators worldwide have only recently opened this band for unlicensed use, which is why Wi‑Fi 6E devices are just now appearing. The FCC in the U.S. and similar bodies in Europe have set power limits and rules to keep the band clean.",
+                "visual_query": "FCC regulator building"
+              }
+            ],
+            "facts": [
+              "Wi‑Fi 6E operates in the 6 GHz band, defined as 5.925 GHz to 7.125 GHz in the United States; this can be verified through FCC spectrum allocation tables or the Wi‑Fi Alliance specification documents.",
+              "The traditional 5 GHz Wi‑Fi band occupies roughly 5.15 GHz to 5.85 GHz; verification is available in IEEE 802.11 standard documentation and Wi‑Fi technical references.",
+              "Wi‑Fi 6E supports channel widths of 80 MHz and 160 MHz, larger than the 20 MHz channels used by earlier Wi‑Fi generations; this is described in the IEEE 802.11ax amendment and Wi‑Fi Alliance product specifications.",
+              "The 6 GHz band provides many more non‑overlapping 80 MHz channels than the 5 GHz band; counting channel allocations in official spectrum charts confirms this difference.",
+              "Regulatory bodies such as the FCC have recently opened the 6 GHz band for unlicensed Wi‑Fi use and set specific power limits; this is documented in FCC rulemaking releases (e.g., Part 15 rules)."
+            ]
+          },
+          {
+            "title": "Reducing Congestion",
+            "paragraphs": [
+              {
+                "narration": "When dozens of routers sit side by side, they all fight for the same slice of spectrum. On the 2.4 GHz and 5 GHz bands, many devices end up on overlapping channels, which creates congestion and forces each packet to wait its turn.",
+                "visual_query": "Wi-Fi router crowded"
+              },
+              {
+                "narration": "The 6 GHz band adds a whole new chunk of spectrum, opening up dozens of fresh 80‑MHz channels and several 160‑MHz options. Because these channels don't overlap with each other, each network can claim its own lane and avoid the traffic jam that slows older bands.",
+                "visual_query": "6GHz spectrum chart"
+              },
+              {
+                "narration": "Higher frequencies also travel a shorter distance, so a 6 GHz signal fades quicker through walls. In an apartment building, that means neighboring routers are less likely to hear each other, further cutting down on co‑channel interference and keeping your connection cleaner.",
+                "visual_query": "Apartment building Wi-Fi"
+              },
+              {
+                "narration": "The result is a smoother experience. With fewer devices fighting for the same channel, streaming 4K video or playing fast‑paced games experiences less lag, and the network can sustain higher throughput even when multiple gadgets are online at once.",
+                "visual_query": "Smooth video streaming"
+              }
+            ],
+            "facts": [
+              "Wi‑Fi interference occurs when multiple routers operate on overlapping 20‑MHz or 40‑MHz channels; verification: technical Wi‑Fi standards documents (IEEE 802.11) describe channel overlap and interference.",
+              "The 6 GHz band adds at least 1,200 MHz of new spectrum and provides up to 14 additional 80‑MHz channels; verification: FCC allocation tables and Wi‑Fi 6E specification sheets.",
+              "Non‑overlapping channels reduce co‑channel interference because each network can transmit without competing on the same frequency; verification: Wi‑Fi performance research papers on channel allocation.",
+              "Higher‑frequency signals (like 6 GHz) have shorter range and are more attenuated by walls compared to 2.4 GHz; verification: RF propagation studies and manufacturer datasheets.",
+              "Reduced interference leads to lower latency and higher sustained throughput for bandwidth‑heavy tasks such as 4K streaming and online gaming; verification: independent Wi‑Fi performance benchmarking reports."
+            ]
+          },
+          {
+            "title": "Hardware Changes",
+            "paragraphs": [
+              {
+                "narration": "To handle the 6 GHz spectrum, routers need a brand‑new RF front‑end. That means a band‑pass filter that passes 5.925 to 7.125 GHz, plus power amplifiers and low‑noise amplifiers designed for those frequencies. Without those components the signal never reaches the antenna.",
+                "visual_query": "router RF board"
+              },
+              {
+                "narration": "Antenna design also changes. The shorter wavelength at 6 GHz lets engineers pack more elements into the same physical space, creating larger arrays that can steer beams more precisely. This tighter spacing improves MU‑MIMO performance but requires careful tuning to avoid unwanted resonances.",
+                "visual_query": "antenna array closeup"
+              },
+              {
+                "narration": "The heart of the upgrade is the chipset. Modern Wi‑Fi 6E silicon from vendors like Qualcomm and Intel integrates a dedicated 6 GHz transceiver, supporting OFDMA and MU‑MIMO across all three bands. The chip combines the three radios onto a single die, simplifying board layout.",
+                "visual_query": "silicon chip closeup"
+              },
+              {
+                "narration": "Client devices aren’t exempt. Smartphones, laptops, and gaming consoles now carry internal 6 GHz antennas and a matching transceiver. Designers must reshape the antenna geometry inside metal chassis and pass regulatory certification for the new band before the device can ship.",
+                "visual_query": "smartphone Wi‑Fi module"
+              }
+            ],
+            "facts": [
+              "Wi‑Fi 6E operates in the 5.925 GHz to 7.125 GHz spectrum allocated by the FCC; verification: FCC spectrum allocation documents.",
+              "An RF front‑end for 6 GHz includes a band‑pass filter covering that range; verification: router design whitepapers or component datasheets.",
+              "Power amplifiers and low‑noise amplifiers are required for 6 GHz operation; verification: component datasheets from RF manufacturers.",
+              "Antenna arrays for 6 GHz use more elements and tighter spacing due to shorter wavelength; verification: RF engineering textbooks or antenna design publications.",
+              "Higher frequencies enable finer beamforming but need careful tuning to avoid resonances; verification: RF design literature.",
+              "Chipsets from Qualcomm, Intel, and MediaTek now integrate dedicated 6 GHz radios supporting OFDMA and MU‑MIMO; verification: official product specification sheets.",
+              "Multi‑band routers combine 2.4 GHz, 5 GHz, and 6 GHz radios on a single chipset; verification: router technical specifications.",
+              "Client devices require internal 6 GHz antennas and must obtain regulatory certification for the new band; verification: device teardown reports and certification filings."
+            ]
+          },
+          {
+            "title": "Real‑World Gains",
+            "paragraphs": [
+              {
+                "narration": "When you watch a 4K movie on a Wi‑Fi‑6E router, the extra 6 GHz spectrum lets the stream stay above 25 Mbps, which is the bitrate most 4K content requires. In side‑by‑side tests the video stays steady, while the same scene on a 5 GHz link often drops frames or buffers.",
+                "visual_query": "4K streaming TV"
+              },
+              {
+                "narration": "Competitive gamers notice the difference in ping. The wider channels and lower interference cut round‑trip latency by a few milliseconds, and the more consistent link reduces occasional spikes that can ruin a match. Benchmarks show a tighter latency envelope compared with Wi‑Fi 6 on 5 GHz.",
+                "visual_query": "Gaming laptop low latency"
+              },
+              {
+                "narration": "The real advantage appears when several devices share the network. A family can stream two 4K movies, run a console game, and browse on phones, all on the 6 GHz band, without the throughput throttling you see when everything fights for space on 2.4 GHz and 5 GHz.",
+                "visual_query": "Family using devices"
+              },
+              {
+                "narration": "Those gains translate into future‑proofing. As more phones, laptops, and AR headsets adopt Wi‑Fi 6E, the 6 GHz band will carry the bulk of high‑bandwidth traffic, keeping your home network fast and stable even as data demands grow.",
+                "visual_query": "Future tech devices"
+              }
+            ],
+            "facts": [
+              "4K video typically requires 15‑25 Mbps sustained bitrate; verify through streaming service specifications such as Netflix or Amazon Prime.",
+              "Wi‑Fi 6E adds up to 1,200 MHz of new spectrum in the 6 GHz band, providing additional 160 MHz channels; verify via Wi‑Fi Alliance Wi‑Fi 6E specifications and FCC allocation documents.",
+              "More spectrum reduces channel overlap, lowering interference and allowing higher throughput; verify with RF engineering textbooks and Wi‑Fi 6E performance analyses.",
+              "Latency on 6 GHz is often a few milliseconds lower than on 5 GHz due to reduced contention; verify through independent lab tests comparing Wi‑Fi 6E and Wi‑Fi 6 latency.",
+              "Extra non‑overlapping channels in the 6 GHz band improve multi‑device performance, preventing throughput throttling; verify via network performance studies in dense household scenarios.",
+              "Major smartphone, laptop, and AR headset manufacturers have released Wi‑Fi 6E‑compatible models; verify through product announcements from companies like Apple, Samsung, Dell, and others."
+            ]
+          },
+          {
+            "title": "Takeaway: Future‑Ready Wi‑Fi",
+            "paragraphs": [
+              {
+                "narration": "Choosing a Wi‑Fi 6E router means you’re buying space. The fresh 6 GHz spectrum adds a whole new slice of airwaves, so when the next wave of high‑bandwidth gadgets arrives, your home network already has room to breathe. It’s a safeguard against tomorrow’s traffic spikes.",
+                "visual_query": "new router installation"
+              },
+              {
+                "narration": "The wider 6 GHz band lets devices use larger channel widths—up to 160 MHz—so a single stream can carry more data. That translates to smoother 8K video, lag‑free AR experiences, and reliable multi‑player gaming, even when several devices share the same connection.",
+                "visual_query": "family VR gaming"
+              },
+              {
+                "narration": "Regulators worldwide have opened the 6 GHz window, and the Wi‑Fi Alliance has baked it into the official 6E specification. Because Wi‑Fi 7 will also rely on this band, a 6E‑ready router becomes a bridge to the next generation without another hardware swap.",
+                "visual_query": "global spectrum map"
+              },
+              {
+                "narration": "Upgrading is as simple as swapping the router. Existing devices that support 6 GHz will instantly see the benefit, while older gear stays on the 2.4 GHz or 5 GHz bands. The result is a network that feels fast today and remains ready for the devices of tomorrow.",
+                "visual_query": "hand plugging router"
+              }
+            ],
+            "facts": [
+              "Wi‑Fi 6E operates in the 6 GHz band (5.925‑7.125 GHz) allocated by regulatory bodies; verify via FCC or equivalent spectrum allocation documents.",
+              "The 6 GHz band adds up to roughly 1200 MHz of new spectrum; verify through official frequency allocation charts published by regulators.",
+              "Devices supporting Wi‑Fi 6E can use channel widths up to 160 MHz in the 6 GHz band; verify in the Wi‑Fi Alliance 6E specification documents.",
+              "Wider channels allow higher data throughput, enabling smoother 8K video and AR experiences; verify by consulting networking theory on channel bandwidth and throughput.",
+              "Regulators in the US, Europe, and other regions have opened the 6 GHz band for unlicensed use; verify via public announcements from the FCC, CEPT, etc.",
+              "Wi‑Fi 6E is an official Wi‑Fi Alliance specification; verify on the Wi‑Fi Alliance website under certified standards.",
+              "The upcoming Wi‑Fi 7 standard is planned to operate in the 6 GHz band as well; verify through Wi‑Fi Alliance roadmap publications."
+            ]
+          }
+        ]
+      },
+      "fact_notes": [
+        "Home Wi‑Fi commonly operates on the 2.4 GHz and 5 GHz bands; verify by checking router specifications or Wi‑Fi standard documentation.",
+        "The 2.4 GHz band is shared with Bluetooth devices, microwaves, and other consumer electronics, leading to congestion; verify via FCC spectrum allocation charts.",
+        "More devices on a single Wi‑Fi channel increase contention and reduce overall throughput; verify in IEEE 802.11 standards describing CSMA/CA behavior.",
+        "In dense living environments, neighboring routers often use overlapping channels, causing interference; verify with Wi‑Fi site survey tools that map channel usage.",
+        "Latency spikes occur when bandwidth is limited and multiple devices compete for the same spectrum; verify in networking textbooks that explain the relationship between bandwidth and latency.",
+        "Wi‑Fi 6E introduces a new 6 GHz spectrum, expanding the number of available channels beyond the existing 5 GHz band; verify through Wi‑Fi Alliance announcements and specification documents.",
+        "Wi‑Fi 6E operates in the 6 GHz band, defined as 5.925 GHz to 7.125 GHz in the United States; this can be verified through FCC spectrum allocation tables or the Wi‑Fi Alliance specification documents.",
+        "The traditional 5 GHz Wi‑Fi band occupies roughly 5.15 GHz to 5.85 GHz; verification is available in IEEE 802.11 standard documentation and Wi‑Fi technical references.",
+        "Wi‑Fi 6E supports channel widths of 80 MHz and 160 MHz, larger than the 20 MHz channels used by earlier Wi‑Fi generations; this is described in the IEEE 802.11ax amendment and Wi‑Fi Alliance product specifications.",
+        "The 6 GHz band provides many more non‑overlapping 80 MHz channels than the 5 GHz band; counting channel allocations in official spectrum charts confirms this difference.",
+        "Regulatory bodies such as the FCC have recently opened the 6 GHz band for unlicensed Wi‑Fi use and set specific power limits; this is documented in FCC rulemaking releases (e.g., Part 15 rules).",
+        "Wi‑Fi interference occurs when multiple routers operate on overlapping 20‑MHz or 40‑MHz channels; verification: technical Wi‑Fi standards documents (IEEE 802.11) describe channel overlap and interference.",
+        "The 6 GHz band adds at least 1,200 MHz of new spectrum and provides up to 14 additional 80‑MHz channels; verification: FCC allocation tables and Wi‑Fi 6E specification sheets.",
+        "Non‑overlapping channels reduce co‑channel interference because each network can transmit without competing on the same frequency; verification: Wi‑Fi performance research papers on channel allocation.",
+        "Higher‑frequency signals (like 6 GHz) have shorter range and are more attenuated by walls compared to 2.4 GHz; verification: RF propagation studies and manufacturer datasheets.",
+        "Reduced interference leads to lower latency and higher sustained throughput for bandwidth‑heavy tasks such as 4K streaming and online gaming; verification: independent Wi‑Fi performance benchmarking reports.",
+        "Wi‑Fi 6E operates in the 5.925 GHz to 7.125 GHz spectrum allocated by the FCC; verification: FCC spectrum allocation documents.",
+        "An RF front‑end for 6 GHz includes a band‑pass filter covering that range; verification: router design whitepapers or component datasheets.",
+        "Power amplifiers and low‑noise amplifiers are required for 6 GHz operation; verification: component datasheets from RF manufacturers.",
+        "Antenna arrays for 6 GHz use more elements and tighter spacing due to shorter wavelength; verification: RF engineering textbooks or antenna design publications.",
+        "Higher frequencies enable finer beamforming but need careful tuning to avoid resonances; verification: RF design literature.",
+        "Chipsets from Qualcomm, Intel, and MediaTek now integrate dedicated 6 GHz radios supporting OFDMA and MU‑MIMO; verification: official product specification sheets.",
+        "Multi‑band routers combine 2.4 GHz, 5 GHz, and 6 GHz radios on a single chipset; verification: router technical specifications.",
+        "Client devices require internal 6 GHz antennas and must obtain regulatory certification for the new band; verification: device teardown reports and certification filings.",
+        "4K video typically requires 15‑25 Mbps sustained bitrate; verify through streaming service specifications such as Netflix or Amazon Prime.",
+        "Wi‑Fi 6E adds up to 1,200 MHz of new spectrum in the 6 GHz band, providing additional 160 MHz channels; verify via Wi‑Fi Alliance Wi‑Fi 6E specifications and FCC allocation documents.",
+        "More spectrum reduces channel overlap, lowering interference and allowing higher throughput; verify with RF engineering textbooks and Wi‑Fi 6E performance analyses.",
+        "Latency on 6 GHz is often a few milliseconds lower than on 5 GHz due to reduced contention; verify through independent lab tests comparing Wi‑Fi 6E and Wi‑Fi 6 latency.",
+        "Extra non‑overlapping channels in the 6 GHz band improve multi‑device performance, preventing throughput throttling; verify via network performance studies in dense household scenarios.",
+        "Major smartphone, laptop, and AR headset manufacturers have released Wi‑Fi 6E‑compatible models; verify through product announcements from companies like Apple, Samsung, Dell, and others.",
+        "Wi‑Fi 6E operates in the 6 GHz band (5.925‑7.125 GHz) allocated by regulatory bodies; verify via FCC or equivalent spectrum allocation documents.",
+        "The 6 GHz band adds up to roughly 1200 MHz of new spectrum; verify through official frequency allocation charts published by regulators.",
+        "Devices supporting Wi‑Fi 6E can use channel widths up to 160 MHz in the 6 GHz band; verify in the Wi‑Fi Alliance 6E specification documents.",
+        "Wider channels allow higher data throughput, enabling smoother 8K video and AR experiences; verify by consulting networking theory on channel bandwidth and throughput.",
+        "Regulators in the US, Europe, and other regions have opened the 6 GHz band for unlicensed use; verify via public announcements from the FCC, CEPT, etc.",
+        "Wi‑Fi 6E is an official Wi‑Fi Alliance specification; verify on the Wi‑Fi Alliance website under certified standards.",
+        "The upcoming Wi‑Fi 7 standard is planned to operate in the 6 GHz band as well; verify through Wi‑Fi Alliance roadmap publications."
+      ],
+      "last_worker_conclusion": "cancelled",
+      "error": "Worker завершился: cancelled",
+      "archived_at": 1798024662.9525537
     }
   ]
 }
