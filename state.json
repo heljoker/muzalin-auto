@@ -14,9 +14,11 @@
       "source_title": "SpaceX nails historic double catch and first full orbital recovery",
       "source_summary": "The history books opened a new chapter in space travel as SpaceX successfully completed the first full recovery of an orbital rocket after a flight into space, with both stages of the Starship launcher captured by the tower that launched them. Continue Reading Category: Space Systems , Engineering Tags: SpaceX , Starship , Rocket , Launch"
     },
-    "status": "queued_draft",
+    "status": "worker_draft",
     "created": 1797987934.2822182,
-    "script_revision": 0
+    "script_revision": 0,
+    "worker_mode": "draft",
+    "updated": 1797987937.2323577
   },
   "proposal": null,
   "queue": [
