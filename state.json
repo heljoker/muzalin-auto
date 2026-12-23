@@ -1,105 +1,7 @@
 {
   "version": 3,
-  "tg_offset": 207837942,
-  "current": {
-    "id": "5e710bc53aad",
-    "kind": "short",
-    "topic": {
-      "title": "Code by humming? Inside the $99 vibe‑codable phone",
-      "angle": "Explains how the new Violet Phone lets you program apps just by tapping rhythmic vibrations, turning music into code.",
-      "why_now": "The $99 Violet Phone just launched, showing AI‑assisted coding is moving to ultra‑low‑cost devices.",
-      "visual_idea": "Close‑up of a cheap smartphone screen, hands tapping rhythms, animated waveforms turning into code snippets, AI icons, and a quick demo of an app being built.",
-      "kind": "news",
-      "source_url": "https://www.theverge.com/gadgets/1061905/violet-phone-vibe-code-ai-apps-os",
-      "source_title": "This $99 phone has a vibe-codable OS",
-      "source_summary": "Using AI to code your own custom apps is slowly taking off, and now there's a phone that lets you vibe-code almost all of its software. The $99 Violet Phone from Immortal Protocols is designed to offer an alternative to established operating systems like iOS, Android, and Linux, and instead ships with an open-source VioletOS […]"
-    },
-    "status": "await_ready",
-    "created": 1798024729.355431,
-    "script_revision": 1,
-    "generation_started": true,
-    "draft": {
-      "title": "Code by Humming? Inside the $99 Violet Phone That Lets You Build Apps with Rhythm",
-      "description": "The $99 Violet Phone runs an open‑source OS on a secure microkernel and lets you create apps just by tapping beats. Learn how its six built‑in apps, hardware, and Mac‑based compiler work together.\n\n#VioletPhone #VibeCoding #TechInnovation #GadgetReview #Shorts\n\nSource: https://www.theverge.com/gadgets/1061905/violet-phone-vibe-code-ai-apps-os",
-      "tags": [
-        "violetphone",
-        "vibe-coding",
-        "gadget",
-        "tech",
-        "smartphone",
-        "open-source",
-        "microkernel",
-        "AI",
-        "coding",
-        "review"
-      ],
-      "scenes": [
-        {
-          "narration": "What if you could code a phone just by humming?",
-          "visual_query": "hand tapping phone"
-        },
-        {
-          "narration": "Immortal Protocols ships the $99 Violet Phone with VioletOS, an open‑source system on the seL4 microkernel, and lets you vibe‑code apps by tapping rhythmic patterns the AI turns into code.",
-          "visual_query": "phone OS interface"
-        },
-        {
-          "narration": "Only six apps – Home, Ladybird Browser, Bitchat, Violet Agent, Locomo Music, Settings – so you’ll need to build your own clients for YouTube or WhatsApp.",
-          "visual_query": "phone home screen apps"
-        },
-        {
-          "narration": "To compile those apps you run the Violet companion app on a Mac, which converts your tapped vibrations into runnable code.",
-          "visual_query": "mac computer coding"
-        },
-        {
-          "narration": "The hardware is a Motorola Moto G Play (2024) with a 6.5‑inch 90 Hz screen, 50 MP rear, 8 MP selfie, 3.5 mm jack, Snapdragon 680, 4 GB RAM, 64 GB storage and a 5,000 mAh battery.",
-          "visual_query": "motorola moto g play"
-        },
-        {
-          "narration": "It only supports 4G LTE on T‑Mobile, data‑only, with no voice calls, texts or emergency service, so don’t replace your primary phone just yet.",
-          "visual_query": "phone no call icon"
-        },
-        {
-          "narration": "Limited units arrive by Christmas, and you can try an interactive demo on the website for free before buying.",
-          "visual_query": "website interactive demo"
-        },
-        {
-          "narration": "Imagine a world where your favorite song instantly becomes a brand‑new app. Follow for more tech breakthroughs.",
-          "visual_query": "person thinking future tech"
-        }
-      ],
-      "fact_notes": [
-        "Price of $99 for the Violet Phone – verify on Immortal Protocols' product listing.",
-        "Manufacturer Immortal Protocols – check company website or press releases.",
-        "VioletOS runs on the seL4 microkernel – confirm via VioletOS documentation.",
-        "Phone ships with only six apps: Home, Ladybird Browser, Bitchat, Violet Agent, Locomo Music, Settings – view pre‑installed app list on device specifications.",
-        "Building third‑party clients requires a Mac running the free Violet companion app – see companion app download page.",
-        "Hardware is a Motorola Moto G Play (2024) – compare spec sheet with listed features.",
-        "Display: 6.5‑inch 90 Hz; camera: 50 MP rear, 8 MP selfie; 3.5 mm jack; Snapdragon 680; 4 GB RAM; 64 GB storage; 5,000 mAh battery – verify via official Moto G Play specs.",
-        "Network support: 4G LTE on T‑Mobile, data‑only, no voice calls, texts, or 911 – check carrier compatibility notes.",
-        "Limited deliveries by Christmas – find announcement on Immortal Protocols news.",
-        "Interactive demo available free on the Violet Phone website – test the demo page."
-      ]
-    },
-    "fact_notes": [
-      "Price of $99 for the Violet Phone – verify on Immortal Protocols' product listing.",
-      "Manufacturer Immortal Protocols – check company website or press releases.",
-      "VioletOS runs on the seL4 microkernel – confirm via VioletOS documentation.",
-      "Phone ships with only six apps: Home, Ladybird Browser, Bitchat, Violet Agent, Locomo Music, Settings – view pre‑installed app list on device specifications.",
-      "Building third‑party clients requires a Mac running the free Violet companion app – see companion app download page.",
-      "Hardware is a Motorola Moto G Play (2024) – compare spec sheet with listed features.",
-      "Display: 6.5‑inch 90 Hz; camera: 50 MP rear, 8 MP selfie; 3.5 mm jack; Snapdragon 680; 4 GB RAM; 64 GB storage; 5,000 mAh battery – verify via official Moto G Play specs.",
-      "Network support: 4G LTE on T‑Mobile, data‑only, no voice calls, texts, or 911 – check carrier compatibility notes.",
-      "Limited deliveries by Christmas – find announcement on Immortal Protocols news.",
-      "Interactive demo available free on the Violet Phone website – test the demo page."
-    ],
-    "video_id": "tNZh0v8rC3w",
-    "title": "Code by Humming? Inside the $99 Violet Phone That Lets You Build Apps with Rhythm",
-    "description": "The $99 Violet Phone runs an open‑source OS on a secure microkernel and lets you create apps just by tapping beats. Learn how its six built‑in apps, hardware, and Mac‑based compiler work together.\n\n#VioletPhone #VibeCoding #TechInnovation #GadgetReview #Shorts\n\nSource: https://www.theverge.com/gadgets/1061905/violet-phone-vibe-code-ai-apps-os",
-    "seconds": 73,
-    "warning": "",
-    "source_url": "https://www.theverge.com/gadgets/1061905/violet-phone-vibe-code-ai-apps-os",
-    "checked_at": 1798025162.9408314
-  },
+  "tg_offset": 207837943,
+  "current": null,
   "proposal": null,
   "queue": [],
   "completed": [
@@ -685,8 +587,8 @@
   "control": {
     "stopped": false,
     "stopped_at": 1798017852.5213957,
-    "restarted_at": 1798024662.9525576,
-    "queue_active": true,
+    "restarted_at": 1798027400.1222515,
+    "queue_active": false,
     "queue_finished_notified": false
   },
   "worker": null,
@@ -986,6 +888,107 @@
       "last_worker_conclusion": "cancelled",
       "error": "Worker завершился: cancelled",
       "archived_at": 1798024662.9525537
+    },
+    {
+      "id": "5e710bc53aad",
+      "kind": "short",
+      "topic": {
+        "title": "Code by humming? Inside the $99 vibe‑codable phone",
+        "angle": "Explains how the new Violet Phone lets you program apps just by tapping rhythmic vibrations, turning music into code.",
+        "why_now": "The $99 Violet Phone just launched, showing AI‑assisted coding is moving to ultra‑low‑cost devices.",
+        "visual_idea": "Close‑up of a cheap smartphone screen, hands tapping rhythms, animated waveforms turning into code snippets, AI icons, and a quick demo of an app being built.",
+        "kind": "news",
+        "source_url": "https://www.theverge.com/gadgets/1061905/violet-phone-vibe-code-ai-apps-os",
+        "source_title": "This $99 phone has a vibe-codable OS",
+        "source_summary": "Using AI to code your own custom apps is slowly taking off, and now there's a phone that lets you vibe-code almost all of its software. The $99 Violet Phone from Immortal Protocols is designed to offer an alternative to established operating systems like iOS, Android, and Linux, and instead ships with an open-source VioletOS […]"
+      },
+      "status": "archived_on_restart",
+      "created": 1798024729.355431,
+      "script_revision": 1,
+      "generation_started": true,
+      "draft": {
+        "title": "Code by Humming? Inside the $99 Violet Phone That Lets You Build Apps with Rhythm",
+        "description": "The $99 Violet Phone runs an open‑source OS on a secure microkernel and lets you create apps just by tapping beats. Learn how its six built‑in apps, hardware, and Mac‑based compiler work together.\n\n#VioletPhone #VibeCoding #TechInnovation #GadgetReview #Shorts\n\nSource: https://www.theverge.com/gadgets/1061905/violet-phone-vibe-code-ai-apps-os",
+        "tags": [
+          "violetphone",
+          "vibe-coding",
+          "gadget",
+          "tech",
+          "smartphone",
+          "open-source",
+          "microkernel",
+          "AI",
+          "coding",
+          "review"
+        ],
+        "scenes": [
+          {
+            "narration": "What if you could code a phone just by humming?",
+            "visual_query": "hand tapping phone"
+          },
+          {
+            "narration": "Immortal Protocols ships the $99 Violet Phone with VioletOS, an open‑source system on the seL4 microkernel, and lets you vibe‑code apps by tapping rhythmic patterns the AI turns into code.",
+            "visual_query": "phone OS interface"
+          },
+          {
+            "narration": "Only six apps – Home, Ladybird Browser, Bitchat, Violet Agent, Locomo Music, Settings – so you’ll need to build your own clients for YouTube or WhatsApp.",
+            "visual_query": "phone home screen apps"
+          },
+          {
+            "narration": "To compile those apps you run the Violet companion app on a Mac, which converts your tapped vibrations into runnable code.",
+            "visual_query": "mac computer coding"
+          },
+          {
+            "narration": "The hardware is a Motorola Moto G Play (2024) with a 6.5‑inch 90 Hz screen, 50 MP rear, 8 MP selfie, 3.5 mm jack, Snapdragon 680, 4 GB RAM, 64 GB storage and a 5,000 mAh battery.",
+            "visual_query": "motorola moto g play"
+          },
+          {
+            "narration": "It only supports 4G LTE on T‑Mobile, data‑only, with no voice calls, texts or emergency service, so don’t replace your primary phone just yet.",
+            "visual_query": "phone no call icon"
+          },
+          {
+            "narration": "Limited units arrive by Christmas, and you can try an interactive demo on the website for free before buying.",
+            "visual_query": "website interactive demo"
+          },
+          {
+            "narration": "Imagine a world where your favorite song instantly becomes a brand‑new app. Follow for more tech breakthroughs.",
+            "visual_query": "person thinking future tech"
+          }
+        ],
+        "fact_notes": [
+          "Price of $99 for the Violet Phone – verify on Immortal Protocols' product listing.",
+          "Manufacturer Immortal Protocols – check company website or press releases.",
+          "VioletOS runs on the seL4 microkernel – confirm via VioletOS documentation.",
+          "Phone ships with only six apps: Home, Ladybird Browser, Bitchat, Violet Agent, Locomo Music, Settings – view pre‑installed app list on device specifications.",
+          "Building third‑party clients requires a Mac running the free Violet companion app – see companion app download page.",
+          "Hardware is a Motorola Moto G Play (2024) – compare spec sheet with listed features.",
+          "Display: 6.5‑inch 90 Hz; camera: 50 MP rear, 8 MP selfie; 3.5 mm jack; Snapdragon 680; 4 GB RAM; 64 GB storage; 5,000 mAh battery – verify via official Moto G Play specs.",
+          "Network support: 4G LTE on T‑Mobile, data‑only, no voice calls, texts, or 911 – check carrier compatibility notes.",
+          "Limited deliveries by Christmas – find announcement on Immortal Protocols news.",
+          "Interactive demo available free on the Violet Phone website – test the demo page."
+        ]
+      },
+      "fact_notes": [
+        "Price of $99 for the Violet Phone – verify on Immortal Protocols' product listing.",
+        "Manufacturer Immortal Protocols – check company website or press releases.",
+        "VioletOS runs on the seL4 microkernel – confirm via VioletOS documentation.",
+        "Phone ships with only six apps: Home, Ladybird Browser, Bitchat, Violet Agent, Locomo Music, Settings – view pre‑installed app list on device specifications.",
+        "Building third‑party clients requires a Mac running the free Violet companion app – see companion app download page.",
+        "Hardware is a Motorola Moto G Play (2024) – compare spec sheet with listed features.",
+        "Display: 6.5‑inch 90 Hz; camera: 50 MP rear, 8 MP selfie; 3.5 mm jack; Snapdragon 680; 4 GB RAM; 64 GB storage; 5,000 mAh battery – verify via official Moto G Play specs.",
+        "Network support: 4G LTE on T‑Mobile, data‑only, no voice calls, texts, or 911 – check carrier compatibility notes.",
+        "Limited deliveries by Christmas – find announcement on Immortal Protocols news.",
+        "Interactive demo available free on the Violet Phone website – test the demo page."
+      ],
+      "video_id": "tNZh0v8rC3w",
+      "title": "Code by Humming? Inside the $99 Violet Phone That Lets You Build Apps with Rhythm",
+      "description": "The $99 Violet Phone runs an open‑source OS on a secure microkernel and lets you create apps just by tapping beats. Learn how its six built‑in apps, hardware, and Mac‑based compiler work together.\n\n#VioletPhone #VibeCoding #TechInnovation #GadgetReview #Shorts\n\nSource: https://www.theverge.com/gadgets/1061905/violet-phone-vibe-code-ai-apps-os",
+      "seconds": 73,
+      "warning": "",
+      "source_url": "https://www.theverge.com/gadgets/1061905/violet-phone-vibe-code-ai-apps-os",
+      "checked_at": 1798025162.9408314,
+      "archived_at": 1798027400.122247,
+      "private_video_preserved": true
     }
   ]
 }
