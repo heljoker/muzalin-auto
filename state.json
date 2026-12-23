@@ -1238,7 +1238,7 @@
     "stopped_at": 1798027411.5951755,
     "restarted_at": 1798027426.971395,
     "queue_active": true,
-    "queue_finished_notified": false
+    "queue_finished_notified": true
   },
   "worker": null,
   "sched_done": "2026-12-23",
