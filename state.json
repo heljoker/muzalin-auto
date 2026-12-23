@@ -10,7 +10,7 @@
       "why_now": "Holiday cooking spikes microwave use, prompting viewers to wonder how it works.",
       "visual_idea": "Stock footage of a microwave interior, cutaway animation of a magnetron, steam rising from food."
     },
-    "status": "worker_render",
+    "status": "await_ready",
     "created": 1798035129.3037753,
     "script_revision": 1,
     "generation_started": true,
@@ -91,7 +91,15 @@
       "Microwave ovens commonly emit an audible beep to signal the end of the heating cycle; observable in everyday use."
     ],
     "voice_artifact_run_id": 51352960891,
-    "voice_seconds": 62.08
+    "voice_seconds": 62.08,
+    "video_id": "mHTRgzxp6Cw",
+    "title": "How a Magnetron Turns Electricity Into Microwaves – Inside Your Oven",
+    "description": "Explore the hidden magnetron that powers every microwave. Learn how spinning electrons and resonant cavities create the microwaves that heat your food from the inside out.\n\n#TechExplained #Microwave #Magnetron #EverydayScience #Shorts",
+    "seconds": 62,
+    "warning": "",
+    "source_url": "",
+    "artifact_run_id": 51354006656,
+    "checked_at": 1798035596.8358748
   },
   "proposal": null,
   "queue": [],
@@ -1232,12 +1240,7 @@
     "queue_active": true,
     "queue_finished_notified": false
   },
-  "worker": {
-    "run_id": 51354006656,
-    "job_id": "566109028207",
-    "mode": "render",
-    "started": 1798035489.346121
-  },
+  "worker": null,
   "sched_done": "2026-12-23",
   "edit_buffer": null,
   "legacy_jobs": [
