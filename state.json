@@ -1,8 +1,37 @@
 {
   "version": 2,
-  "tg_offset": 207837910,
+  "tg_offset": 207837911,
   "current": null,
-  "proposal": null,
+  "proposal": {
+    "id": "a4671b078e51",
+    "kind": "short",
+    "topics": [
+      {
+        "title": "SpaceX’s Double Catch: How Both Starship Stages Landed Mid‑Air",
+        "angle": "The physics and engineering that let SpaceX snag two massive rocket stages with a giant net.",
+        "why_now": "SpaceX just achieved the first full orbital recovery, making headlines.",
+        "visual_idea": "Footage of a rocket launch, a massive net over the ocean, engineers monitoring consoles, and a dramatic slow‑motion catch of a falling object.",
+        "kind": "news",
+        "source_url": "https://newatlas.com/space-systems/spacex-starship-historic-full-orbital-recovery/",
+        "source_title": "SpaceX nails historic double catch and first full orbital recovery",
+        "source_summary": "The history books opened a new chapter in space travel as SpaceX successfully completed the first full recovery of an orbital rocket after a flight into space, with both stages of the Starship launcher captured by the tower that launched them. Continue Reading Category: Space Systems , Engineering Tags: SpaceX , Starship , Rocket , Launch"
+      },
+      {
+        "title": "The Tiny Grid That Holds a World: Inside a QR Code",
+        "angle": "How a simple black‑and‑white pattern can store up to 3 KB of data using binary encoding.",
+        "why_now": "QR codes are everywhere—from menus to ads—yet few know the tech behind them.",
+        "visual_idea": "People scanning QR codes on phones, animated zoom into a QR pattern turning squares into bits, and a close‑up of a QR code on a printed surface."
+      },
+      {
+        "title": "How Your Phone’s Proximity Sensor Knows When It’s Near Your Face",
+        "angle": "An infrared LED and photodiode pair detect reflected light to instantly turn off the screen during calls.",
+        "why_now": "With video calls booming, understanding this sensor helps improve battery life.",
+        "visual_idea": "Someone on a video call, close‑up of a phone’s front panel, animated diagram showing IR light bouncing off a face back to the sensor."
+      }
+    ],
+    "selected": [],
+    "created": 1797987895.3537283
+  },
   "queue": [],
   "completed": [
     {
@@ -213,7 +242,10 @@
     "Wi‑Fi 6’s Secret Weapon: How OFDMA Boosts Home Speed",
     "Meta's Muses: AI Agents That Can Chat With Each Other",
     "The One PC Part You Can Reuse Forever: The Power Supply",
-    "How Your Phone’s Tiny Mic Can Hear Whispers From Across the Room"
+    "How Your Phone’s Tiny Mic Can Hear Whispers From Across the Room",
+    "SpaceX’s Double Catch: How Both Starship Stages Landed Mid‑Air",
+    "The Tiny Grid That Holds a World: Inside a QR Code",
+    "How Your Phone’s Proximity Sensor Knows When It’s Near Your Face"
   ],
   "control": {
     "stopped": false,
