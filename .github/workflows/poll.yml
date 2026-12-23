@@ -1,14 +1,8 @@
 name: poll
 on:
   schedule:
-    - cron: '7 * * * *'
+    - cron: '7 */5 * * *'
   workflow_dispatch:
-    inputs:
-      minutes:
-        description: 'Сколько минут работает Telegram-бот (0 = один проход)'
-        required: false
-        default: 290
-        type: number
 concurrency:
   group: pipeline
   cancel-in-progress: false
@@ -20,13 +14,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      POLL_MINUTES: ${{ inputs.minutes }}
+      POLL_MINUTES: 290
       GH_TOKEN: ${{ github.token }}
       CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
       MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
       YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
@@ -57,7 +50,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python -c "import sys; sys.path.insert(0, 'src'); import common; common.persist('poll final state')"
       - name: Запустить следующий цикл
-        if: steps.loop.outcome == 'success' && (inputs.minutes == null || inputs.minutes >= 60)
+        if: steps.loop.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run poll.yml --ref "$GITHUB_REF_NAME" -f minutes=290
+        run: gh workflow run poll.yml --ref "$GITHUB_REF_NAME"
