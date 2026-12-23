@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "tg_offset": 207837952,
+  "tg_offset": 207837953,
   "current": null,
   "proposal": {
     "id": "9764c4ebe6e6",
@@ -29,7 +29,9 @@
         "visual_idea": "Steam rising from a kettle, animated heating element, close‑up of thermostat sensors, smart‑home app screens, and eco‑label graphics."
       }
     ],
-    "selected": [],
+    "selected": [
+      0
+    ],
     "resolved": [
       1,
       2
