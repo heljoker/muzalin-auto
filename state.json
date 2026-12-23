@@ -10,9 +10,11 @@
       "why_now": "New routers and smartphones supporting Wi‑Fi 6E are hitting the market, and users want to know what the extra band really offers.",
       "visual_idea": "Home office setups, animated spectrum charts showing 2.4 GHz, 5 GHz, and 6 GHz bands, router antenna close‑ups, and people streaming games or video."
     },
-    "status": "queued_draft",
+    "status": "worker_draft",
     "created": 1797992158.6603637,
-    "script_revision": 0
+    "script_revision": 0,
+    "worker_mode": "draft",
+    "updated": 1797992162.0236762
   },
   "proposal": null,
   "queue": [],
