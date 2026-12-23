@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "tg_offset": 207837966,
+  "tg_offset": 207837967,
   "current": {
     "id": "9f92782e1490",
     "kind": "long",
@@ -10,12 +10,12 @@
       "why_now": "High‑power magnetic chargers are hitting the market on flagship laptops and phones this year.",
       "visual_idea": "Stock clips of magnetic charging ports snapping into place, close‑up of circuitry, and animated schematics of voltage conversion."
     },
-    "status": "await_script_approval",
+    "status": "worker_voice",
     "created": 1798028810.0973964,
     "script_revision": 1,
     "generation_started": true,
-    "worker_mode": "draft",
-    "updated": 1798028813.7793274,
+    "worker_mode": "voice",
+    "updated": 1798028929.3861127,
     "draft": {
       "title": "Magnetic 240W USB‑PD Fast Chargers: Inside the New Power Connectors",
       "description": "Discover how the latest magnetic USB‑PD chargers can push 240 watts into your laptop in seconds. We'll break down the magnetic latch, the power‑delivery negotiation, and the safety systems that make such high‑speed charging possible. By the end you'll know what to look for when choosing a fast charger and why the engineering matters.",
