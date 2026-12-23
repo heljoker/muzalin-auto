@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "tg_offset": 207837911,
+  "tg_offset": 207837912,
   "current": null,
   "proposal": {
     "id": "a4671b078e51",
@@ -29,7 +29,9 @@
         "visual_idea": "Someone on a video call, close‑up of a phone’s front panel, animated diagram showing IR light bouncing off a face back to the sensor."
       }
     ],
-    "selected": [],
+    "selected": [
+      0
+    ],
     "created": 1797987895.3537283
   },
   "queue": [],
