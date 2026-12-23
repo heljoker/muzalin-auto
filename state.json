@@ -14,8 +14,6 @@
     "created": 1798028810.0973964,
     "script_revision": 1,
     "generation_started": true,
-    "worker_mode": "render",
-    "updated": 1798029198.720542,
     "draft": {
       "title": "Magnetic 240W USB‑PD Fast Chargers: Inside the New Power Connectors",
       "description": "Discover how the latest magnetic USB‑PD chargers can push 240 watts into your laptop in seconds. We'll break down the magnetic latch, the power‑delivery negotiation, and the safety systems that make such high‑speed charging possible. By the end you'll know what to look for when choosing a fast charger and why the engineering matters.",
@@ -232,15 +230,12 @@
       "USB‑IF certification indicates compliance with PD protocol and safety requirements; can be verified on the USB‑IF certified product database.",
       "Cables rated for 5 A and 48 V must use appropriate copper alloy conductors and high‑temperature insulation; specifications are listed in USB‑IF cable rating guidelines."
     ],
-    "voice_artifact_run_id": 51332354192,
-    "voice_seconds": 425.4,
     "video_id": "N2QFvxo3uGk",
     "title": "Magnetic 240W USB‑PD Fast Chargers: Inside the New Power Connectors",
     "description": "Discover how the latest magnetic USB‑PD chargers can push 240 watts into your laptop in seconds. We'll break down the magnetic latch, the power‑delivery negotiation, and the safety systems that make such high‑speed charging possible. By the end you'll know what to look for when choosing a fast charger and why the engineering matters.\n\n0:00 Hook: 240W in a Snap\n0:59 Magnetic Latch Mechanics\n2:05 Power Delivery Negotiation\n3:30 Thermal & Safety Design\n4:33 Cable & Connector Materials\n5:55 Payoff & Takeaway",
     "seconds": 425,
     "warning": "",
     "source_url": "",
-    "artifact_run_id": 51333210232,
     "checked_at": 1798029542.7308013
   },
   "proposal": null,
