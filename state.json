@@ -14,10 +14,12 @@
       "source_title": "Samsung Display teases bigger and brighter QD-OLED TVs for CES 2027",
       "source_summary": "Samsung Display's latest QD-OLED panel can reach a peak brightness of 5,200 nits and will eventually arrive in four sizes, including 83 inches."
     },
-    "status": "queued_draft",
+    "status": "worker_draft",
     "created": 1798027479.5229635,
     "script_revision": 0,
-    "generation_started": true
+    "generation_started": true,
+    "worker_mode": "draft",
+    "updated": 1798027483.472661
   },
   "proposal": null,
   "queue": [],
