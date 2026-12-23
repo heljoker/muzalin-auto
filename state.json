@@ -10,10 +10,12 @@
       "why_now": "Holiday cooking spikes microwave use, prompting viewers to wonder how it works.",
       "visual_idea": "Stock footage of a microwave interior, cutaway animation of a magnetron, steam rising from food."
     },
-    "status": "queued_draft",
+    "status": "worker_draft",
     "created": 1798035129.3037753,
     "script_revision": 0,
-    "generation_started": true
+    "generation_started": true,
+    "worker_mode": "draft",
+    "updated": 1798035133.118802
   },
   "proposal": null,
   "queue": [],
