@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "tg_offset": 207837937,
+  "tg_offset": 207837938,
   "current": null,
   "proposal": {
     "id": "a857350b3d50",
@@ -29,7 +29,9 @@
         "visual_idea": "Macro shots of a mechanical keycap being pressed, slow‑motion spring movement, sound‑wave graphics of the click, and a side‑by‑side comparison with a membrane keyboard."
       }
     ],
-    "selected": [],
+    "selected": [
+      0
+    ],
     "resolved": [
       1,
       2
