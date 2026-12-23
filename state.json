@@ -1,44 +1,24 @@
 {
   "version": 3,
-  "tg_offset": 207837965,
+  "tg_offset": 207837966,
   "current": null,
-  "proposal": {
-    "id": "99c127369a7c",
-    "kind": "long",
-    "topics": [
-      {
-        "title": "Samsung One UI 9’s Hidden AI Network Guard: Silent App Isolation",
-        "angle": "A deep look at Samsung’s newly‑buried privacy feature that automatically cuts internet access for apps in One UI 9.",
-        "why_now": "One UI 9 just launched, bringing the AI Network Guard to consumers for the first time.",
-        "visual_idea": "Close‑ups of Samsung phone screens navigating settings, animated data‑flow graphics showing apps being blocked, and footage of a secure lock symbol overlay.",
-        "kind": "news",
-        "source_url": "https://www.engadget.com/2347938/one-ui-9-best-privacy-feature-buried/",
-        "source_title": "One UI 9's best privacy feature is buried where almost no one will find it",
-        "source_summary": "AI Network Guard cuts apps off from the internet altogether."
-      },
-      {
+  "proposal": null,
+  "queue": [
+    {
+      "id": "9f92782e1490",
+      "kind": "long",
+      "topic": {
         "title": "Magnetic 240W USB‑PD Fast Charging: How the New Connectors Work",
         "angle": "Explains the engineering behind magnetic 240‑watt USB‑PD chargers, from magnetic latch to power‑delivery negotiation.",
         "why_now": "High‑power magnetic chargers are hitting the market on flagship laptops and phones this year.",
         "visual_idea": "Stock clips of magnetic charging ports snapping into place, close‑up of circuitry, and animated schematics of voltage conversion."
       },
-      {
-        "title": "Smart Thermostats Unveiled: Sensors, Algorithms, and Cloud Control",
-        "angle": "Breaks down how everyday smart thermostats combine temperature sensors, machine‑learning algorithms, and cloud services to optimize home heating.",
-        "why_now": "Adoption spikes as energy‑saving regulations encourage smarter HVAC management.",
-        "visual_idea": "Footage of modern wall thermostats, HVAC ducts, data‑center clouds, and animated graphs of temperature trends."
-      }
-    ],
-    "selected": [
-      1
-    ],
-    "resolved": [
-      0,
-      2
-    ],
-    "created": 1798028760.4946716
-  },
-  "queue": [],
+      "status": "queued_draft",
+      "created": 1798028810.0973964,
+      "script_revision": 0,
+      "generation_started": false
+    }
+  ],
   "completed": [
     {
       "id": "eed52e64e3d4",
@@ -912,7 +892,7 @@
     "stopped_at": 1798027411.5951755,
     "restarted_at": 1798027426.971395,
     "queue_active": true,
-    "queue_finished_notified": true
+    "queue_finished_notified": false
   },
   "worker": null,
   "sched_done": "2026-12-23",
