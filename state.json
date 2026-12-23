@@ -18,8 +18,6 @@
     "created": 1798024729.355431,
     "script_revision": 1,
     "generation_started": true,
-    "worker_mode": "render",
-    "updated": 1798025021.7806475,
     "draft": {
       "title": "Code by Humming? Inside the $99 Violet Phone That Lets You Build Apps with Rhythm",
       "description": "The $99 Violet Phone runs an open‑source OS on a secure microkernel and lets you create apps just by tapping beats. Learn how its six built‑in apps, hardware, and Mac‑based compiler work together.\n\n#VioletPhone #VibeCoding #TechInnovation #GadgetReview #Shorts\n\nSource: https://www.theverge.com/gadgets/1061905/violet-phone-vibe-code-ai-apps-os",
@@ -94,15 +92,12 @@
       "Limited deliveries by Christmas – find announcement on Immortal Protocols news.",
       "Interactive demo available free on the Violet Phone website – test the demo page."
     ],
-    "voice_artifact_run_id": 51319657452,
-    "voice_seconds": 72.84,
     "video_id": "tNZh0v8rC3w",
     "title": "Code by Humming? Inside the $99 Violet Phone That Lets You Build Apps with Rhythm",
     "description": "The $99 Violet Phone runs an open‑source OS on a secure microkernel and lets you create apps just by tapping beats. Learn how its six built‑in apps, hardware, and Mac‑based compiler work together.\n\n#VioletPhone #VibeCoding #TechInnovation #GadgetReview #Shorts\n\nSource: https://www.theverge.com/gadgets/1061905/violet-phone-vibe-code-ai-apps-os",
     "seconds": 73,
     "warning": "",
     "source_url": "https://www.theverge.com/gadgets/1061905/violet-phone-vibe-code-ai-apps-os",
-    "artifact_run_id": 51320110796,
     "checked_at": 1798025162.9408314
   },
   "proposal": null,
