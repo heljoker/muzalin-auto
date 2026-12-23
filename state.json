@@ -1,28 +1,26 @@
 {
   "version": 3,
   "tg_offset": 207837939,
-  "current": null,
+  "current": {
+    "id": "5e710bc53aad",
+    "kind": "short",
+    "topic": {
+      "title": "Code by humming? Inside the $99 vibe‑codable phone",
+      "angle": "Explains how the new Violet Phone lets you program apps just by tapping rhythmic vibrations, turning music into code.",
+      "why_now": "The $99 Violet Phone just launched, showing AI‑assisted coding is moving to ultra‑low‑cost devices.",
+      "visual_idea": "Close‑up of a cheap smartphone screen, hands tapping rhythms, animated waveforms turning into code snippets, AI icons, and a quick demo of an app being built.",
+      "kind": "news",
+      "source_url": "https://www.theverge.com/gadgets/1061905/violet-phone-vibe-code-ai-apps-os",
+      "source_title": "This $99 phone has a vibe-codable OS",
+      "source_summary": "Using AI to code your own custom apps is slowly taking off, and now there's a phone that lets you vibe-code almost all of its software. The $99 Violet Phone from Immortal Protocols is designed to offer an alternative to established operating systems like iOS, Android, and Linux, and instead ships with an open-source VioletOS […]"
+    },
+    "status": "queued_draft",
+    "created": 1798024729.355431,
+    "script_revision": 0,
+    "generation_started": true
+  },
   "proposal": null,
-  "queue": [
-    {
-      "id": "5e710bc53aad",
-      "kind": "short",
-      "topic": {
-        "title": "Code by humming? Inside the $99 vibe‑codable phone",
-        "angle": "Explains how the new Violet Phone lets you program apps just by tapping rhythmic vibrations, turning music into code.",
-        "why_now": "The $99 Violet Phone just launched, showing AI‑assisted coding is moving to ultra‑low‑cost devices.",
-        "visual_idea": "Close‑up of a cheap smartphone screen, hands tapping rhythms, animated waveforms turning into code snippets, AI icons, and a quick demo of an app being built.",
-        "kind": "news",
-        "source_url": "https://www.theverge.com/gadgets/1061905/violet-phone-vibe-code-ai-apps-os",
-        "source_title": "This $99 phone has a vibe-codable OS",
-        "source_summary": "Using AI to code your own custom apps is slowly taking off, and now there's a phone that lets you vibe-code almost all of its software. The $99 Violet Phone from Immortal Protocols is designed to offer an alternative to established operating systems like iOS, Android, and Linux, and instead ships with an open-source VioletOS […]"
-      },
-      "status": "queued_draft",
-      "created": 1798024729.355431,
-      "script_revision": 0,
-      "generation_started": false
-    }
-  ],
+  "queue": [],
   "completed": [
     {
       "id": "eed52e64e3d4",
@@ -533,56 +531,56 @@
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798024720.5057123
+      "updated": 1798024731.8930542
     },
     {
       "title": "Meta's Muses: AI Agents That Can Chat With Each Other",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798024720.5057256
+      "updated": 1798024731.893073
     },
     {
       "title": "The One PC Part You Can Reuse Forever: The Power Supply",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798024720.5057433
+      "updated": 1798024731.8930957
     },
     {
       "title": "SpaceX’s Double Catch: How Both Starship Stages Landed Mid‑Air",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798024720.5057678
+      "updated": 1798024731.893139
     },
     {
       "title": "The Tiny Grid That Holds a World: Inside a QR Code",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798024720.5057948
+      "updated": 1798024731.8931723
     },
     {
       "title": "How Your Phone’s Proximity Sensor Knows When It’s Near Your Face",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798024720.5058284
+      "updated": 1798024731.8932152
     },
     {
       "title": "The Hidden Reason Your Ethernet Speed Slows – Cat5e vs Cat6",
       "angle": "The cable’s category determines bandwidth, shielding, and crosstalk, which directly caps your internet speed.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798024720.5058668
+      "updated": 1798024731.8932676
     },
     {
       "title": "Wi‑Fi 6E Explained: Unlocking the 6 GHz Frontier for Faster Homes",
       "angle": "Describes the new 6 GHz spectrum, how it reduces congestion, the hardware changes in routers and devices, and real‑world performance gains for streaming and gaming.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798024720.5059114
+      "updated": 1798024731.8933287
     },
     {
       "title": "How USB‑C chargers negotiate power with your phone",
@@ -595,6 +593,12 @@
       "angle": "Shows how a tiny spring and tactile leaf create the distinct click and feedback that gamers love.",
       "status": "deferred",
       "updated": 1798024720.505962
+    },
+    {
+      "title": "Code by humming? Inside the $99 vibe‑codable phone",
+      "angle": "Explains how the new Violet Phone lets you program apps just by tapping rhythmic vibrations, turning music into code.",
+      "status": "used",
+      "updated": 1798024731.8934202
     }
   ],
   "control": {
