@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "tg_offset": 207837912,
+  "tg_offset": 207837913,
   "current": null,
   "proposal": {
     "id": "a4671b078e51",
@@ -30,7 +30,8 @@
       }
     ],
     "selected": [
-      0
+      0,
+      1
     ],
     "created": 1797987895.3537283
   },
