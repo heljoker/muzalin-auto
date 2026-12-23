@@ -13,8 +13,6 @@
     "status": "await_ready",
     "created": 1797987934.2822309,
     "script_revision": 1,
-    "worker_mode": "render",
-    "updated": 1797988643.8496351,
     "draft": {
       "title": "How Your Phone’s IR Sensor Knows When It’s Near Your Face",
       "description": "Your phone can instantly darken the screen the moment you bring it to your ear. Learn how a tiny infrared LED and photodiode pair detect reflected light to protect your privacy and save power.\n\n#TechExplained #PhoneTips #ProximitySensor #GadgetScience #Shorts",
@@ -89,7 +87,6 @@
     "seconds": 52,
     "warning": "Длительность вне заданного диапазона; проверьте вручную.",
     "source_url": "",
-    "artifact_run_id": 51216871774,
     "checked_at": 1797988806.1616955
   },
   "proposal": null,
