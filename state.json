@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "tg_offset": 207837969,
+  "tg_offset": 207837970,
   "current": null,
   "proposal": {
     "id": "d62f1548a662",
@@ -29,7 +29,9 @@
         "visual_idea": "Stock footage of a microwave interior, cutaway animation of a magnetron, steam rising from food."
       }
     ],
-    "selected": [],
+    "selected": [
+      1
+    ],
     "resolved": [],
     "created": 1798035081.4068255
   },
