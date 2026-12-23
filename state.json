@@ -10,12 +10,86 @@
       "why_now": "Holiday cooking spikes microwave use, prompting viewers to wonder how it works.",
       "visual_idea": "Stock footage of a microwave interior, cutaway animation of a magnetron, steam rising from food."
     },
-    "status": "worker_draft",
+    "status": "await_script_approval",
     "created": 1798035129.3037753,
-    "script_revision": 0,
+    "script_revision": 1,
     "generation_started": true,
     "worker_mode": "draft",
-    "updated": 1798035133.118802
+    "updated": 1798035133.118802,
+    "draft": {
+      "title": "How a Magnetron Turns Electricity Into Microwaves – Inside Your Oven",
+      "description": "Explore the hidden magnetron that powers every microwave. Learn how spinning electrons and resonant cavities create the microwaves that heat your food from the inside out.\n\n#TechExplained #Microwave #Magnetron #EverydayScience #Shorts",
+      "tags": [
+        "magnetron",
+        "microwave",
+        "how it works",
+        "technology",
+        "engineering",
+        "kitchen tech",
+        "physics",
+        "electronics",
+        "gadget",
+        "science"
+      ],
+      "scenes": [
+        {
+          "narration": "Did you know your microwave cooks food with invisible radio waves?",
+          "visual_query": "microwave interior closeup"
+        },
+        {
+          "narration": "Inside the oven sits a metal tube called a magnetron.",
+          "visual_query": "magnetron tube"
+        },
+        {
+          "narration": "When electricity hits it, electrons are forced into a circular path by a strong magnetic field.",
+          "visual_query": "electron spiral animation"
+        },
+        {
+          "narration": "These spiraling electrons pass by resonant cavities that act like tiny drums, flashing at microwave frequencies.",
+          "visual_query": "resonant cavities diagram"
+        },
+        {
+          "narration": "The resulting microwaves bounce inside the metal cavity and are absorbed by water molecules, heating food from the inside out.",
+          "visual_query": "microwaves inside oven"
+        },
+        {
+          "narration": "The magnetron was originally developed during World War II for radar, then adapted for kitchen use.",
+          "visual_query": "radar magnetron history"
+        },
+        {
+          "narration": "Because the energy is delivered directly to the molecules, cooking happens in seconds rather than minutes.",
+          "visual_query": "food heating steam"
+        },
+        {
+          "narration": "That’s the physics behind the beep you hear when dinner’s ready.",
+          "visual_query": "microwave beep sound"
+        },
+        {
+          "narration": "If you liked this quick peek, follow for more tech explained.",
+          "visual_query": "follow button animation"
+        }
+      ],
+      "fact_notes": [
+        "Microwaves are a form of radio frequency electromagnetic radiation; confirmed by physics textbooks and FCC definitions.",
+        "A magnetron is a vacuum tube that generates microwaves; visible in microwave oven teardown videos and appliance service manuals.",
+        "Electric current creates a magnetic field that forces electrons into a circular orbit inside a magnetron; described in electromagnetic theory sources.",
+        "Resonant cavities in a magnetron act as oscillators that produce microwave frequencies; shown in engineering diagrams of magnetron design.",
+        "Microwaves are absorbed by polar molecules like water, converting electromagnetic energy into heat; explained in dielectric heating literature.",
+        "The magnetron was first built for radar during World War II and later repurposed for consumer microwave ovens; documented in historical accounts of radar technology.",
+        "Direct molecular heating results in rapid temperature rise, allowing food to cook in seconds; supported by cooking science studies.",
+        "Microwave ovens commonly emit an audible beep to signal the end of the heating cycle; observable in everyday use."
+      ]
+    },
+    "fact_notes": [
+      "Microwaves are a form of radio frequency electromagnetic radiation; confirmed by physics textbooks and FCC definitions.",
+      "A magnetron is a vacuum tube that generates microwaves; visible in microwave oven teardown videos and appliance service manuals.",
+      "Electric current creates a magnetic field that forces electrons into a circular orbit inside a magnetron; described in electromagnetic theory sources.",
+      "Resonant cavities in a magnetron act as oscillators that produce microwave frequencies; shown in engineering diagrams of magnetron design.",
+      "Microwaves are absorbed by polar molecules like water, converting electromagnetic energy into heat; explained in dielectric heating literature.",
+      "The magnetron was first built for radar during World War II and later repurposed for consumer microwave ovens; documented in historical accounts of radar technology.",
+      "Direct molecular heating results in rapid temperature rise, allowing food to cook in seconds; supported by cooking science studies.",
+      "Microwave ovens commonly emit an audible beep to signal the end of the heating cycle; observable in everyday use."
+    ]
   },
   "proposal": null,
   "queue": [],
@@ -1156,12 +1230,7 @@
     "queue_active": true,
     "queue_finished_notified": false
   },
-  "worker": {
-    "run_id": 51352789335,
-    "job_id": "566109028207",
-    "mode": "draft",
-    "started": 1798035142.4529443
-  },
+  "worker": null,
   "sched_done": "2026-12-23",
   "edit_buffer": null,
   "legacy_jobs": [
