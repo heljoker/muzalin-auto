@@ -17,8 +17,6 @@
     "status": "await_ready",
     "created": 1797987934.2822182,
     "script_revision": 1,
-    "worker_mode": "render",
-    "updated": 1797987980.4199383,
     "draft": {
       "title": "SpaceX’s Double Catch: How Two Giant Rocket Stages Landed Mid‑Air",
       "description": "SpaceX achieved the first full recovery of an orbital rocket, snagging both the Super Heavy booster and the Starship upper stage with a giant net. See how precise burns, timing, and massive steel arms made the double catch possible.\n\n#SpaceX #Starship #RocketScience #ReusableRockets #Shorts\n\nSource: https://newatlas.com/space-systems/spacex-starship-historic-full-orbital-recovery/",
@@ -107,7 +105,6 @@
     "seconds": 69,
     "warning": "",
     "source_url": "https://newatlas.com/space-systems/spacex-starship-historic-full-orbital-recovery/",
-    "artifact_run_id": 51214991667,
     "checked_at": 1797988171.2024276
   },
   "proposal": null,
