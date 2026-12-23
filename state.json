@@ -10,7 +10,7 @@
       "why_now": "Holiday cooking spikes microwave use, prompting viewers to wonder how it works.",
       "visual_idea": "Stock footage of a microwave interior, cutaway animation of a magnetron, steam rising from food."
     },
-    "status": "worker_voice",
+    "status": "queued_render",
     "created": 1798035129.3037753,
     "script_revision": 1,
     "generation_started": true,
@@ -89,7 +89,9 @@
       "The magnetron was first built for radar during World War II and later repurposed for consumer microwave ovens; documented in historical accounts of radar technology.",
       "Direct molecular heating results in rapid temperature rise, allowing food to cook in seconds; supported by cooking science studies.",
       "Microwave ovens commonly emit an audible beep to signal the end of the heating cycle; observable in everyday use."
-    ]
+    ],
+    "voice_artifact_run_id": 51352960891,
+    "voice_seconds": 62.08
   },
   "proposal": null,
   "queue": [],
@@ -1230,12 +1232,7 @@
     "queue_active": true,
     "queue_finished_notified": false
   },
-  "worker": {
-    "run_id": 51352960891,
-    "job_id": "566109028207",
-    "mode": "voice",
-    "started": 1798035192.4949822
-  },
+  "worker": null,
   "sched_done": "2026-12-23",
   "edit_buffer": null,
   "legacy_jobs": [
