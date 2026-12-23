@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "tg_offset": 207837949,
+  "tg_offset": 207837950,
   "current": null,
   "proposal": {
     "id": "9764c4ebe6e6",
@@ -29,10 +29,10 @@
         "visual_idea": "Steam rising from a kettle, animated heating element, close‑up of thermostat sensors, smart‑home app screens, and eco‑label graphics."
       }
     ],
-    "selected": [
+    "selected": [],
+    "resolved": [
       2
     ],
-    "resolved": [],
     "created": 1798027433.9240675
   },
   "queue": [],
@@ -552,56 +552,56 @@
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027432.0516841
+      "updated": 1798027456.485949
     },
     {
       "title": "Meta's Muses: AI Agents That Can Chat With Each Other",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027432.0516999
+      "updated": 1798027456.4859648
     },
     {
       "title": "The One PC Part You Can Reuse Forever: The Power Supply",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027432.0517182
+      "updated": 1798027456.4859831
     },
     {
       "title": "SpaceX’s Double Catch: How Both Starship Stages Landed Mid‑Air",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027432.05175
+      "updated": 1798027456.4860203
     },
     {
       "title": "The Tiny Grid That Holds a World: Inside a QR Code",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027432.0517771
+      "updated": 1798027456.486048
     },
     {
       "title": "How Your Phone’s Proximity Sensor Knows When It’s Near Your Face",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027432.051811
+      "updated": 1798027456.4860828
     },
     {
       "title": "The Hidden Reason Your Ethernet Speed Slows – Cat5e vs Cat6",
       "angle": "The cable’s category determines bandwidth, shielding, and crosstalk, which directly caps your internet speed.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027432.0518498
+      "updated": 1798027456.4861228
     },
     {
       "title": "Wi‑Fi 6E Explained: Unlocking the 6 GHz Frontier for Faster Homes",
       "angle": "Describes the new 6 GHz spectrum, how it reduces congestion, the hardware changes in routers and devices, and real‑world performance gains for streaming and gaming.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798027432.0518959
+      "updated": 1798027456.4861693
     },
     {
       "title": "How USB‑C chargers negotiate power with your phone",
@@ -619,7 +619,13 @@
       "title": "Code by humming? Inside the $99 vibe‑codable phone",
       "angle": "Explains how the new Violet Phone lets you program apps just by tapping rhythmic vibrations, turning music into code.",
       "status": "used",
-      "updated": 1798027432.051957
+      "updated": 1798027456.4862318
+    },
+    {
+      "title": "Electric Kettle Secrets: Fast Boil, Auto‑Off, and Energy Efficiency",
+      "angle": "The physics of rapid heating, the thermostat safety loop, and modern smart‑kettle connectivity that cut energy use.",
+      "status": "deferred",
+      "updated": 1798027456.4862914
     }
   ],
   "control": {
