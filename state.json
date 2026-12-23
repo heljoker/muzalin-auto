@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "tg_offset": 207837920,
+  "tg_offset": 207837921,
   "current": {
     "id": "dacae8e645c3",
     "kind": "short",
@@ -10,11 +10,11 @@
       "why_now": "With video calls booming, understanding this sensor helps improve battery life.",
       "visual_idea": "Someone on a video call, close‑up of a phone’s front panel, animated diagram showing IR light bouncing off a face back to the sensor."
     },
-    "status": "await_script_approval",
+    "status": "worker_render",
     "created": 1797987934.2822309,
     "script_revision": 1,
-    "worker_mode": "draft",
-    "updated": 1797988596.4013894,
+    "worker_mode": "render",
+    "updated": 1797988643.8496351,
     "draft": {
       "title": "How Your Phone’s IR Sensor Knows When It’s Near Your Face",
       "description": "Your phone can instantly darken the screen the moment you bring it to your ear. Learn how a tiny infrared LED and photodiode pair detect reflected light to protect your privacy and save power.\n\n#TechExplained #PhoneTips #ProximitySensor #GadgetScience #Shorts",
