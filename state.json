@@ -10,7 +10,7 @@
       "why_now": "With video calls booming, understanding this sensor helps improve battery life.",
       "visual_idea": "Someone on a video call, close‑up of a phone’s front panel, animated diagram showing IR light bouncing off a face back to the sensor."
     },
-    "status": "worker_render",
+    "status": "await_ready",
     "created": 1797987934.2822309,
     "script_revision": 1,
     "worker_mode": "render",
@@ -82,7 +82,15 @@
       "When the sensor reports a close object, the operating system disables the display and touch input; this behavior is observable during phone calls.",
       "Infrared wavelengths are outside the visible spectrum, so they are invisible to human eyes and work in total darkness; basic physics of light confirms this.",
       "The same proximity sensor also triggers screen dimming when the phone is placed in a pocket, using the same reflect‑detect principle; phone settings and manufacturer documentation describe this feature."
-    ]
+    ],
+    "video_id": "J6ELWCBRWwI",
+    "title": "How Your Phone’s IR Sensor Knows When It’s Near Your Face",
+    "description": "Your phone can instantly darken the screen the moment you bring it to your ear. Learn how a tiny infrared LED and photodiode pair detect reflected light to protect your privacy and save power.\n\n#TechExplained #PhoneTips #ProximitySensor #GadgetScience #Shorts",
+    "seconds": 52,
+    "warning": "Длительность вне заданного диапазона; проверьте вручную.",
+    "source_url": "",
+    "artifact_run_id": 51216871774,
+    "checked_at": 1797988806.1616955
   },
   "proposal": null,
   "queue": [],
@@ -499,12 +507,7 @@
     "stopped_at": 1797960826.138581,
     "restarted_at": 1797988589.9678078
   },
-  "worker": {
-    "run_id": 51216871774,
-    "job_id": "dacae8e645c3",
-    "mode": "render",
-    "started": 1797988649.8969352
-  },
+  "worker": null,
   "sched_done": "2026-12-22",
   "edit_buffer": null,
   "legacy_jobs": [
