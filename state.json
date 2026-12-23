@@ -10,10 +10,12 @@
       "why_now": "High‑power magnetic chargers are hitting the market on flagship laptops and phones this year.",
       "visual_idea": "Stock clips of magnetic charging ports snapping into place, close‑up of circuitry, and animated schematics of voltage conversion."
     },
-    "status": "queued_draft",
+    "status": "worker_draft",
     "created": 1798028810.0973964,
     "script_revision": 0,
-    "generation_started": true
+    "generation_started": true,
+    "worker_mode": "draft",
+    "updated": 1798028813.7793274
   },
   "proposal": null,
   "queue": [],
