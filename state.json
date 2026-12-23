@@ -431,7 +431,12 @@
     "stopped_at": 1797960826.138581,
     "restarted_at": 1797988589.9678078
   },
-  "worker": null,
+  "worker": {
+    "run_id": 51216735607,
+    "job_id": "dacae8e645c3",
+    "mode": "draft",
+    "started": 1797988604.5902197
+  },
   "sched_done": "2026-12-22",
   "edit_buffer": null,
   "legacy_jobs": [
