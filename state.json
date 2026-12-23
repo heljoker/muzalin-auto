@@ -1,12 +1,13 @@
 {
   "version": 3,
-  "tg_offset": 207837938,
+  "tg_offset": 207837939,
   "current": null,
-  "proposal": {
-    "id": "a857350b3d50",
-    "kind": "short",
-    "topics": [
-      {
+  "proposal": null,
+  "queue": [
+    {
+      "id": "5e710bc53aad",
+      "kind": "short",
+      "topic": {
         "title": "Code by humming? Inside the $99 vibe‑codable phone",
         "angle": "Explains how the new Violet Phone lets you program apps just by tapping rhythmic vibrations, turning music into code.",
         "why_now": "The $99 Violet Phone just launched, showing AI‑assisted coding is moving to ultra‑low‑cost devices.",
@@ -16,29 +17,12 @@
         "source_title": "This $99 phone has a vibe-codable OS",
         "source_summary": "Using AI to code your own custom apps is slowly taking off, and now there's a phone that lets you vibe-code almost all of its software. The $99 Violet Phone from Immortal Protocols is designed to offer an alternative to established operating systems like iOS, Android, and Linux, and instead ships with an open-source VioletOS […]"
       },
-      {
-        "title": "How USB‑C chargers negotiate power with your phone",
-        "angle": "Breaks down the four‑step Power Delivery handshake that decides whether you get 5 W, 18 W or 100 W.",
-        "why_now": "USB‑C has become the universal charging standard, and viewers see many new chargers every day.",
-        "visual_idea": "Stock footage of a USB‑C cable plugging into a phone, animated graphics showing voltage/current negotiation, glowing LED indicators, and a split‑screen of fast vs slow charging."
-      },
-      {
-        "title": "Why mechanical keyboards click – the science of a tactile switch",
-        "angle": "Shows how a tiny spring and tactile leaf create the distinct click and feedback that gamers love.",
-        "why_now": "Mechanical keyboards are trending among gamers and creators, sparking curiosity about their feel.",
-        "visual_idea": "Macro shots of a mechanical keycap being pressed, slow‑motion spring movement, sound‑wave graphics of the click, and a side‑by‑side comparison with a membrane keyboard."
-      }
-    ],
-    "selected": [
-      0
-    ],
-    "resolved": [
-      1,
-      2
-    ],
-    "created": 1798024673.9487364
-  },
-  "queue": [],
+      "status": "queued_draft",
+      "created": 1798024729.355431,
+      "script_revision": 0,
+      "generation_started": false
+    }
+  ],
   "completed": [
     {
       "id": "eed52e64e3d4",
@@ -617,7 +601,7 @@
     "stopped": false,
     "stopped_at": 1798017852.5213957,
     "restarted_at": 1798024662.9525576,
-    "queue_active": false,
+    "queue_active": true,
     "queue_finished_notified": false
   },
   "worker": null,
