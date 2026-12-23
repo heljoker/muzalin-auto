@@ -1,8 +1,38 @@
 {
   "version": 3,
-  "tg_offset": 207837933,
+  "tg_offset": 207837934,
   "current": null,
-  "proposal": null,
+  "proposal": {
+    "id": "a857350b3d50",
+    "kind": "short",
+    "topics": [
+      {
+        "title": "Code by humming? Inside the $99 vibe‑codable phone",
+        "angle": "Explains how the new Violet Phone lets you program apps just by tapping rhythmic vibrations, turning music into code.",
+        "why_now": "The $99 Violet Phone just launched, showing AI‑assisted coding is moving to ultra‑low‑cost devices.",
+        "visual_idea": "Close‑up of a cheap smartphone screen, hands tapping rhythms, animated waveforms turning into code snippets, AI icons, and a quick demo of an app being built.",
+        "kind": "news",
+        "source_url": "https://www.theverge.com/gadgets/1061905/violet-phone-vibe-code-ai-apps-os",
+        "source_title": "This $99 phone has a vibe-codable OS",
+        "source_summary": "Using AI to code your own custom apps is slowly taking off, and now there's a phone that lets you vibe-code almost all of its software. The $99 Violet Phone from Immortal Protocols is designed to offer an alternative to established operating systems like iOS, Android, and Linux, and instead ships with an open-source VioletOS […]"
+      },
+      {
+        "title": "How USB‑C chargers negotiate power with your phone",
+        "angle": "Breaks down the four‑step Power Delivery handshake that decides whether you get 5 W, 18 W or 100 W.",
+        "why_now": "USB‑C has become the universal charging standard, and viewers see many new chargers every day.",
+        "visual_idea": "Stock footage of a USB‑C cable plugging into a phone, animated graphics showing voltage/current negotiation, glowing LED indicators, and a split‑screen of fast vs slow charging."
+      },
+      {
+        "title": "Why mechanical keyboards click – the science of a tactile switch",
+        "angle": "Shows how a tiny spring and tactile leaf create the distinct click and feedback that gamers love.",
+        "why_now": "Mechanical keyboards are trending among gamers and creators, sparking curiosity about their feel.",
+        "visual_idea": "Macro shots of a mechanical keycap being pressed, slow‑motion spring movement, sound‑wave graphics of the click, and a side‑by‑side comparison with a membrane keyboard."
+      }
+    ],
+    "selected": [],
+    "resolved": [],
+    "created": 1798024673.9487364
+  },
   "queue": [],
   "completed": [
     {
@@ -503,9 +533,69 @@
     "How Your Phone’s Proximity Sensor Knows When It’s Near Your Face",
     "Starship’s Full Orbital Recovery: How SpaceX Catches Both Stages Mid‑Air",
     "How AI Noise‑Cancelling Headphones Turn Chaos into Quiet",
-    "Wi‑Fi 6E Explained: Unlocking the 6 GHz Frontier for Faster Homes"
+    "Wi‑Fi 6E Explained: Unlocking the 6 GHz Frontier for Faster Homes",
+    "Code by humming? Inside the $99 vibe‑codable phone",
+    "How USB‑C chargers negotiate power with your phone",
+    "Why mechanical keyboards click – the science of a tactile switch"
   ],
-  "topic_registry": [],
+  "topic_registry": [
+    {
+      "title": "Robotic Solar Panel Installer: 600 Panels a Day",
+      "angle": "",
+      "status": "used",
+      "source": "legacy_history",
+      "updated": 1798024672.4777749
+    },
+    {
+      "title": "Meta's Muses: AI Agents That Can Chat With Each Other",
+      "angle": "",
+      "status": "used",
+      "source": "legacy_history",
+      "updated": 1798024672.4777932
+    },
+    {
+      "title": "The One PC Part You Can Reuse Forever: The Power Supply",
+      "angle": "",
+      "status": "used",
+      "source": "legacy_history",
+      "updated": 1798024672.4778106
+    },
+    {
+      "title": "SpaceX’s Double Catch: How Both Starship Stages Landed Mid‑Air",
+      "angle": "",
+      "status": "used",
+      "source": "legacy_history",
+      "updated": 1798024672.4778426
+    },
+    {
+      "title": "The Tiny Grid That Holds a World: Inside a QR Code",
+      "angle": "",
+      "status": "used",
+      "source": "legacy_history",
+      "updated": 1798024672.477869
+    },
+    {
+      "title": "How Your Phone’s Proximity Sensor Knows When It’s Near Your Face",
+      "angle": "",
+      "status": "used",
+      "source": "legacy_history",
+      "updated": 1798024672.4779036
+    },
+    {
+      "title": "The Hidden Reason Your Ethernet Speed Slows – Cat5e vs Cat6",
+      "angle": "The cable’s category determines bandwidth, shielding, and crosstalk, which directly caps your internet speed.",
+      "status": "used",
+      "source": "legacy_history",
+      "updated": 1798024672.4779413
+    },
+    {
+      "title": "Wi‑Fi 6E Explained: Unlocking the 6 GHz Frontier for Faster Homes",
+      "angle": "Describes the new 6 GHz spectrum, how it reduces congestion, the hardware changes in routers and devices, and real‑world performance gains for streaming and gaming.",
+      "status": "used",
+      "source": "legacy_history",
+      "updated": 1798024672.4779882
+    }
+  ],
   "control": {
     "stopped": false,
     "stopped_at": 1798017852.5213957,
