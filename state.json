@@ -1532,7 +1532,12 @@
     "queue_active": true,
     "queue_finished_notified": false
   },
-  "worker": null,
+  "worker": {
+    "run_id": 51486413618,
+    "job_id": "f642d1966cfe",
+    "mode": "voice",
+    "started": 1798077199.7881653
+  },
   "sched_done": "2026-12-23",
   "edit_buffer": null,
   "legacy_jobs": [
