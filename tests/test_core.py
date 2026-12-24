@@ -40,6 +40,7 @@ import long_form
 import poll
 import send_topics
 import worker
+import yt
 
 
 class StateTests(unittest.TestCase):
@@ -326,6 +327,45 @@ class QueueFlowTests(unittest.TestCase):
             with patch('pipeline.subprocess.run', return_value=too_long):
                 with self.assertRaises(RuntimeError):
                     pipeline.verify_video(path, 62, 75)
+
+
+    def test_youtube_upload_writes_private_receipt_and_job_marker(self):
+        class FakeRequest:
+            def next_chunk(self):
+                return None, {'id': 'youtube-video-123'}
+
+        class FakeVideos:
+            def __init__(self):
+                self.body = None
+
+            def insert(self, **kwargs):
+                self.body = kwargs['body']
+                return FakeRequest()
+
+        class FakeYoutube:
+            def __init__(self):
+                self.video_api = FakeVideos()
+
+            def videos(self):
+                return self.video_api
+
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / 'final.mp4'
+            path.write_bytes(b'video')
+            receipt = Path(td) / 'upload_receipt.json'
+            fake = FakeYoutube()
+            with patch.object(yt, 'client', return_value=fake), patch.object(yt, 'MediaFileUpload', return_value=object()):
+                video_id = yt.upload(path, {'title': 'Test title', 'description': 'Description', 'tags': ['tech']},
+                                     {'synthetic_disclosure': True}, job_id='abc123',
+                                     receipt_path=receipt, duration_seconds=68.25)
+            self.assertEqual(video_id, 'youtube-video-123')
+            data = json.loads(receipt.read_text(encoding='utf-8'))
+            self.assertEqual(data['video_id'], video_id)
+            self.assertEqual(data['job_id'], 'abc123')
+            self.assertEqual(data['privacy_status'], 'private')
+            self.assertEqual(data['seconds'], 68.25)
+            self.assertIn('mza_job_abc123', fake.video_api.body['snippet']['tags'])
+            self.assertEqual(fake.video_api.body['status']['privacyStatus'], 'private')
 
     def test_failed_worker_cleanup_preserves_upload_receipt_and_preview(self):
         with tempfile.TemporaryDirectory() as td:
