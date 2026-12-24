@@ -465,18 +465,25 @@ class QueueFlowTests(unittest.TestCase):
 
 
     def test_ensure_private_restores_video_after_ambiguous_publish(self):
+        class FakeResponse:
+            def __init__(self, data):
+                self.data = data
+
+            def execute(self):
+                return self.data
+
         class FakeVideos:
             def __init__(self):
                 self.status = {'privacyStatus': 'public', 'embeddable': True}
                 self.updated = None
 
             def list(self, **kwargs):
-                return {'items': [{'status': dict(self.status)}]}
+                return FakeResponse({'items': [{'status': dict(self.status)}]})
 
             def update(self, **kwargs):
                 self.updated = kwargs['body']['status']
                 self.status = dict(self.updated)
-                return {}
+                return FakeResponse({})
 
         class FakeYoutube:
             def __init__(self):
@@ -486,7 +493,8 @@ class QueueFlowTests(unittest.TestCase):
                 return self.api
 
         fake = FakeYoutube()
-        with patch.object(yt, 'client', return_value=fake):
+        with patch.object(yt, 'ensure_private', self.original['ensure_private']), \
+             patch.object(yt, 'client', return_value=fake):
             result = yt.ensure_private('video-public-after-timeout')
         self.assertEqual(result, 'private')
         self.assertEqual(fake.api.updated['privacyStatus'], 'private')
