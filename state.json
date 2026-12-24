@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "tg_offset": 207837982,
+  "tg_offset": 207837983,
   "current": {
     "id": "eabc45005eb3",
     "kind": "short",
@@ -10,12 +10,12 @@
       "why_now": "JBl mini speakers are trending with over 390 k views per hour, showing massive interest in pocket‑size sound tricks.",
       "visual_idea": "Close‑up of a compact Bluetooth speaker, cutaway revealing a narrow pipe, animated sound waves traveling through the pipe, and a bass frequency meter rising."
     },
-    "status": "await_script_approval",
+    "status": "worker_voice",
     "created": 1798075853.9125917,
     "script_revision": 1,
     "generation_started": true,
-    "worker_mode": "draft",
-    "updated": 1798076219.2897456,
+    "worker_mode": "voice",
+    "updated": 1798076280.4876525,
     "draft": {
       "title": "How a Tiny Pipe Turns Pocket Speakers Into Bass Machines",
       "description": "A narrow resonant pipe inside tiny Bluetooth speakers acts like a miniature horn, boosting low‑frequency output far beyond the driver’s size. Learn the acoustic trick that gives pocket‑sized speakers surprisingly deep bass.\n\n#TechExplained #AudioEngineering #GadgetTips #Shorts",
