@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "tg_offset": 207837980,
+  "tg_offset": 207837981,
   "current": {
     "id": "a2ed60ceffda",
     "kind": "short",
@@ -14,12 +14,12 @@
       "source_title": "Samsung’s new stove will watch your pot so it doesn’t boil over",
       "source_summary": "Ahead of CES 2027 getting underway in about two weeks, Samsung has teased some of the announcements it plans to make at the show. In addition to a teaser for the \"next era of TV\" it shared earlier this week, Samsung announced a new induction cooktop that will ensure a pot doesn't accidentally boil over […]"
     },
-    "status": "await_script_approval",
+    "status": "worker_voice",
     "created": 1798075853.9125862,
     "script_revision": 1,
     "generation_started": true,
-    "worker_mode": "draft",
-    "updated": 1798075857.239644,
+    "worker_mode": "voice",
+    "updated": 1798075939.503521,
     "draft": {
       "title": "Samsung’s Stove Stops Boil‑Overs Before They Happen – How It Works",
       "description": "Samsung unveiled an induction cooktop that watches your pot and automatically lowers the heat as water nears boiling. The built‑in boil sensor detects vibration changes, preventing spills without you having to stare.\n\n#Tech #KitchenGadgets #Samsung #Innovation #Shorts\n\nSource: https://www.theverge.com/tech/1062091/samsung-induction-cooktop-ces-boiling-alert-sensor-vibration",
