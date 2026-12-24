@@ -327,6 +327,21 @@ class TopicRegistryTests(unittest.TestCase):
         self.assertTrue(send_topics._is_fuzzy_duplicate(candidate, blocked))
 
 
+    def test_unstarted_current_intent_is_not_marked_used(self):
+        state = common._default_state()
+        state['current'] = {'id': 'job-unstarted', 'topic': {'title': 'Not Dispatched Yet'},
+                            'generation_started': False, 'status': 'queued_draft'}
+        registry = send_topics._registry(state)
+        self.assertFalse(any(x['title'] == 'Not Dispatched Yet' for x in registry))
+
+    def test_current_topic_with_confirmed_worker_is_marked_used(self):
+        state = common._default_state()
+        state['current'] = {'id': 'job-running', 'topic': {'title': 'Actually Running'},
+                            'generation_started': False, 'status': 'worker_draft'}
+        state['worker'] = {'job_id': 'job-running', 'run_id': 123, 'mode': 'draft'}
+        registry = send_topics._registry(state)
+        self.assertTrue(any(x['title'] == 'Actually Running' and x['status'] == 'used' for x in registry))
+
     def test_unstarted_queued_topic_is_not_marked_used(self):
         state = common._default_state()
         state['queue'] = [{'id': 'q1', 'topic': {'title': 'Not Started Yet'}, 'generation_started': False}]
