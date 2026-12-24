@@ -14,7 +14,7 @@
       "source_title": "Samsung’s new stove will watch your pot so it doesn’t boil over",
       "source_summary": "Ahead of CES 2027 getting underway in about two weeks, Samsung has teased some of the announcements it plans to make at the show. In addition to a teaser for the \"next era of TV\" it shared earlier this week, Samsung announced a new induction cooktop that will ensure a pot doesn't accidentally boil over […]"
     },
-    "status": "worker_render",
+    "status": "await_ready",
     "created": 1798075853.9125862,
     "script_revision": 1,
     "generation_started": true,
@@ -89,7 +89,15 @@
       "Induction cooking creates a magnetic field that directly heats cookware, enabling rapid temperature changes – general engineering knowledge."
     ],
     "voice_artifact_run_id": 51483286990,
-    "voice_seconds": 62.11
+    "voice_seconds": 62.11,
+    "video_id": "yVfxGnv7Dbo",
+    "title": "Samsung’s Stove Stops Boil‑Overs Before They Happen – How It Works",
+    "description": "Samsung unveiled an induction cooktop that watches your pot and automatically lowers the heat as water nears boiling. The built‑in boil sensor detects vibration changes, preventing spills without you having to stare.\n\n#Tech #KitchenGadgets #Samsung #Innovation #Shorts\n\nSource: https://www.theverge.com/tech/1062091/samsung-induction-cooktop-ces-boiling-alert-sensor-vibration",
+    "seconds": 62,
+    "warning": "",
+    "source_url": "https://www.theverge.com/tech/1062091/samsung-induction-cooktop-ces-boiling-alert-sensor-vibration",
+    "artifact_run_id": 51483512923,
+    "checked_at": 1798076169.7513235
   },
   "proposal": null,
   "queue": [
@@ -1367,12 +1375,7 @@
     "queue_active": true,
     "queue_finished_notified": false
   },
-  "worker": {
-    "run_id": 51483512923,
-    "job_id": "a2ed60ceffda",
-    "mode": "render",
-    "started": 1798076038.3673987
-  },
+  "worker": null,
   "sched_done": "2026-12-23",
   "edit_buffer": null,
   "legacy_jobs": [
