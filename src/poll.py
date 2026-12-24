@@ -80,11 +80,22 @@ def _start_worker(state, job, mode):
         return False
     job['_usage_baseline'] = common.usage_snapshot()
     job['worker_mode'] = mode
+    job['dispatch_requested_at'] = time.time()
     job['status'] = {'draft': 'worker_draft', 'voice': 'worker_voice', 'render': 'worker_render'}[mode]
     job['updated'] = time.time()
     save_state(state)
     common.persist('job: worker queued')
-    run_id = common.dispatch_worker(mode, job)
+    try:
+        run_id = common.dispatch_worker(mode, job)
+    except Exception as dispatch_error:
+        # Any failure after dispatch was attempted is ambiguous: the workflow may exist.
+        # Keep the queue blocked until the user adopts the run or confirms it does not exist.
+        job['status'] = 'dispatch_uncertain'
+        job['error'] = repr(dispatch_error)
+        state.setdefault('control', {})['dispatch_uncertain'] = True
+        save_state(state)
+        common.persist('worker: dispatch outcome uncertain')
+        raise
     state['worker'] = {'run_id': int(run_id), 'job_id': job['id'], 'mode': mode, 'started': time.time()}
     save_state(state)
     common.persist('job: worker dispatched')
@@ -114,7 +125,8 @@ def _resume_current(state):
     try:
         _start_worker(state, job, mode)
     except Exception:
-        job['status'] = 'failed'
+        if not state.get('control', {}).get('dispatch_uncertain'):
+            job['status'] = 'failed'
         job['error'] = traceback.format_exc()[-5000:]
         save_state(state)
         common.persist('worker: resume dispatch failed')
@@ -376,7 +388,7 @@ def _worker_finished(state):
         details = traceback.format_exc()[-8000:]
         state['worker'] = None
         # После успешной загрузки видео не запускаем повторный рендер: он создал бы дубликат на YouTube.
-        if job.get('status') not in ('await_script_approval', 'await_ready'):
+        if job.get('status') not in ('await_script_approval', 'await_ready', 'dispatch_uncertain'):
             job['status'] = 'failed'
         job['error'] = details
         save_state(state)
@@ -530,10 +542,11 @@ def on_callback(cb, cfg, state):
         try:
             _start_worker(state, job, 'voice')
         except Exception:
-            job['status'] = 'failed'
+            if not state.get('control', {}).get('dispatch_uncertain'):
+                job['status'] = 'failed'
             job['error'] = traceback.format_exc()[-5000:]
             save_state(state)
-            common.persist('worker: render dispatch failed')
+            common.persist('worker: voice dispatch failed')
             tg.send('Не удалось запустить сборку:' + NL + job['error'][-1200:])
     elif act == 'edit_script' and job.get('status') == 'await_script_approval':
         _clear_inline_buttons(cb)
