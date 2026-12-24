@@ -14,7 +14,7 @@
       "source_title": "Samsung’s new stove will watch your pot so it doesn’t boil over",
       "source_summary": "Ahead of CES 2027 getting underway in about two weeks, Samsung has teased some of the announcements it plans to make at the show. In addition to a teaser for the \"next era of TV\" it shared earlier this week, Samsung announced a new induction cooktop that will ensure a pot doesn't accidentally boil over […]"
     },
-    "status": "worker_voice",
+    "status": "queued_render",
     "created": 1798075853.9125862,
     "script_revision": 1,
     "generation_started": true,
@@ -87,7 +87,9 @@
       "The announcement was made ahead of CES 2027, with Samsung teasing the feature – confirmed by the source.",
       "The cooktop includes Samsung’s Sync Burner feature that allows two zones to be controlled together – mentioned in the source.",
       "Induction cooking creates a magnetic field that directly heats cookware, enabling rapid temperature changes – general engineering knowledge."
-    ]
+    ],
+    "voice_artifact_run_id": 51483286990,
+    "voice_seconds": 62.11
   },
   "proposal": null,
   "queue": [
@@ -1365,12 +1367,7 @@
     "queue_active": true,
     "queue_finished_notified": false
   },
-  "worker": {
-    "run_id": 51483286990,
-    "job_id": "a2ed60ceffda",
-    "mode": "voice",
-    "started": 1798075948.2771752
-  },
+  "worker": null,
   "sched_done": "2026-12-23",
   "edit_buffer": null,
   "legacy_jobs": [
