@@ -233,6 +233,60 @@ class QueueFlowTests(unittest.TestCase):
         self.assertTrue(state['control']['dispatch_uncertain'])
         self.assertEqual(state['current']['id'], 'job1')
 
+
+    def test_worker_render_failure_recovers_video_from_receipt(self):
+        with tempfile.TemporaryDirectory() as td:
+            folder = Path(td)
+            (folder / 'upload_receipt.json').write_text(json.dumps({
+                'video_id': 'private-video-42', 'title': 'Recovered video',
+                'seconds': 67.5, 'privacy_status': 'private'
+            }), encoding='utf-8')
+            (folder / 'preview.mp4').write_bytes(b'preview')
+            state = common._default_state()
+            state['current'] = {'id': 'job42', 'kind': 'short', 'topic': {'title': 'Topic'},
+                                'status': 'worker_render', 'worker_mode': 'render'}
+            state['worker'] = {'run_id': 4242, 'job_id': 'job42', 'mode': 'render'}
+            with patch.object(poll.common, 'worker_status', return_value=('completed', 'failure')), \
+                 patch.object(poll.common, 'download_worker_artifact', return_value=({'ok': False}, folder)), \
+                 patch.object(poll.common, 'merge_worker_usage', return_value=True), \
+                 patch.object(poll.tg, 'send_video') as send_video:
+                poll._worker_finished(state)
+            self.assertEqual(state['current']['status'], 'await_ready')
+            self.assertEqual(state['current']['video_id'], 'private-video-42')
+            self.assertIsNone(state['worker'])
+            send_video.assert_called_once()
+
+    def test_stop_pending_keeps_worker_until_actions_reports_completed(self):
+        state = common._default_state()
+        state['current'] = {'id': 'job-stop', 'topic': {'title': 'Topic'}, 'status': 'worker_render'}
+        state['worker'] = {'run_id': 88, 'job_id': 'job-stop', 'mode': 'render'}
+        state['control']['stop_pending'] = True
+        with patch.object(poll.common, 'worker_status', return_value=('in_progress', None)):
+            poll._worker_finished(state)
+        self.assertEqual(state['worker']['run_id'], 88)
+        self.assertEqual(state['current']['id'], 'job-stop')
+
+    def test_stop_completion_archives_recovered_private_video(self):
+        with tempfile.TemporaryDirectory() as td:
+            folder = Path(td)
+            (folder / 'upload_receipt.json').write_text(json.dumps({
+                'video_id': 'private-video-88', 'title': 'Private title', 'seconds': 70
+            }), encoding='utf-8')
+            state = common._default_state()
+            state['current'] = {'id': 'job-stop', 'topic': {'title': 'Topic'}, 'status': 'worker_render'}
+            state['worker'] = {'run_id': 88, 'job_id': 'job-stop', 'mode': 'render'}
+            state['control']['stop_pending'] = True
+            with patch.object(poll.common, 'worker_status', return_value=('completed', 'cancelled')), \
+                 patch.object(poll.common, 'download_worker_artifact', return_value=({'ok': False}, folder)), \
+                 patch.object(poll.common, 'merge_worker_usage', return_value=True):
+                poll._worker_finished(state)
+            archived = state['legacy_jobs'][0]
+            self.assertEqual(archived['video_id'], 'private-video-88')
+            self.assertTrue(archived['private_video_preserved'])
+            self.assertIsNone(state['current'])
+            self.assertIsNone(state['worker'])
+            self.assertTrue(state['control']['stopped'])
+
     def test_stop_persists_block_flag(self):
         state = common._default_state()
         poll._stop(state)
