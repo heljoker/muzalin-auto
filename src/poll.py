@@ -187,6 +187,32 @@ def _start_next(state):
         tg.send('GitHub не подтвердил ID запуска worker. Запуск мог быть принят, поэтому я не запускаю повторно и не помечаю тему использованной. Проверьте Actions → worker. До выяснения новый worker не будет запущен. ' + job['error'][-1000:])
 
 
+
+def _recover_upload_from_youtube(state, job, worker, reason):
+    """Best-effort orphan recovery; absence from search never authorizes another upload."""
+    if not job or job.get('video_id') or not worker or worker.get('mode') != 'render':
+        return False
+    try:
+        recovered = yt.find_upload_by_job(job.get('id'))
+    except Exception as e:
+        log('YouTube upload recovery lookup failed:', repr(e))
+        return False
+    if not recovered:
+        return False
+    job.update(recovered)
+    job['status'] = 'await_ready'
+    job['recovery_note'] = reason
+    state['worker'] = None
+    save_state(state)
+    common.persist('video: recovered orphan upload from YouTube metadata')
+    buttons = [[{'text': '🌐 Опубликовать', 'callback_data': 'publish:' + job['id']}],
+               [{'text': '🔒 Оставить приватным', 'callback_data': 'keep_private:' + job['id']}]]
+    tg.send('Найдена приватная загрузка YouTube по маркеру задания. Превью artifact недоступен, но видео сохранено.' + NL +
+            'Название: ' + str(job.get('title', '')) + NL +
+            'YouTube Studio: ' + yt.studio_url(job['video_id']) + NL +
+            'Причина восстановления: ' + reason, buttons)
+    return True
+
 def _worker_finished(state):
     worker = state.get('worker')
     if not worker:
@@ -200,6 +226,8 @@ def _worker_finished(state):
             if job:
                 job['status'] = 'failed'
                 job['error'] = 'GitHub Actions run не найден: ' + str(worker.get('run_id'))
+            if job and _recover_upload_from_youtube(state, job, worker, 'GitHub Actions run не найден'):
+                return
             state['worker'] = None
             save_state(state)
             common.persist('worker: missing run')
@@ -239,6 +267,8 @@ def _worker_finished(state):
             shutil.rmtree(control_folder, ignore_errors=True)
         except Exception as control_error:
             log('Не удалось забрать artifact остановленного worker:', repr(control_error))
+        if job and not job.get('video_id'):
+            _recover_upload_from_youtube(state, job, worker, 'Stop/Restart при недоступном artifact')
         restarting = bool(control.get('restart_pending'))
         _archive_active_work(state, 'archived_on_restart' if restarting else 'stopped_by_user')
         state['worker'] = None
@@ -298,6 +328,8 @@ def _worker_finished(state):
             shutil.rmtree(failed_folder, ignore_errors=True)
         except Exception as usage_error:
             log('Не удалось забрать usage из failed worker:', repr(usage_error))
+        if _recover_upload_from_youtube(state, job, worker, 'worker завершился с ошибкой или artifact недоступен'):
+            return
         can_resume = state.get('control', {}).get('stopped') or state.get('control', {}).get('resume_pending')
         job['status'] = ({'draft': 'queued_draft', 'voice': 'queued_voice', 'render': 'queued_render'}[mode] if can_resume else 'failed')
         state.setdefault('control', {}).pop('resume_pending', None)
@@ -386,6 +418,8 @@ def _worker_finished(state):
             common.persist('video: delivery complete')
     except Exception:
         details = traceback.format_exc()[-8000:]
+        if _recover_upload_from_youtube(state, job, worker, 'не удалось получить или обработать artifact worker'):
+            return
         state['worker'] = None
         # После успешной загрузки видео не запускаем повторный рендер: он создал бы дубликат на YouTube.
         if job.get('status') not in ('await_script_approval', 'await_ready', 'dispatch_uncertain'):
