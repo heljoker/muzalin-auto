@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "tg_offset": 207837976,
+  "tg_offset": 207837977,
   "current": null,
   "proposal": {
     "id": "7916c0c08d1f",
@@ -29,7 +29,9 @@
         "visual_idea": "Smartphone on a table receiving a notification, macro shot of the internal vibration motor, animated diagram of the off‑center mass rotating and shaking the phone."
       }
     ],
-    "selected": [],
+    "selected": [
+      0
+    ],
     "resolved": [],
     "created": 1798075825.3538222
   },
