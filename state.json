@@ -1,28 +1,8 @@
 {
   "version": 3,
-  "tg_offset": 207837986,
+  "tg_offset": 207837987,
   "current": null,
-  "proposal": {
-    "id": "8c48a637ca09",
-    "kind": "short",
-    "topics": [
-      {
-        "title": "Why Your Phone’s Ambient Light Sensor Changes Brightness Instantly",
-        "angle": "A tiny photodiode measures surrounding light and feeds a fast algorithm that adjusts the display in milliseconds.",
-        "why_now": "More people are watching videos on phones in varied lighting, making auto‑brightness a hot topic.",
-        "visual_idea": "Phone being used outdoors, indoor cafe, close‑up of sensor area, on‑screen brightness bar moving, time‑lapse of lighting changes."
-      },
-      {
-        "title": "The Secret Behind Your Smartwatch’s Green‑Light Heart Rate Monitor",
-        "angle": "Green LEDs illuminate blood vessels, and a photodiode reads the reflected light to calculate pulse based on blood volume changes.",
-        "why_now": "Fitness wearables are soaring in popularity, prompting curiosity about their health sensors.",
-        "visual_idea": "Close‑up of a smartwatch on a wrist, LEDs glowing, animated graphic of blood flow, pulse waveform overlay."
-      }
-    ],
-    "selected": [],
-    "resolved": [],
-    "created": 1798081223.5438015
-  },
+  "proposal": null,
   "queue": [],
   "completed": [
     {
