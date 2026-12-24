@@ -14,10 +14,12 @@
       "source_title": "Samsung’s new stove will watch your pot so it doesn’t boil over",
       "source_summary": "Ahead of CES 2027 getting underway in about two weeks, Samsung has teased some of the announcements it plans to make at the show. In addition to a teaser for the \"next era of TV\" it shared earlier this week, Samsung announced a new induction cooktop that will ensure a pot doesn't accidentally boil over […]"
     },
-    "status": "queued_draft",
+    "status": "worker_draft",
     "created": 1798075853.9125862,
     "script_revision": 0,
-    "generation_started": true
+    "generation_started": true,
+    "worker_mode": "draft",
+    "updated": 1798075857.239644
   },
   "proposal": null,
   "queue": [
