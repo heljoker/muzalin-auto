@@ -19,7 +19,7 @@
 
 Обязательные: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `YOUTUBE_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN`, `PIXABAY_API_KEY`, `STATE_ENCRYPTION_KEY`.
 
-`STATE_ENCRYPTION_KEY` защищает постоянное состояние бота в публичном репозитории. Один раз сгенерируйте Fernet-ключ локально командой `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` и добавьте результат в Settings → Secrets and variables → Actions. Не отправляйте ключ в чат, не помещайте его в код и не меняйте после миграции без предварительной расшифровки/перешифровки state.enc.
+`STATE_ENCRYPTION_KEY` защищает постоянное состояние бота в публичном репозитории. Если локально нет пакета, сначала выполните `python -m pip install cryptography`. Затем сгенерируйте Fernet-ключ командой `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` и добавьте результат в Settings → Secrets and variables → Actions. Сохраните резервную копию ключа в менеджере паролей. Не отправляйте ключ в чат, не помещайте его в код и не меняйте после миграции без предварительной расшифровки/перешифровки state.enc. При первом запуске poll после добавления секрета plaintext state.json будет зашифрован в state.enc и удалён из Git index; старые версии state.json в истории Git автоматически не исчезнут.
 
 Нейросеть (достаточно одного ключа, чем больше, тем надёжнее; порядок задан в `config.yaml`, `llm_providers`):
 `CEREBRAS_API_KEY`, `MISTRAL_API_KEY`, `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN`, `OPENROUTER_API_KEY`.

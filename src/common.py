@@ -138,7 +138,7 @@ def in_ci():
 
 
 def persist(message='state'):
-    """Единственная точка записи state.json в Git. Вызывается только poll-процессом."""
+    """Единственная точка записи состояния в Git: state.enc шифруется, state.json остаётся локальным."""
     if not in_ci():
         return False
     for key, value in (('user.name', 'muzalinAI bot'), ('user.email', 'bot@users.noreply.github.com')):

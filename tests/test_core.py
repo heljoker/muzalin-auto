@@ -449,6 +449,35 @@ class QueueFlowTests(unittest.TestCase):
                     pipeline.verify_video(path, 62, 75)
 
 
+
+    def test_ensure_private_restores_video_after_ambiguous_publish(self):
+        class FakeVideos:
+            def __init__(self):
+                self.status = {'privacyStatus': 'public', 'embeddable': True}
+                self.updated = None
+
+            def list(self, **kwargs):
+                return {'items': [{'status': dict(self.status)}]}
+
+            def update(self, **kwargs):
+                self.updated = kwargs['body']['status']
+                self.status = dict(self.updated)
+                return {}
+
+        class FakeYoutube:
+            def __init__(self):
+                self.api = FakeVideos()
+
+            def videos(self):
+                return self.api
+
+        fake = FakeYoutube()
+        with patch.object(yt, 'client', return_value=fake):
+            result = yt.ensure_private('video-public-after-timeout')
+        self.assertEqual(result, 'private')
+        self.assertEqual(fake.updated['privacyStatus'], 'private')
+        self.assertTrue(fake.updated['embeddable'])
+
     def test_youtube_upload_writes_private_receipt_and_job_marker(self):
         class FakeRequest:
             def next_chunk(self):
