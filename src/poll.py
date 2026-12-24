@@ -78,6 +78,7 @@ def _start_worker(state, job, mode):
         return False
     if state.get('worker'):
         return False
+    job['_usage_baseline'] = common.usage_snapshot()
     job['worker_mode'] = mode
     job['status'] = {'draft': 'worker_draft', 'voice': 'worker_voice', 'render': 'worker_render'}[mode]
     job['updated'] = time.time()
@@ -180,7 +181,7 @@ def _worker_finished(state):
     if conclusion != 'success':
         try:
             _, failed_folder = common.download_worker_artifact(worker['run_id'])
-            common.merge_worker_usage(failed_folder)
+            common.merge_worker_usage(failed_folder, job.get('_usage_baseline'), worker.get('run_id'))
             shutil.rmtree(failed_folder, ignore_errors=True)
         except Exception as usage_error:
             log('Не удалось забрать usage из failed worker:', repr(usage_error))
@@ -198,7 +199,7 @@ def _worker_finished(state):
     state.setdefault('control', {}).pop('resume_pending', None)
     try:
         result, folder = common.download_worker_artifact(worker['run_id'])
-        common.merge_worker_usage(folder)
+        common.merge_worker_usage(folder, job.get('_usage_baseline'), worker.get('run_id'))
         if not result.get('ok'):
             raise RuntimeError(result.get('traceback') or result.get('error') or 'Worker вернул ошибку')
         if mode == 'draft':
@@ -265,7 +266,7 @@ def _worker_finished(state):
             shutil.rmtree(folder, ignore_errors=True)
             if job.get('voice_artifact_run_id'):
                 common.delete_worker_artifact(job['voice_artifact_run_id'])
-            for temporary_key in ('voice_artifact_run_id', 'voice_seconds', 'worker_mode', 'updated', 'edit_started',
+            for temporary_key in ('voice_artifact_run_id', 'voice_seconds', 'worker_mode', '_usage_baseline', 'updated', 'edit_started',
                                   'edit_parts', 'error', 'last_worker_conclusion'):
                 job.pop(temporary_key, None)
             save_state(state)
@@ -460,7 +461,7 @@ def on_callback(cb, cfg, state):
         job['status'] = 'completed'
         job['completed_at'] = time.time()
         for temporary_key in ('worker_mode', 'updated', 'edit_started', 'edit_parts',
-                              'artifact_run_id', 'voice_artifact_run_id', 'voice_seconds', 'error', 'last_worker_conclusion'):
+                              'artifact_run_id', 'voice_artifact_run_id', 'voice_seconds', '_usage_baseline', 'error', 'last_worker_conclusion'):
             job.pop(temporary_key, None)
         state.setdefault('completed', []).append(job.copy())
         state.setdefault('history', []).append(job['topic']['title'])

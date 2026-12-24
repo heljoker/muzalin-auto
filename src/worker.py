@@ -20,6 +20,8 @@ def main():
     if not isinstance(job, dict) or not job.get('id') or not job.get('topic'):
         raise SystemExit('Некорректное задание worker')
 
+    # Worker starts from the exact coordinator snapshot captured at dispatch.
+    common.apply_usage_baseline(job.get('_usage_baseline'))
     cfg = common.load_config()
     out = common.ROOT / 'worker-output'
     if out.exists():

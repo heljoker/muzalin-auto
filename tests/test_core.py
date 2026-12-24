@@ -182,7 +182,7 @@ class QueueFlowTests(unittest.TestCase):
         poll._stop(state)
         self.assertTrue(state['control']['stopped'])
 
-    def test_worker_usage_is_merged_without_losing_higher_counter(self):
+    def test_worker_usage_merges_only_delta_and_is_idempotent(self):
         old_root = common.ROOT
         try:
             with tempfile.TemporaryDirectory() as td:
@@ -190,14 +190,34 @@ class QueueFlowTests(unittest.TestCase):
                 common.ROOT.mkdir(exist_ok=True)
                 import datetime
                 today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
-                (common.ROOT / 'usage.json').write_text(json.dumps({'date': today, 'n': {'openrouter': 2}}))
+                baseline = {'date': today, 'n': {'openrouter': 2, 'cerebras': 3}}
+                (common.ROOT / 'usage.json').write_text(json.dumps({'date': today, 'n': {'openrouter': 4, 'cerebras': 3}}))
                 artifact = common.ROOT / 'artifact'
                 artifact.mkdir()
-                (artifact / 'usage.json').write_text(json.dumps({'date': today, 'n': {'openrouter': 5, 'mistral': 1}}))
-                self.assertTrue(common.merge_worker_usage(artifact))
+                (artifact / 'usage.json').write_text(json.dumps({'date': today, 'n': {'openrouter': 5, 'cerebras': 4, 'mistral': 1}}))
+                self.assertTrue(common.merge_worker_usage(artifact, baseline, 123))
                 merged = json.loads((common.ROOT / 'usage.json').read_text())
-                self.assertEqual(merged['n']['openrouter'], 5)
+                self.assertEqual(merged['n']['openrouter'], 7)
+                self.assertEqual(merged['n']['cerebras'], 4)
                 self.assertEqual(merged['n']['mistral'], 1)
+                self.assertFalse(common.merge_worker_usage(artifact, baseline, 123))
+                merged_again = json.loads((common.ROOT / 'usage.json').read_text())
+                self.assertEqual(merged_again['n'], merged['n'])
+        finally:
+            common.ROOT = old_root
+
+    def test_usage_baseline_is_installed_for_worker(self):
+        old_root = common.ROOT
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                common.ROOT = Path(td)
+                common.ROOT.mkdir(exist_ok=True)
+                import datetime
+                today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+                baseline = {'date': today, 'n': {'openrouter': 6}}
+                (common.ROOT / 'usage.json').write_text(json.dumps({'date': today, 'n': {'openrouter': 99}}))
+                self.assertTrue(common.apply_usage_baseline(baseline))
+                self.assertEqual(json.loads((common.ROOT / 'usage.json').read_text())['n']['openrouter'], 6)
         finally:
             common.ROOT = old_root
 

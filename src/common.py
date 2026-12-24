@@ -260,8 +260,38 @@ def delete_worker_artifact(run_id, artifact_name='worker-output'):
     log('Удалён временный artifact', artifact_name, 'run', run_id)
     return True
 
-def merge_worker_usage(artifact_dir):
-    """Merge worker-side LLM counters into the coordinator's durable usage.json."""
+def usage_snapshot():
+    """Returns today's coordinator counters for an isolated worker baseline."""
+    import datetime
+    today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    try:
+        data = json.loads((ROOT / 'usage.json').read_text(encoding='utf-8'))
+    except (ValueError, OSError):
+        data = {}
+    counts = data.get('n', {}) if data.get('date') == today and isinstance(data.get('n'), dict) else {}
+    return {'date': today, 'n': {str(k): int(v) for k, v in counts.items() if str(v).lstrip('-').isdigit()}}
+
+
+def apply_usage_baseline(baseline):
+    """Starts a worker's usage file from the coordinator snapshot, not a stale checkout."""
+    if not isinstance(baseline, dict) or not isinstance(baseline.get('n'), dict):
+        return False
+    import datetime
+    today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    if baseline.get('date') != today:
+        return False
+    clean = {'date': today, 'n': {}}
+    for name, count in baseline['n'].items():
+        try:
+            clean['n'][str(name)] = max(0, int(count))
+        except (TypeError, ValueError):
+            continue
+    (ROOT / 'usage.json').write_text(json.dumps(clean, ensure_ascii=False), encoding='utf-8')
+    return True
+
+
+def merge_worker_usage(artifact_dir, baseline=None, run_id=None):
+    """Adds only this worker's delta; a run ID makes artifact processing idempotent."""
     incoming_path = Path(artifact_dir) / 'usage.json'
     if not incoming_path.exists():
         return False
@@ -273,25 +303,42 @@ def merge_worker_usage(artifact_dir):
         today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
         if incoming.get('date') != today:
             return False
-        current = {}
         usage_path = ROOT / 'usage.json'
         try:
             current = json.loads(usage_path.read_text(encoding='utf-8'))
         except (ValueError, OSError):
             current = {}
-        counts = current.get('n', {}) if current.get('date') == today and isinstance(current.get('n'), dict) else {}
-        merged = {'date': today, 'n': dict(counts)}
-        for name, count in incoming['n'].items():
+        current_counts = current.get('n', {}) if current.get('date') == today and isinstance(current.get('n'), dict) else {}
+        merged_runs = current.get('merged_runs', []) if current.get('date') == today else []
+        if not isinstance(merged_runs, list):
+            merged_runs = []
+        run_key = str(run_id) if run_id is not None else None
+        if run_key and run_key in merged_runs:
+            return False
+        base_counts = baseline.get('n', {}) if isinstance(baseline, dict) and baseline.get('date') == today else None
+        merged = {'date': today, 'n': {}, 'merged_runs': list(merged_runs)}
+        names = set(current_counts) | set(incoming['n']) | set(base_counts or {})
+        for name in names:
             try:
-                merged['n'][name] = max(int(merged['n'].get(name, 0)), int(count))
+                current_value = max(0, int(current_counts.get(name, 0)))
+                incoming_value = max(0, int(incoming['n'].get(name, 0)))
+                if base_counts is None:
+                    # Legacy artifacts lack a baseline; retain old non-additive behavior
+                    # rather than double-counting an unknown shared starting balance.
+                    value = max(current_value, incoming_value)
+                else:
+                    base_value = max(0, int(base_counts.get(name, 0)))
+                    value = current_value + max(0, incoming_value - base_value)
+                merged['n'][name] = value
             except (TypeError, ValueError):
                 continue
+        if run_key:
+            merged['merged_runs'].append(run_key)
         usage_path.write_text(json.dumps(merged, ensure_ascii=False), encoding='utf-8')
         return True
     except (ValueError, OSError) as exc:
         log('Не удалось объединить worker usage.json:', repr(exc))
         return False
-
 def download_worker_artifact(run_id):
     WORK.mkdir(exist_ok=True)
     target = WORK / 'worker-output'
