@@ -115,6 +115,7 @@ class QueueFlowTests(unittest.TestCase):
             'cancel_worker': poll.common.cancel_worker,
             'answer': poll.tg.answer_callback,
             'publish': poll.yt.publish,
+            'ensure_private': poll.yt.ensure_private,
             'delete': poll.yt.delete,
             'call': poll.tg.call,
             'send': poll.tg.send,
@@ -129,6 +130,7 @@ class QueueFlowTests(unittest.TestCase):
         poll.common.cancel_worker = lambda run_id: True
         poll.tg.answer_callback = lambda *a, **k: None
         poll.yt.publish = lambda video_id: 'public'
+        poll.yt.ensure_private = lambda video_id: 'private'
         poll.yt.delete = lambda video_id: (_ for _ in ()).throw(AssertionError('delete must not be called'))
         poll.tg.call = lambda *a, **k: None
         poll.tg.send = lambda *a, **k: None
@@ -144,6 +146,7 @@ class QueueFlowTests(unittest.TestCase):
         poll.common.cancel_worker = self.original['cancel_worker']
         poll.tg.answer_callback = self.original['answer']
         poll.yt.publish = self.original['publish']
+        poll.yt.ensure_private = self.original['ensure_private']
         poll.yt.delete = self.original['delete']
         poll.tg.call = self.original['call']
         poll.tg.send = self.original['send']
@@ -182,6 +185,7 @@ class QueueFlowTests(unittest.TestCase):
         poll.on_callback(self.callback('keep_private:job1'), {}, state)
         self.assertIsNone(state['current'])
         self.assertEqual(state['completed'][0]['publication_decision'], 'kept_private')
+        self.assertEqual(poll.yt.ensure_private('video1'), 'private')
 
     def test_stop_archives_and_clears_active_work_without_deleting_video(self):
         state = common._default_state()

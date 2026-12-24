@@ -145,6 +145,26 @@ def publish(video_id):
     after = youtube.videos().list(part='status', id=video_id).execute()['items'][0]['status']
     return after['privacyStatus']    # ожидаем 'public'; 'private' = проект API ограничен (раздел 14)
 
+
+def ensure_private(video_id):
+    """Confirm that a video is private; restore private status if an earlier publish response was lost."""
+    youtube = client()
+    items = youtube.videos().list(part='status', id=video_id).execute().get('items', [])
+    if not items:
+        raise RuntimeError('Видео не найдено на YouTube')
+    old = items[0]['status']
+    if old.get('privacyStatus') != 'private':
+        status = {k: old[k] for k in ('embeddable', 'license', 'publicStatsViewable',
+                                      'containsSyntheticMedia') if k in old}
+        status['privacyStatus'] = 'private'
+        status['selfDeclaredMadeForKids'] = False
+        youtube.videos().update(part='status', body={'id': video_id, 'status': status}).execute()
+    after = youtube.videos().list(part='status', id=video_id).execute().get('items', [])
+    if not after:
+        raise RuntimeError('Не удалось проверить приватность видео после изменения')
+    return after[0]['status'].get('privacyStatus')
+
+
 def delete(video_id):
     client().videos().delete(id=video_id).execute()
 

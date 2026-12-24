@@ -607,6 +607,13 @@ def on_callback(cb, cfg, state):
                 return
         _clear_inline_buttons(cb)
         if act == 'keep_private':
+            try:
+                privacy = yt.ensure_private(job['video_id'])
+                if privacy != 'private':
+                    raise RuntimeError('YouTube не подтвердил privacyStatus=private (получено: %s)' % privacy)
+            except Exception as e:
+                tg.send('Не удалось подтвердить приватность видео. Задание не завершено; проверьте YouTube Studio. Ошибка: ' + str(e)[:900])
+                return
             job['publication_decision'] = 'kept_private'
             job['private_decision_at'] = time.time()
             decision = 'Видео оставлено приватным. Публикация и удаление не выполнялись.'
