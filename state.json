@@ -1,99 +1,7 @@
 {
   "version": 3,
-  "tg_offset": 207837981,
-  "current": {
-    "id": "a2ed60ceffda",
-    "kind": "short",
-    "topic": {
-      "title": "The Stove That Stops Boil‑Overs Before They Happen",
-      "angle": "A built‑in optical sensor watches your pot and automatically lowers the heat the moment water starts to bubble over.",
-      "why_now": "Samsung just teased this smart‑stove ahead of CES 2027, sparking huge buzz.",
-      "visual_idea": "Modern kitchen with a sleek stove, close‑up of a pot bubbling, overlay graphics showing a sensor detecting rise and heat dial dropping.",
-      "kind": "news",
-      "source_url": "https://www.theverge.com/tech/1062091/samsung-induction-cooktop-ces-boiling-alert-sensor-vibration",
-      "source_title": "Samsung’s new stove will watch your pot so it doesn’t boil over",
-      "source_summary": "Ahead of CES 2027 getting underway in about two weeks, Samsung has teased some of the announcements it plans to make at the show. In addition to a teaser for the \"next era of TV\" it shared earlier this week, Samsung announced a new induction cooktop that will ensure a pot doesn't accidentally boil over […]"
-    },
-    "status": "await_ready",
-    "created": 1798075853.9125862,
-    "script_revision": 1,
-    "generation_started": true,
-    "draft": {
-      "title": "Samsung’s Stove Stops Boil‑Overs Before They Happen – How It Works",
-      "description": "Samsung unveiled an induction cooktop that watches your pot and automatically lowers the heat as water nears boiling. The built‑in boil sensor detects vibration changes, preventing spills without you having to stare.\n\n#Tech #KitchenGadgets #Samsung #Innovation #Shorts\n\nSource: https://www.theverge.com/tech/1062091/samsung-induction-cooktop-ces-boiling-alert-sensor-vibration",
-      "tags": [
-        "Samsung",
-        "induction cooktop",
-        "boiling alert",
-        "kitchen tech",
-        "smart stove",
-        "CES2027",
-        "gadget review",
-        "home appliances",
-        "technology explained",
-        "engineering"
-      ],
-      "scenes": [
-        {
-          "narration": "What if your stove could stop a boil‑over before it even starts?",
-          "visual_query": "kitchen stove closeup"
-        },
-        {
-          "narration": "Samsung’s new induction cooktop does exactly that, using a built‑in boil sensor that feels the tiny vibrations water makes as it nears a rolling boil.",
-          "visual_query": "sensor on cooktop"
-        },
-        {
-          "narration": "When those vibrations hit a set threshold, the system instantly dials the power back, preventing the water from spilling over.",
-          "visual_query": "pot bubbling water"
-        },
-        {
-          "narration": "The feature, called Boiling Alert, only works with plain water, so soups or sauces won’t trigger it.",
-          "visual_query": "water only label"
-        },
-        {
-          "narration": "Because it’s an induction surface, the heat adjustment happens in milliseconds, far faster than a human can react.",
-          "visual_query": "induction heating graphic"
-        },
-        {
-          "narration": "Induction generates a magnetic field that heats the cookware directly, so temperature shifts are immediate and precise.",
-          "visual_query": "magnetic field illustration"
-        },
-        {
-          "narration": "The cooktop also keeps Samsung’s Sync Burner tech, letting two zones work together to heat large pans evenly.",
-          "visual_query": "dual burner cooking"
-        },
-        {
-          "narration": "So the next time you’re juggling prep, you can trust the stove to keep the mess down.",
-          "visual_query": "chef multitasking kitchen"
-        },
-        {
-          "narration": "If you love gadgets that think for you, hit follow for more.",
-          "visual_query": "follow button overlay"
-        }
-      ],
-      "fact_notes": [
-        "Samsung announced a new induction cooktop with a boil sensor that detects vibration changes as water approaches boiling and automatically lowers heat – verified in the source news item.",
-        "The Boiling Alert feature only works with water and does not support other food types – stated in the source material.",
-        "The announcement was made ahead of CES 2027, with Samsung teasing the feature – confirmed by the source.",
-        "The cooktop includes Samsung’s Sync Burner feature that allows two zones to be controlled together – mentioned in the source.",
-        "Induction cooking creates a magnetic field that directly heats cookware, enabling rapid temperature changes – general engineering knowledge."
-      ]
-    },
-    "fact_notes": [
-      "Samsung announced a new induction cooktop with a boil sensor that detects vibration changes as water approaches boiling and automatically lowers heat – verified in the source news item.",
-      "The Boiling Alert feature only works with water and does not support other food types – stated in the source material.",
-      "The announcement was made ahead of CES 2027, with Samsung teasing the feature – confirmed by the source.",
-      "The cooktop includes Samsung’s Sync Burner feature that allows two zones to be controlled together – mentioned in the source.",
-      "Induction cooking creates a magnetic field that directly heats cookware, enabling rapid temperature changes – general engineering knowledge."
-    ],
-    "video_id": "yVfxGnv7Dbo",
-    "title": "Samsung’s Stove Stops Boil‑Overs Before They Happen – How It Works",
-    "description": "Samsung unveiled an induction cooktop that watches your pot and automatically lowers the heat as water nears boiling. The built‑in boil sensor detects vibration changes, preventing spills without you having to stare.\n\n#Tech #KitchenGadgets #Samsung #Innovation #Shorts\n\nSource: https://www.theverge.com/tech/1062091/samsung-induction-cooktop-ces-boiling-alert-sensor-vibration",
-    "seconds": 62,
-    "warning": "",
-    "source_url": "https://www.theverge.com/tech/1062091/samsung-induction-cooktop-ces-boiling-alert-sensor-vibration",
-    "checked_at": 1798076169.7513235
-  },
+  "tg_offset": 207837982,
+  "current": null,
   "proposal": null,
   "queue": [
     {
@@ -1173,6 +1081,102 @@
       "publication_decision": "published",
       "published_at": 1798035785.3010678,
       "completed_at": 1798035785.54168
+    },
+    {
+      "id": "a2ed60ceffda",
+      "kind": "short",
+      "topic": {
+        "title": "The Stove That Stops Boil‑Overs Before They Happen",
+        "angle": "A built‑in optical sensor watches your pot and automatically lowers the heat the moment water starts to bubble over.",
+        "why_now": "Samsung just teased this smart‑stove ahead of CES 2027, sparking huge buzz.",
+        "visual_idea": "Modern kitchen with a sleek stove, close‑up of a pot bubbling, overlay graphics showing a sensor detecting rise and heat dial dropping.",
+        "kind": "news",
+        "source_url": "https://www.theverge.com/tech/1062091/samsung-induction-cooktop-ces-boiling-alert-sensor-vibration",
+        "source_title": "Samsung’s new stove will watch your pot so it doesn’t boil over",
+        "source_summary": "Ahead of CES 2027 getting underway in about two weeks, Samsung has teased some of the announcements it plans to make at the show. In addition to a teaser for the \"next era of TV\" it shared earlier this week, Samsung announced a new induction cooktop that will ensure a pot doesn't accidentally boil over […]"
+      },
+      "status": "completed",
+      "created": 1798075853.9125862,
+      "script_revision": 1,
+      "generation_started": true,
+      "draft": {
+        "title": "Samsung’s Stove Stops Boil‑Overs Before They Happen – How It Works",
+        "description": "Samsung unveiled an induction cooktop that watches your pot and automatically lowers the heat as water nears boiling. The built‑in boil sensor detects vibration changes, preventing spills without you having to stare.\n\n#Tech #KitchenGadgets #Samsung #Innovation #Shorts\n\nSource: https://www.theverge.com/tech/1062091/samsung-induction-cooktop-ces-boiling-alert-sensor-vibration",
+        "tags": [
+          "Samsung",
+          "induction cooktop",
+          "boiling alert",
+          "kitchen tech",
+          "smart stove",
+          "CES2027",
+          "gadget review",
+          "home appliances",
+          "technology explained",
+          "engineering"
+        ],
+        "scenes": [
+          {
+            "narration": "What if your stove could stop a boil‑over before it even starts?",
+            "visual_query": "kitchen stove closeup"
+          },
+          {
+            "narration": "Samsung’s new induction cooktop does exactly that, using a built‑in boil sensor that feels the tiny vibrations water makes as it nears a rolling boil.",
+            "visual_query": "sensor on cooktop"
+          },
+          {
+            "narration": "When those vibrations hit a set threshold, the system instantly dials the power back, preventing the water from spilling over.",
+            "visual_query": "pot bubbling water"
+          },
+          {
+            "narration": "The feature, called Boiling Alert, only works with plain water, so soups or sauces won’t trigger it.",
+            "visual_query": "water only label"
+          },
+          {
+            "narration": "Because it’s an induction surface, the heat adjustment happens in milliseconds, far faster than a human can react.",
+            "visual_query": "induction heating graphic"
+          },
+          {
+            "narration": "Induction generates a magnetic field that heats the cookware directly, so temperature shifts are immediate and precise.",
+            "visual_query": "magnetic field illustration"
+          },
+          {
+            "narration": "The cooktop also keeps Samsung’s Sync Burner tech, letting two zones work together to heat large pans evenly.",
+            "visual_query": "dual burner cooking"
+          },
+          {
+            "narration": "So the next time you’re juggling prep, you can trust the stove to keep the mess down.",
+            "visual_query": "chef multitasking kitchen"
+          },
+          {
+            "narration": "If you love gadgets that think for you, hit follow for more.",
+            "visual_query": "follow button overlay"
+          }
+        ],
+        "fact_notes": [
+          "Samsung announced a new induction cooktop with a boil sensor that detects vibration changes as water approaches boiling and automatically lowers heat – verified in the source news item.",
+          "The Boiling Alert feature only works with water and does not support other food types – stated in the source material.",
+          "The announcement was made ahead of CES 2027, with Samsung teasing the feature – confirmed by the source.",
+          "The cooktop includes Samsung’s Sync Burner feature that allows two zones to be controlled together – mentioned in the source.",
+          "Induction cooking creates a magnetic field that directly heats cookware, enabling rapid temperature changes – general engineering knowledge."
+        ]
+      },
+      "fact_notes": [
+        "Samsung announced a new induction cooktop with a boil sensor that detects vibration changes as water approaches boiling and automatically lowers heat – verified in the source news item.",
+        "The Boiling Alert feature only works with water and does not support other food types – stated in the source material.",
+        "The announcement was made ahead of CES 2027, with Samsung teasing the feature – confirmed by the source.",
+        "The cooktop includes Samsung’s Sync Burner feature that allows two zones to be controlled together – mentioned in the source.",
+        "Induction cooking creates a magnetic field that directly heats cookware, enabling rapid temperature changes – general engineering knowledge."
+      ],
+      "video_id": "yVfxGnv7Dbo",
+      "title": "Samsung’s Stove Stops Boil‑Overs Before They Happen – How It Works",
+      "description": "Samsung unveiled an induction cooktop that watches your pot and automatically lowers the heat as water nears boiling. The built‑in boil sensor detects vibration changes, preventing spills without you having to stare.\n\n#Tech #KitchenGadgets #Samsung #Innovation #Shorts\n\nSource: https://www.theverge.com/tech/1062091/samsung-induction-cooktop-ces-boiling-alert-sensor-vibration",
+      "seconds": 62,
+      "warning": "",
+      "source_url": "https://www.theverge.com/tech/1062091/samsung-induction-cooktop-ces-boiling-alert-sensor-vibration",
+      "checked_at": 1798076169.7513235,
+      "publication_decision": "kept_private",
+      "private_decision_at": 1798076216.105631,
+      "completed_at": 1798076216.1056328
     }
   ],
   "history": [
@@ -1184,7 +1188,8 @@
     "How Your Phone’s Proximity Sensor Knows When It’s Near Your Face",
     "Inside QD‑OLED: Why Samsung’s 2027 TVs Are So Bright",
     "Magnetic 240W USB‑PD Fast Charging: How the New Connectors Work",
-    "The Magnetron: Inside Your Microwave’s Powerhouse"
+    "The Magnetron: Inside Your Microwave’s Powerhouse",
+    "The Stove That Stops Boil‑Overs Before They Happen"
   ],
   "offered": [
     "Hidden Battery Drains: The Truth About Always‑On USB Ports",
