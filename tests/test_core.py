@@ -309,7 +309,7 @@ class QueueFlowTests(unittest.TestCase):
             path.write_bytes(b'x' * 100001)
             good = types.SimpleNamespace(returncode=0, stderr='', stdout=json.dumps({
                 'format': {'duration': '74.9'},
-                'streams': [{'codec_type': 'video'}, {'codec_type': 'audio'}],
+                'streams': [{'codec_type': 'video', 'width': 1080, 'height': 1920, 'r_frame_rate': '30/1'}, {'codec_type': 'audio', 'sample_rate': '44100', 'channels': 2}],
             }))
             with patch('pipeline.subprocess.run', return_value=good):
                 self.assertAlmostEqual(pipeline.verify_video(path, 62, 75), 74.9)
@@ -366,6 +366,20 @@ class QueueFlowTests(unittest.TestCase):
             self.assertEqual(data['seconds'], 68.25)
             self.assertIn('mza_job_abc123', fake.video_api.body['snippet']['tags'])
             self.assertEqual(fake.video_api.body['status']['privacyStatus'], 'private')
+
+
+    def test_video_quality_rejects_wrong_resolution_and_low_fps(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / 'video.mp4'
+            path.write_bytes(b'x' * 100001)
+            wrong = types.SimpleNamespace(returncode=0, stderr='', stdout=json.dumps({
+                'format': {'duration': '68'},
+                'streams': [{'codec_type': 'video', 'width': 720, 'height': 1280, 'r_frame_rate': '24/1'},
+                            {'codec_type': 'audio', 'sample_rate': '44100', 'channels': 2}],
+            }))
+            with patch('pipeline.subprocess.run', return_value=wrong):
+                with self.assertRaises(RuntimeError):
+                    pipeline.verify_video(path, 62, 75, 1080, 1920, 29.5)
 
     def test_failed_worker_cleanup_preserves_upload_receipt_and_preview(self):
         with tempfile.TemporaryDirectory() as td:
