@@ -10,7 +10,7 @@
       "why_now": "New smartphones tout upgraded haptic feedback, making users curious about how the tiny vibration actually works.",
       "visual_idea": "Smartphone on a table receiving a notification, macro shot of the internal vibration motor, animated diagram of the off‑center mass rotating and shaking the phone."
     },
-    "status": "worker_voice",
+    "status": "queued_render",
     "created": 1798075853.9125936,
     "script_revision": 1,
     "generation_started": true,
@@ -83,7 +83,9 @@
       "Vibration motors are widely used in phones, watches, game controllers, and pagers; verify through teardowns, product manuals, and repair part listings.",
       "Many newer phones also use linear haptic motors for sharper feedback; verify through teardowns and manufacturer specifications or support pages.",
       "Phone vibration provides silent alerts without looking at the screen; verify with smartphone user manuals and accessibility or notification settings documentation."
-    ]
+    ],
+    "voice_artifact_run_id": 51486413618,
+    "voice_seconds": 62.14
   },
   "proposal": null,
   "queue": [],
@@ -1532,12 +1534,7 @@
     "queue_active": true,
     "queue_finished_notified": false
   },
-  "worker": {
-    "run_id": 51486413618,
-    "job_id": "f642d1966cfe",
-    "mode": "voice",
-    "started": 1798077199.7881653
-  },
+  "worker": null,
   "sched_done": "2026-12-23",
   "edit_buffer": null,
   "legacy_jobs": [
