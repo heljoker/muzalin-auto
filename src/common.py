@@ -18,7 +18,7 @@ BTN_SHORT = '▶ Шортс сейчас'
 BTN_LONG = '▶ Длинное видео сейчас'
 BTN_STOP = '⏹ Стоп'
 BTN_RESTART = '🔄 Рестарт'
-STATE_VERSION = 3
+STATE_VERSION = 4
 
 
 def log(*args):

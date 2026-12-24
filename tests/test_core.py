@@ -66,6 +66,20 @@ class StateTests(unittest.TestCase):
         finally:
             common.STATE_FILE = old
 
+
+    def test_previous_state_version_migrates_forward(self):
+        old_state, old_enc = common.STATE_FILE, common.STATE_ENC_FILE
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                common.STATE_FILE = Path(td) / 'state.json'
+                common.STATE_ENC_FILE = Path(td) / 'state.enc'
+                common.STATE_FILE.write_text(json.dumps({'version': 3, 'tg_offset': 3}), encoding='utf-8')
+                loaded = common.load_state()
+                self.assertEqual(loaded['version'], common.STATE_VERSION)
+                self.assertEqual(loaded['tg_offset'], 3)
+        finally:
+            common.STATE_FILE, common.STATE_ENC_FILE = old_state, old_enc
+
     def test_future_state_version_fails_closed(self):
         old = common.STATE_FILE
         try:
