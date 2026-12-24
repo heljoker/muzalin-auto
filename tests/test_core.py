@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import types
 from pathlib import Path
 
@@ -266,6 +267,42 @@ class QueueFlowTests(unittest.TestCase):
             self.assertFalse((out / 'final.mp4').exists())
             self.assertFalse((out / 'a00.mp3').exists())
             self.assertFalse((out / 'narration.mp3').exists())
+
+
+    def test_short_video_duration_enforces_minimum_and_maximum(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / 'video.mp4'
+            path.write_bytes(b'x' * 100001)
+            good = types.SimpleNamespace(returncode=0, stderr='', stdout=json.dumps({
+                'format': {'duration': '74.9'},
+                'streams': [{'codec_type': 'video'}, {'codec_type': 'audio'}],
+            }))
+            with patch('pipeline.subprocess.run', return_value=good):
+                self.assertAlmostEqual(pipeline.verify_video(path, 62, 75), 74.9)
+            too_short = types.SimpleNamespace(returncode=0, stderr='', stdout=json.dumps({
+                'format': {'duration': '61.9'},
+                'streams': [{'codec_type': 'video'}, {'codec_type': 'audio'}],
+            }))
+            with patch('pipeline.subprocess.run', return_value=too_short):
+                with self.assertRaises(RuntimeError):
+                    pipeline.verify_video(path, 62, 75)
+            too_long = types.SimpleNamespace(returncode=0, stderr='', stdout=json.dumps({
+                'format': {'duration': '75.1'},
+                'streams': [{'codec_type': 'video'}, {'codec_type': 'audio'}],
+            }))
+            with patch('pipeline.subprocess.run', return_value=too_long):
+                with self.assertRaises(RuntimeError):
+                    pipeline.verify_video(path, 62, 75)
+
+    def test_failed_worker_cleanup_preserves_upload_receipt_and_preview(self):
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            for name in ('upload_receipt.json', 'preview.mp4', 'result.json', 'usage.json', 'final.mp4'):
+                (out / name).write_text('x')
+            worker._remove_heavy_files(out, 'failed')
+            self.assertTrue((out / 'upload_receipt.json').exists())
+            self.assertTrue((out / 'preview.mp4').exists())
+            self.assertFalse((out / 'final.mp4').exists())
 
     def test_worker_does_not_write_shared_state(self):
         source = (ROOT / 'src' / 'worker.py').read_text(encoding='utf-8')

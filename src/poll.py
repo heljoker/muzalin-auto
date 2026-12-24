@@ -214,6 +214,13 @@ def _worker_finished(state):
                 receipt = json.loads(control_receipt.read_text(encoding='utf-8'))
                 if receipt.get('video_id'):
                     job.update({k: receipt[k] for k in ('video_id', 'title', 'seconds') if receipt.get(k) is not None})
+            if not job.get('video_id') and worker.get('mode') == 'render':
+                try:
+                    recovered = yt.find_upload_by_job(job.get('id'))
+                    if recovered:
+                        job.update(recovered)
+                except Exception as recovery_error:
+                    log('Не удалось выполнить поиск YouTube при Stop/Restart:', repr(recovery_error))
             control_meta = control_result.get('meta') if isinstance(control_result, dict) else None
             if isinstance(control_meta, dict) and control_meta.get('video_id'):
                 job.update({k: control_meta[k] for k in ('video_id', 'title', 'seconds') if k in control_meta})
@@ -248,8 +255,13 @@ def _worker_finished(state):
             failed_result, failed_folder = common.download_worker_artifact(worker['run_id'])
             common.merge_worker_usage(failed_folder, job.get('_usage_baseline'), worker.get('run_id'))
             receipt_path = failed_folder / 'upload_receipt.json'
+            receipt = None
             if mode == 'render' and receipt_path.exists():
                 receipt = json.loads(receipt_path.read_text(encoding='utf-8'))
+            elif mode == 'render':
+                # Search is best-effort only. A missing result never authorizes a new upload.
+                receipt = yt.find_upload_by_job(job.get('id'))
+            if mode == 'render' and receipt:
                 if receipt.get('video_id'):
                     job.update({k: receipt[k] for k in ('video_id', 'title', 'seconds') if receipt.get(k) is not None})
                     job['status'] = 'await_ready'

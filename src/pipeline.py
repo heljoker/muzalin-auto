@@ -88,7 +88,7 @@ def verify_video(path, min_seconds=0, max_seconds=None):
     too_long = max_seconds is not None and duration > float(max_seconds) + 0.05
     if (path.stat().st_size < 100000 or duration < float(min_seconds) or too_long or
             'video' not in types or 'audio' not in types):
-        raise RuntimeError('Проверка готового видео не пройдена: размер=%d, длительность=%.2f сек. (минимум %.2f), потоки=%s' %
+        raise RuntimeError('Проверка готового видео не пройдена: размер=%d, длительность=%.2f сек. (допустимо %.2f–%s сек.), потоки=%s' %
                            (path.stat().st_size, duration, float(min_seconds), str(max_seconds if max_seconds is not None else 'без максимума'), sorted(types)))
     log('Проверка видео пройдена:', path.stat().st_size, 'bytes;', round(duration, 2), 'sec;', sorted(types))
     return duration
