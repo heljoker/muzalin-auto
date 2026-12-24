@@ -2,7 +2,27 @@
   "version": 3,
   "tg_offset": 207837986,
   "current": null,
-  "proposal": null,
+  "proposal": {
+    "id": "8c48a637ca09",
+    "kind": "short",
+    "topics": [
+      {
+        "title": "Why Your Phone’s Ambient Light Sensor Changes Brightness Instantly",
+        "angle": "A tiny photodiode measures surrounding light and feeds a fast algorithm that adjusts the display in milliseconds.",
+        "why_now": "More people are watching videos on phones in varied lighting, making auto‑brightness a hot topic.",
+        "visual_idea": "Phone being used outdoors, indoor cafe, close‑up of sensor area, on‑screen brightness bar moving, time‑lapse of lighting changes."
+      },
+      {
+        "title": "The Secret Behind Your Smartwatch’s Green‑Light Heart Rate Monitor",
+        "angle": "Green LEDs illuminate blood vessels, and a photodiode reads the reflected light to calculate pulse based on blood volume changes.",
+        "why_now": "Fitness wearables are soaring in popularity, prompting curiosity about their health sensors.",
+        "visual_idea": "Close‑up of a smartwatch on a wrist, LEDs glowing, animated graphic of blood flow, pulse waveform overlay."
+      }
+    ],
+    "selected": [],
+    "resolved": [],
+    "created": 1798081223.5438015
+  },
   "queue": [],
   "completed": [
     {
@@ -1391,7 +1411,9 @@
     "The Magnetron: Inside Your Microwave’s Powerhouse",
     "The Stove That Stops Boil‑Overs Before They Happen",
     "How Tiny Bluetooth Speakers Boost Bass with a Pipe",
-    "The Secret Behind Your Phone’s Vibration: Eccentric Rotating Mass"
+    "The Secret Behind Your Phone’s Vibration: Eccentric Rotating Mass",
+    "Why Your Phone’s Ambient Light Sensor Changes Brightness Instantly",
+    "The Secret Behind Your Smartwatch’s Green‑Light Heart Rate Monitor"
   ],
   "topic_registry": [
     {
@@ -1399,56 +1421,56 @@
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798076478.41999
+      "updated": 1798081221.803133
     },
     {
       "title": "Meta's Muses: AI Agents That Can Chat With Each Other",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798076478.4200053
+      "updated": 1798081221.803158
     },
     {
       "title": "The One PC Part You Can Reuse Forever: The Power Supply",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798076478.4200258
+      "updated": 1798081221.803185
     },
     {
       "title": "SpaceX’s Double Catch: How Both Starship Stages Landed Mid‑Air",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798076478.4200604
+      "updated": 1798081221.803231
     },
     {
       "title": "The Tiny Grid That Holds a World: Inside a QR Code",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798076478.420086
+      "updated": 1798081221.8032699
     },
     {
       "title": "How Your Phone’s Proximity Sensor Knows When It’s Near Your Face",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798076478.4201186
+      "updated": 1798081221.8033314
     },
     {
       "title": "The Hidden Reason Your Ethernet Speed Slows – Cat5e vs Cat6",
       "angle": "The cable’s category determines bandwidth, shielding, and crosstalk, which directly caps your internet speed.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798076478.4206111
+      "updated": 1798081221.8042166
     },
     {
       "title": "Wi‑Fi 6E Explained: Unlocking the 6 GHz Frontier for Faster Homes",
       "angle": "Describes the new 6 GHz spectrum, how it reduces congestion, the hardware changes in routers and devices, and real‑world performance gains for streaming and gaming.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798076478.4206529
+      "updated": 1798081221.8042793
     },
     {
       "title": "How USB‑C chargers negotiate power with your phone",
@@ -1466,7 +1488,7 @@
       "title": "Code by humming? Inside the $99 vibe‑codable phone",
       "angle": "Explains how the new Violet Phone lets you program apps just by tapping rhythmic vibrations, turning music into code.",
       "status": "used",
-      "updated": 1798076478.4207067
+      "updated": 1798081221.8043852
     },
     {
       "title": "Electric Kettle Secrets: Fast Boil, Auto‑Off, and Energy Efficiency",
@@ -1484,7 +1506,7 @@
       "title": "Inside QD‑OLED: Why Samsung’s 2027 TVs Are So Bright",
       "angle": "Explaining the quantum‑dot layer that lets QD‑OLED reach 5,200 nits and why it matters for HDR home TV.",
       "status": "used",
-      "updated": 1798076478.4201984
+      "updated": 1798081221.8034444
     },
     {
       "title": "Samsung One UI 9’s Hidden AI Network Guard: Silent App Isolation",
@@ -1502,7 +1524,7 @@
       "title": "Magnetic 240W USB‑PD Fast Charging: How the New Connectors Work",
       "angle": "Explains the engineering behind magnetic 240‑watt USB‑PD chargers, from magnetic latch to power‑delivery negotiation.",
       "status": "used",
-      "updated": 1798076478.4202867
+      "updated": 1798081221.8035789
     },
     {
       "title": "How Your Phone’s Tiny Gyroscope Keeps It Level",
@@ -1514,25 +1536,25 @@
       "title": "The Magnetron: Inside Your Microwave’s Powerhouse",
       "angle": "A magnetron converts electricity into microwaves using a spinning electron stream and resonant cavities, heating food from the inside out.",
       "status": "used",
-      "updated": 1798076478.4203799
+      "updated": 1798081221.8037183
     },
     {
       "title": "The Stove That Stops Boil‑Overs Before They Happen",
       "angle": "A built‑in optical sensor watches your pot and automatically lowers the heat the moment water starts to bubble over.",
       "status": "used",
-      "updated": 1798076478.4204762
+      "updated": 1798081221.8038635
     },
     {
       "title": "How Tiny Bluetooth Speakers Boost Bass with a Pipe",
       "angle": "A tiny resonant pipe acts like a miniature horn, turning a small driver’s weak low‑frequency output into surprisingly deep bass.",
       "status": "used",
-      "updated": 1798076478.4205751
+      "updated": 1798081221.804009
     },
     {
       "title": "The Secret Behind Your Phone’s Vibration: Eccentric Rotating Mass",
       "angle": "A tiny off‑center weight spins inside the motor, creating the familiar buzz that lets you feel alerts without looking at the screen.",
       "status": "used",
-      "updated": 1798076478.4208267
+      "updated": 1798081221.8041637
     }
   ],
   "control": {
@@ -1543,7 +1565,7 @@
     "queue_finished_notified": true
   },
   "worker": null,
-  "sched_done": "2026-12-23",
+  "sched_done": "2026-12-24",
   "edit_buffer": null,
   "legacy_jobs": [
     {
