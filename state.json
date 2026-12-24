@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "tg_offset": 207837984,
+  "tg_offset": 207837985,
   "current": {
     "id": "f642d1966cfe",
     "kind": "short",
@@ -10,12 +10,12 @@
       "why_now": "New smartphones tout upgraded haptic feedback, making users curious about how the tiny vibration actually works.",
       "visual_idea": "Smartphone on a table receiving a notification, macro shot of the internal vibration motor, animated diagram of the off‑center mass rotating and shaking the phone."
     },
-    "status": "await_script_approval",
+    "status": "worker_voice",
     "created": 1798075853.9125936,
     "script_revision": 1,
     "generation_started": true,
-    "worker_mode": "draft",
-    "updated": 1798076480.0150366,
+    "worker_mode": "voice",
+    "updated": 1798077189.2629678,
     "draft": {
       "title": "The Tiny Off-Center Weight Behind Your Phone’s Buzz",
       "description": "That buzz in your pocket is not magic. It is a tiny off-center weight spinning inside a motor, turning rotation into a shake you can feel.\n\n#Tech #Smartphones #Gadgets #Shorts",
