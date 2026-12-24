@@ -10,10 +10,12 @@
       "why_now": "JBl mini speakers are trending with over 390 k views per hour, showing massive interest in pocket‑size sound tricks.",
       "visual_idea": "Close‑up of a compact Bluetooth speaker, cutaway revealing a narrow pipe, animated sound waves traveling through the pipe, and a bass frequency meter rising."
     },
-    "status": "queued_draft",
+    "status": "worker_draft",
     "created": 1798075853.9125917,
     "script_revision": 0,
-    "generation_started": true
+    "generation_started": true,
+    "worker_mode": "draft",
+    "updated": 1798076219.2897456
   },
   "proposal": null,
   "queue": [
