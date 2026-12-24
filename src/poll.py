@@ -150,8 +150,21 @@ def _start_next(state):
         save_state(state)
         common.persist('queue: worker started; topic used')
     except Exception:
-        job['status'] = 'failed'
         job['error'] = traceback.format_exc()[-5000:]
+        # A run_id may already be saved when a later persistence/Telegram call fails.
+        # In that case dispatch is confirmed and the topic must be marked used.
+        active_worker = state.get('worker')
+        if active_worker and active_worker.get('job_id') == job.get('id') and active_worker.get('run_id'):
+            job['generation_started'] = True
+            send_topics.set_topic_status(state, job['topic'], 'used')
+            save_state(state)
+            try:
+                common.persist('queue: confirmed worker after post-dispatch error')
+            except Exception as persist_error:
+                log('Не удалось сохранить подтверждённый старт worker:', repr(persist_error))
+            tg.send('Worker запущен (run ID сохранён), но coordinator получил ошибку после запуска. Продолжаю отслеживание; повторный запуск не выполняется. ' + job['error'][-700:])
+            return
+        job['status'] = 'failed'
         # Dispatch can time out after GitHub accepted workflow_dispatch. Keep a blocking
         # uncertain state rather than risk starting a second worker or falsely marking topic used.
         job['status'] = 'dispatch_uncertain'
@@ -195,7 +208,12 @@ def _worker_finished(state):
         try:
             control_result, control_folder = common.download_worker_artifact(worker['run_id'])
             common.merge_worker_usage(control_folder, job.get('_usage_baseline'), worker.get('run_id'))
-            # Preserve a private YouTube upload ID if render finished before Stop/Restart was observed.
+            # Prefer the immediate upload receipt: it survives failures after YouTube accepted the video.
+            control_receipt = control_folder / 'upload_receipt.json'
+            if control_receipt.exists():
+                receipt = json.loads(control_receipt.read_text(encoding='utf-8'))
+                if receipt.get('video_id'):
+                    job.update({k: receipt[k] for k in ('video_id', 'title', 'seconds') if receipt.get(k) is not None})
             control_meta = control_result.get('meta') if isinstance(control_result, dict) else None
             if isinstance(control_meta, dict) and control_meta.get('video_id'):
                 job.update({k: control_meta[k] for k in ('video_id', 'title', 'seconds') if k in control_meta})
@@ -227,8 +245,32 @@ def _worker_finished(state):
         return
     if conclusion != 'success':
         try:
-            _, failed_folder = common.download_worker_artifact(worker['run_id'])
+            failed_result, failed_folder = common.download_worker_artifact(worker['run_id'])
             common.merge_worker_usage(failed_folder, job.get('_usage_baseline'), worker.get('run_id'))
+            receipt_path = failed_folder / 'upload_receipt.json'
+            if mode == 'render' and receipt_path.exists():
+                receipt = json.loads(receipt_path.read_text(encoding='utf-8'))
+                if receipt.get('video_id'):
+                    job.update({k: receipt[k] for k in ('video_id', 'title', 'seconds') if receipt.get(k) is not None})
+                    job['status'] = 'await_ready'
+                    job['artifact_run_id'] = int(worker['run_id'])
+                    state['worker'] = None
+                    job['error'] = 'Worker завершился после загрузки видео; ID восстановлен из upload receipt.'
+                    save_state(state)
+                    common.persist('video: recovered upload receipt from failed worker')
+                    preview = failed_folder / 'preview.mp4'
+                    buttons = [[{'text': '🌐 Опубликовать', 'callback_data': 'publish:' + job['id']}],
+                               [{'text': '🔒 Оставить приватным', 'callback_data': 'keep_private:' + job['id']}]]
+                    caption = ('Видео загружено на YouTube приватным. Worker завершился с ошибкой после загрузки.' + NL +
+                               'Название: ' + str(job.get('title', '')) + NL +
+                               'Длительность: ' + str(job.get('seconds', '?')) + ' сек.' + NL +
+                               'YouTube Studio: ' + yt.studio_url(job['video_id']))
+                    if preview.exists():
+                        tg.send_video(preview, caption, buttons)
+                    else:
+                        tg.send(caption, buttons)
+                    shutil.rmtree(failed_folder, ignore_errors=True)
+                    return
             shutil.rmtree(failed_folder, ignore_errors=True)
         except Exception as usage_error:
             log('Не удалось забрать usage из failed worker:', repr(usage_error))

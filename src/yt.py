@@ -1,5 +1,8 @@
 # YouTube: загрузка как приватное, публикация, удаление.
+import json
+import os
 import time
+from pathlib import Path
 
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -21,7 +24,7 @@ def studio_url(video_id):
 def _clean(text):
     return str(text).replace('<', '').replace('>', '')
 
-def upload(path, script, cfg, long_description=None):
+def upload(path, script, cfg, long_description=None, job_id=None, receipt_path=None, duration_seconds=None):
     youtube = client()
     title = _clean(script['title'])[:100]
     description = _clean(long_description or script['description']) + NL + NL + 'AI-assisted narration. Stock footage: Pixabay.'
@@ -32,6 +35,11 @@ def upload(path, script, cfg, long_description=None):
             break
         tags.append(t)
         total += len(t) + 1
+    if job_id:
+        marker = 'mza_job_' + ''.join(ch for ch in str(job_id).lower() if ch.isalnum())[:20]
+        if marker not in tags and total + len(marker) <= 400:
+            tags.append(marker)
+            total += len(marker) + 1
     status = {'privacyStatus': 'private', 'selfDeclaredMadeForKids': False}
     if cfg.get('synthetic_disclosure', True):
         status['containsSyntheticMedia'] = True
@@ -56,14 +64,38 @@ def upload(path, script, cfg, long_description=None):
         return resp['id']
 
     try:
-        return attempt(body)
+        video_id = attempt(body)
     except HttpError as e:
         # Если API не знает поля про синтетический контент, повторяем без него
         if e.resp.status == 400 and 'containsSyntheticMedia' in str(e):
             log('API не принял containsSyntheticMedia, загружаю без него')
             body['status'].pop('containsSyntheticMedia')
-            return attempt(body)
-        raise
+            video_id = attempt(body)
+        else:
+            raise
+    if receipt_path:
+        receipt = {
+            'video_id': video_id,
+            'job_id': str(job_id or ''),
+            'title': title,
+            'seconds': round(float(duration_seconds), 2) if duration_seconds is not None else None,
+            'uploaded_at': time.time(),
+            'privacy_status': 'private',
+            'recovery_tag': marker if job_id else None,
+        }
+        target = Path(receipt_path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temp = target.with_name(target.name + '.tmp')
+        try:
+            temp.write_text(json.dumps(receipt, ensure_ascii=False), encoding='utf-8')
+            os.replace(temp, target)
+        except OSError as exc:
+            log('Не удалось сохранить upload receipt; ID видео:', video_id, repr(exc))
+            try:
+                temp.unlink()
+            except OSError:
+                pass
+    return video_id
 
 def publish(video_id):
     youtube = client()

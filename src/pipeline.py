@@ -72,7 +72,7 @@ def write_short(topic, cfg, context, feedback=None):
     return data
 
 
-def verify_video(path, min_seconds=0):
+def verify_video(path, min_seconds=0, max_seconds=None):
     """Проверяет контейнер, аудио/видео потоки и обязательную длительность."""
     proc = subprocess.run(['ffprobe', '-v', 'error', '-show_entries',
                            'format=duration:stream=codec_type', '-of', 'json', str(path)],
@@ -85,10 +85,11 @@ def verify_video(path, min_seconds=0):
         types = {x.get('codec_type') for x in info.get('streams', [])}
     except (ValueError, KeyError, TypeError) as exc:
         raise RuntimeError('Некорректные метаданные готового видео') from exc
-    if (path.stat().st_size < 100000 or duration < float(min_seconds) or
+    too_long = max_seconds is not None and duration > float(max_seconds) + 0.05
+    if (path.stat().st_size < 100000 or duration < float(min_seconds) or too_long or
             'video' not in types or 'audio' not in types):
         raise RuntimeError('Проверка готового видео не пройдена: размер=%d, длительность=%.2f сек. (минимум %.2f), потоки=%s' %
-                           (path.stat().st_size, duration, float(min_seconds), sorted(types)))
+                           (path.stat().st_size, duration, float(min_seconds), str(max_seconds if max_seconds is not None else 'без максимума'), sorted(types)))
     log('Проверка видео пройдена:', path.stat().st_size, 'bytes;', round(duration, 2), 'sec;', sorted(types))
     return duration
 
@@ -162,9 +163,9 @@ def render_draft(job, cfg, output_dir=None):
     audio = _load_prepared_audio(out)
     subs.build_ass(audio['words'], out / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'])
     final = build.build_video(script['scenes'], audio['durs'], out, s, 'portrait', cfg)
-    verified_duration = verify_video(final, min_seconds=s['min_seconds'])
+    verified_duration = verify_video(final, min_seconds=s['min_seconds'], max_seconds=s.get('max_seconds'))
     preview = final if final.stat().st_size < 48000000 else build.make_preview(out)
-    video_id = yt.upload(final, script, cfg)
+    video_id = yt.upload(final, script, cfg, job_id=job.get('id'), receipt_path=out / 'upload_receipt.json', duration_seconds=verified_duration)
     return {
         'video_id': video_id, 'title': script['title'], 'description': script['description'],
         'seconds': round(verified_duration), 'kind': 'short', 'preview_path': str(preview),

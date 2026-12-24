@@ -90,10 +90,10 @@ def _copy_usage(out):
 
 def _remove_heavy_files(out, mode='render'):
     # В voice artifact сохраняем только аудио, тайминги и служебные метаданные.
-    keep = {'result.json', 'usage.json', 'script.txt'}
+    keep = {'result.json', 'usage.json', 'script.txt', 'upload_receipt.json'}
     if mode == 'voice':
         keep.update({'audio_manifest.json', 'narration.mp3'})
-    elif mode == 'render':
+    elif mode in ('render', 'failed'):
         keep.add('preview.mp4')
     for item in list(out.iterdir()):
         if item.name in keep or (mode == 'voice' and item.is_file() and item.name.startswith('a') and item.suffix == '.mp3'):
