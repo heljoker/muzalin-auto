@@ -61,6 +61,7 @@ class StateTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     common.load_state()
                 self.assertTrue(any(Path(td).glob('state.corrupt.*.json')))
+                self.assertTrue(common.STATE_FILE.exists())
         finally:
             common.STATE_FILE = old
 

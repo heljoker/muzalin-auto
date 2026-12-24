@@ -74,7 +74,7 @@ def load_state():
         # Fail closed: never replace an unreadable state with an empty default state.
         backup = STATE_FILE.with_name('state.corrupt.%d.json' % int(time.time()))
         try:
-            STATE_FILE.replace(backup)
+            backup.write_bytes(STATE_FILE.read_bytes())
         except OSError:
             backup = STATE_FILE
         log('state.json не прошёл проверку; работа остановлена, файл сохранён:', str(backup), repr(exc))
