@@ -1,93 +1,7 @@
 {
   "version": 3,
-  "tg_offset": 207837983,
-  "current": {
-    "id": "eabc45005eb3",
-    "kind": "short",
-    "topic": {
-      "title": "How Tiny Bluetooth Speakers Boost Bass with a Pipe",
-      "angle": "A tiny resonant pipe acts like a miniature horn, turning a small driver’s weak low‑frequency output into surprisingly deep bass.",
-      "why_now": "JBl mini speakers are trending with over 390 k views per hour, showing massive interest in pocket‑size sound tricks.",
-      "visual_idea": "Close‑up of a compact Bluetooth speaker, cutaway revealing a narrow pipe, animated sound waves traveling through the pipe, and a bass frequency meter rising."
-    },
-    "status": "await_ready",
-    "created": 1798075853.9125917,
-    "script_revision": 1,
-    "generation_started": true,
-    "draft": {
-      "title": "How a Tiny Pipe Turns Pocket Speakers Into Bass Machines",
-      "description": "A narrow resonant pipe inside tiny Bluetooth speakers acts like a miniature horn, boosting low‑frequency output far beyond the driver’s size. Learn the acoustic trick that gives pocket‑sized speakers surprisingly deep bass.\n\n#TechExplained #AudioEngineering #GadgetTips #Shorts",
-      "tags": [
-        "bluetooth speaker",
-        "bass boost",
-        "acoustic horn",
-        "audio engineering",
-        "portable speaker",
-        "tech explained",
-        "sound wave",
-        "gadget tips",
-        "DIY audio",
-        "consumer tech"
-      ],
-      "scenes": [
-        {
-          "narration": "Ever wonder how a tiny speaker can thunder like a sub?",
-          "visual_query": "compact Bluetooth speaker closeup"
-        },
-        {
-          "narration": "The driver inside is only a few centimeters across, so it can’t push much air.",
-          "visual_query": "speaker driver closeup"
-        },
-        {
-          "narration": "That’s why engineers add a narrow pipe that sticks out like a tiny horn. The pipe is usually a few centimeters long, just enough to act as a waveguide.",
-          "visual_query": "speaker cutaway pipe"
-        },
-        {
-          "narration": "When the driver moves, the sound wave travels down the pipe, expanding as it goes.",
-          "visual_query": "animated sound waves pipe"
-        },
-        {
-          "narration": "The pipe’s length and diameter are tuned so low frequencies resonate, boosting the bass. A longer tube boosts lower notes, while a narrower bore reinforces the mid‑bass.",
-          "visual_query": "pipe dimensions diagram"
-        },
-        {
-          "narration": "Because the horn matches the driver’s impedance to the air, more energy reaches your ears. This design lets the tiny driver move more air without needing a bigger magnet.",
-          "visual_query": "impedance match illustration"
-        },
-        {
-          "narration": "The result is a surprisingly deep thump from a speaker that fits in your pocket. Even at low volume the enhanced bass stays tight and clear.",
-          "visual_query": "bass meter rising"
-        },
-        {
-          "narration": "So next time you hear that punchy bass, thank the little horn hidden inside. Subscribe for more tech secrets.",
-          "visual_query": "speaker sound waves subscribe overlay"
-        }
-      ],
-      "fact_notes": [
-        "Portable Bluetooth speakers typically use drivers only a few centimeters in diameter, limiting the amount of air they can move; this can be verified by examining product specifications or teardown videos.",
-        "Adding a narrow pipe creates an acoustic horn, a well‑known principle in speaker design that enhances low‑frequency output; textbooks on acoustics and speaker engineering describe this effect.",
-        "Sound waves travel through a horn and expand, which reinforces lower frequencies; this waveguide behavior is explained in acoustic engineering literature.",
-        "The resonant frequency of a tube depends on its length and diameter, allowing designers to tune the pipe for bass boost; calculations can be checked against standard acoustic resonance formulas.",
-        "Horns improve impedance matching between a driver and the surrounding air, increasing efficiency; this concept is documented in audio engineering references.",
-        "Horn‑loaded designs allow small drivers to move more air without larger magnets, a fact demonstrated in comparative speaker designs and engineering articles."
-      ]
-    },
-    "fact_notes": [
-      "Portable Bluetooth speakers typically use drivers only a few centimeters in diameter, limiting the amount of air they can move; this can be verified by examining product specifications or teardown videos.",
-      "Adding a narrow pipe creates an acoustic horn, a well‑known principle in speaker design that enhances low‑frequency output; textbooks on acoustics and speaker engineering describe this effect.",
-      "Sound waves travel through a horn and expand, which reinforces lower frequencies; this waveguide behavior is explained in acoustic engineering literature.",
-      "The resonant frequency of a tube depends on its length and diameter, allowing designers to tune the pipe for bass boost; calculations can be checked against standard acoustic resonance formulas.",
-      "Horns improve impedance matching between a driver and the surrounding air, increasing efficiency; this concept is documented in audio engineering references.",
-      "Horn‑loaded designs allow small drivers to move more air without larger magnets, a fact demonstrated in comparative speaker designs and engineering articles."
-    ],
-    "video_id": "UBZMS1GaEDc",
-    "title": "How a Tiny Pipe Turns Pocket Speakers Into Bass Machines",
-    "description": "A narrow resonant pipe inside tiny Bluetooth speakers acts like a miniature horn, boosting low‑frequency output far beyond the driver’s size. Learn the acoustic trick that gives pocket‑sized speakers surprisingly deep bass.\n\n#TechExplained #AudioEngineering #GadgetTips #Shorts",
-    "seconds": 62,
-    "warning": "",
-    "source_url": "",
-    "checked_at": 1798076453.5504687
-  },
+  "tg_offset": 207837984,
+  "current": null,
   "proposal": null,
   "queue": [
     {
@@ -1249,6 +1163,96 @@
       "publication_decision": "kept_private",
       "private_decision_at": 1798076216.105631,
       "completed_at": 1798076216.1056328
+    },
+    {
+      "id": "eabc45005eb3",
+      "kind": "short",
+      "topic": {
+        "title": "How Tiny Bluetooth Speakers Boost Bass with a Pipe",
+        "angle": "A tiny resonant pipe acts like a miniature horn, turning a small driver’s weak low‑frequency output into surprisingly deep bass.",
+        "why_now": "JBl mini speakers are trending with over 390 k views per hour, showing massive interest in pocket‑size sound tricks.",
+        "visual_idea": "Close‑up of a compact Bluetooth speaker, cutaway revealing a narrow pipe, animated sound waves traveling through the pipe, and a bass frequency meter rising."
+      },
+      "status": "completed",
+      "created": 1798075853.9125917,
+      "script_revision": 1,
+      "generation_started": true,
+      "draft": {
+        "title": "How a Tiny Pipe Turns Pocket Speakers Into Bass Machines",
+        "description": "A narrow resonant pipe inside tiny Bluetooth speakers acts like a miniature horn, boosting low‑frequency output far beyond the driver’s size. Learn the acoustic trick that gives pocket‑sized speakers surprisingly deep bass.\n\n#TechExplained #AudioEngineering #GadgetTips #Shorts",
+        "tags": [
+          "bluetooth speaker",
+          "bass boost",
+          "acoustic horn",
+          "audio engineering",
+          "portable speaker",
+          "tech explained",
+          "sound wave",
+          "gadget tips",
+          "DIY audio",
+          "consumer tech"
+        ],
+        "scenes": [
+          {
+            "narration": "Ever wonder how a tiny speaker can thunder like a sub?",
+            "visual_query": "compact Bluetooth speaker closeup"
+          },
+          {
+            "narration": "The driver inside is only a few centimeters across, so it can’t push much air.",
+            "visual_query": "speaker driver closeup"
+          },
+          {
+            "narration": "That’s why engineers add a narrow pipe that sticks out like a tiny horn. The pipe is usually a few centimeters long, just enough to act as a waveguide.",
+            "visual_query": "speaker cutaway pipe"
+          },
+          {
+            "narration": "When the driver moves, the sound wave travels down the pipe, expanding as it goes.",
+            "visual_query": "animated sound waves pipe"
+          },
+          {
+            "narration": "The pipe’s length and diameter are tuned so low frequencies resonate, boosting the bass. A longer tube boosts lower notes, while a narrower bore reinforces the mid‑bass.",
+            "visual_query": "pipe dimensions diagram"
+          },
+          {
+            "narration": "Because the horn matches the driver’s impedance to the air, more energy reaches your ears. This design lets the tiny driver move more air without needing a bigger magnet.",
+            "visual_query": "impedance match illustration"
+          },
+          {
+            "narration": "The result is a surprisingly deep thump from a speaker that fits in your pocket. Even at low volume the enhanced bass stays tight and clear.",
+            "visual_query": "bass meter rising"
+          },
+          {
+            "narration": "So next time you hear that punchy bass, thank the little horn hidden inside. Subscribe for more tech secrets.",
+            "visual_query": "speaker sound waves subscribe overlay"
+          }
+        ],
+        "fact_notes": [
+          "Portable Bluetooth speakers typically use drivers only a few centimeters in diameter, limiting the amount of air they can move; this can be verified by examining product specifications or teardown videos.",
+          "Adding a narrow pipe creates an acoustic horn, a well‑known principle in speaker design that enhances low‑frequency output; textbooks on acoustics and speaker engineering describe this effect.",
+          "Sound waves travel through a horn and expand, which reinforces lower frequencies; this waveguide behavior is explained in acoustic engineering literature.",
+          "The resonant frequency of a tube depends on its length and diameter, allowing designers to tune the pipe for bass boost; calculations can be checked against standard acoustic resonance formulas.",
+          "Horns improve impedance matching between a driver and the surrounding air, increasing efficiency; this concept is documented in audio engineering references.",
+          "Horn‑loaded designs allow small drivers to move more air without larger magnets, a fact demonstrated in comparative speaker designs and engineering articles."
+        ]
+      },
+      "fact_notes": [
+        "Portable Bluetooth speakers typically use drivers only a few centimeters in diameter, limiting the amount of air they can move; this can be verified by examining product specifications or teardown videos.",
+        "Adding a narrow pipe creates an acoustic horn, a well‑known principle in speaker design that enhances low‑frequency output; textbooks on acoustics and speaker engineering describe this effect.",
+        "Sound waves travel through a horn and expand, which reinforces lower frequencies; this waveguide behavior is explained in acoustic engineering literature.",
+        "The resonant frequency of a tube depends on its length and diameter, allowing designers to tune the pipe for bass boost; calculations can be checked against standard acoustic resonance formulas.",
+        "Horns improve impedance matching between a driver and the surrounding air, increasing efficiency; this concept is documented in audio engineering references.",
+        "Horn‑loaded designs allow small drivers to move more air without larger magnets, a fact demonstrated in comparative speaker designs and engineering articles."
+      ],
+      "video_id": "UBZMS1GaEDc",
+      "title": "How a Tiny Pipe Turns Pocket Speakers Into Bass Machines",
+      "description": "A narrow resonant pipe inside tiny Bluetooth speakers acts like a miniature horn, boosting low‑frequency output far beyond the driver’s size. Learn the acoustic trick that gives pocket‑sized speakers surprisingly deep bass.\n\n#TechExplained #AudioEngineering #GadgetTips #Shorts",
+      "seconds": 62,
+      "warning": "",
+      "source_url": "",
+      "checked_at": 1798076453.5504687,
+      "publication_decision": "kept_private",
+      "private_decision_at": 1798076476.6906462,
+      "completed_at": 1798076476.6906474
     }
   ],
   "history": [
@@ -1261,7 +1265,8 @@
     "Inside QD‑OLED: Why Samsung’s 2027 TVs Are So Bright",
     "Magnetic 240W USB‑PD Fast Charging: How the New Connectors Work",
     "The Magnetron: Inside Your Microwave’s Powerhouse",
-    "The Stove That Stops Boil‑Overs Before They Happen"
+    "The Stove That Stops Boil‑Overs Before They Happen",
+    "How Tiny Bluetooth Speakers Boost Bass with a Pipe"
   ],
   "offered": [
     "Hidden Battery Drains: The Truth About Always‑On USB Ports",
