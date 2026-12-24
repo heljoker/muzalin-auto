@@ -652,6 +652,12 @@ def _archive_active_work(state, reason):
 
 def _stop(state):
     control = state.setdefault('control', {})
+    if control.get('dispatch_uncertain') and not state.get('worker'):
+        control['stopped'] = True
+        save_state(state)
+        common.persist('control: stopped while dispatch uncertain')
+        tg.send('Остановка зафиксирована, но задание с неопределённым запуском сохранено. Сначала проверьте GitHub Actions. Используйте /adopt_worker RUN_ID или /confirm_no_worker; иначе безопасно очистить состояние нельзя.')
+        return
     control['stopped'] = True
     control['stopped_at'] = time.time()
     control['queue_active'] = False
@@ -677,6 +683,9 @@ def _stop(state):
 def _restart(state, cfg):
     control = state.setdefault('control', {})
     worker = state.get('worker')
+    if control.get('dispatch_uncertain') and not worker:
+        tg.send('Рестарт заблокирован: предыдущий запуск worker не подтверждён. Проверьте GitHub Actions → worker. Если запуск существует, отправьте /adopt_worker RUN_ID. Если запуска точно нет — /confirm_no_worker. Это предотвращает параллельную или повторную генерацию.')
+        return
     if worker:
         # Do not clear the run or dispatch a new one until cancellation is observed as completed.
         control['stopped'] = True
@@ -762,12 +771,52 @@ def on_message(msg, cfg, state):
             common.persist('video: preview resent')
         except Exception as e:
             tg.send('Не удалось повторно отправить превью: ' + str(e)[:1000])
+    elif text.startswith('/adopt_worker'):
+        parts = text.split()
+        uncertain = state.get('control', {}).get('dispatch_uncertain')
+        job = state.get('current')
+        if not uncertain or not job or job.get('status') != 'dispatch_uncertain' or len(parts) != 2 or not parts[1].isdigit():
+            tg.send('Команда: /adopt_worker RUN_ID. Используйте её только если проверили, что этот запуск относится к текущему заданию.')
+        else:
+            mode = job.get('worker_mode')
+            if mode not in ('draft', 'voice', 'render'):
+                tg.send('Не удалось определить этап задания. Автоматическое подключение запрещено; требуется ручная проверка.')
+            else:
+                run_id = int(parts[1])
+                try:
+                    status, conclusion = common.worker_status(run_id)
+                    if status == 'completed':
+                        tg.send('Этот worker уже завершён. Coordinator проверит его результат после снятия неопределённости.')
+                    state['worker'] = {'run_id': run_id, 'job_id': job['id'], 'mode': mode, 'started': time.time()}
+                    job['status'] = {'draft': 'worker_draft', 'voice': 'worker_voice', 'render': 'worker_render'}[mode]
+                    if mode == 'draft':
+                        job['generation_started'] = True
+                        send_topics.set_topic_status(state, job['topic'], 'used')
+                    state['control'].pop('dispatch_uncertain', None)
+                    save_state(state)
+                    common.persist('recovery: worker run adopted manually')
+                    tg.send('Запуск worker привязан к заданию. Дальше coordinator будет отслеживать его статус. Run ID: ' + str(run_id))
+                except Exception as e:
+                    tg.send('Не удалось проверить указанный run_id: ' + str(e)[:700])
+    elif text.startswith('/confirm_no_worker'):
+        uncertain = state.get('control', {}).get('dispatch_uncertain')
+        if not uncertain or not state.get('current') or state['current'].get('status') != 'dispatch_uncertain':
+            tg.send('Нет задания с неопределённым запуском.')
+        else:
+            # This is an explicit user assertion after checking Actions; only then may the queue unblock.
+            _archive_active_work(state, 'dispatch_confirmed_not_started')
+            state.setdefault('control', {}).pop('dispatch_uncertain', None)
+            state['control']['stopped'] = True
+            state['control']['queue_active'] = False
+            save_state(state)
+            common.persist('recovery: user confirmed no worker run')
+            tg.send('Подтверждение принято. Неопределённое задание архивировано без статуса «Использовано». Система остаётся остановленной; нажмите «Рестарт» для нового чистого цикла.')
     elif text.startswith('/status'):
         worker = state.get('worker')
         tg.send('Система: ' + ('ОСТАНОВЛЕНА' if state.get('control', {}).get('stopped') else 'работает') + NL +
                 'Текущий ролик: ' + (job.get('status') if job else 'нет') + NL +
                 'Очередь: ' + str(len(state.get('queue', []))) + NL +
-                'Worker: ' + (str(worker.get('run_id')) if worker else 'нет'))
+                'Worker: ' + (str(worker.get('run_id')) if worker else 'нет') + NL + 'Неопределённый запуск: ' + ('ДА' if state.get('control', {}).get('dispatch_uncertain') else 'нет'))
     elif text.startswith('/skip'):
         if job and job.get('status') in ('failed', 'rejected') and not state.get('worker'):
             state['history'].append(job['topic']['title'])
@@ -828,9 +877,14 @@ def main():
     # Миграция старого одиночного current: не удаляем данные и не публикуем автоматически.
     old = state.get('current')
     if old and not state.get('worker') and old.get('status') in ('worker_draft', 'worker_voice', 'worker_render'):
-        old['status'] = {'worker_draft': 'queued_draft', 'worker_voice': 'queued_voice', 'worker_render': 'queued_render'}[old.get('status')]
+        # The coordinator may have crashed after dispatch but before saving run_id.
+        # Never requeue this stage automatically: that could create duplicate work/uploads.
+        old['worker_mode'] = {'worker_draft': 'draft', 'worker_voice': 'voice', 'worker_render': 'render'}[old.get('status')]
+        old['status'] = 'dispatch_uncertain'
+        state.setdefault('control', {})['dispatch_uncertain'] = True
         save_state(state)
-        common.persist('recovery: orphaned worker state')
+        common.persist('recovery: ambiguous worker dispatch')
+        tg.send('Обнаружен этап worker без сохранённого run_id. Автоматический повтор заблокирован во избежание дубликата. Проверьте GitHub Actions → worker и используйте /adopt_worker RUN_ID, если запуск существует, либо /confirm_no_worker, если запуска нет.')
     if old and old.get('status') == 'cancelled':
         state.setdefault('legacy_jobs', []).append(old)
         state['current'] = None

@@ -198,6 +198,15 @@ class QueueFlowTests(unittest.TestCase):
         self.assertEqual(state['worker']['run_id'], 78)
         self.assertEqual(state['current']['id'], 'job1')
 
+    def test_restart_does_not_clear_uncertain_dispatch(self):
+        state = common._default_state()
+        state['control']['dispatch_uncertain'] = True
+        state['current'] = {'id': 'job1', 'status': 'dispatch_uncertain',
+                            'worker_mode': 'draft', 'topic': {'title': 'Uncertain'}}
+        poll._restart(state, {})
+        self.assertTrue(state['control']['dispatch_uncertain'])
+        self.assertEqual(state['current']['id'], 'job1')
+
     def test_stop_persists_block_flag(self):
         state = common._default_state()
         poll._stop(state)
