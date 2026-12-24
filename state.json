@@ -10,7 +10,7 @@
       "why_now": "New smartphones tout upgraded haptic feedback, making users curious about how the tiny vibration actually works.",
       "visual_idea": "Smartphone on a table receiving a notification, macro shot of the internal vibration motor, animated diagram of the off‑center mass rotating and shaking the phone."
     },
-    "status": "worker_render",
+    "status": "await_ready",
     "created": 1798075853.9125936,
     "script_revision": 1,
     "generation_started": true,
@@ -85,7 +85,15 @@
       "Phone vibration provides silent alerts without looking at the screen; verify with smartphone user manuals and accessibility or notification settings documentation."
     ],
     "voice_artifact_run_id": 51486413618,
-    "voice_seconds": 62.14
+    "voice_seconds": 62.14,
+    "video_id": "R1M8zzyQl8c",
+    "title": "The Tiny Off-Center Weight Behind Your Phone’s Buzz",
+    "description": "That buzz in your pocket is not magic. It is a tiny off-center weight spinning inside a motor, turning rotation into a shake you can feel.\n\n#Tech #Smartphones #Gadgets #Shorts",
+    "seconds": 62,
+    "warning": "",
+    "source_url": "",
+    "artifact_run_id": 51486639062,
+    "checked_at": 1798077366.675119
   },
   "proposal": null,
   "queue": [],
@@ -1534,12 +1542,7 @@
     "queue_active": true,
     "queue_finished_notified": false
   },
-  "worker": {
-    "run_id": 51486639062,
-    "job_id": "f642d1966cfe",
-    "mode": "render",
-    "started": 1798077286.1650672
-  },
+  "worker": null,
   "sched_done": "2026-12-23",
   "edit_buffer": null,
   "legacy_jobs": [
