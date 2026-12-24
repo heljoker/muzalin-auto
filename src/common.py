@@ -10,7 +10,8 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-STATE_FILE = ROOT / 'state.json'
+STATE_FILE = ROOT / 'state.json'  # локальная расшифрованная копия, никогда не коммитится
+STATE_ENC_FILE = ROOT / 'state.enc'  # единственный публикуемый снимок состояния
 WORK = ROOT / 'work'
 NL = '\n'
 BTN_SHORT = '▶ Шортс сейчас'
@@ -36,6 +37,29 @@ def env(name):
     return value
 
 
+def _state_cipher():
+    """Fernet cipher backed by a GitHub Actions secret; never store the key in the repository."""
+    try:
+        from cryptography.fernet import Fernet
+        return Fernet(env('STATE_ENCRYPTION_KEY').encode('utf-8'))
+    except Exception as exc:
+        raise RuntimeError('Не удалось открыть STATE_ENCRYPTION_KEY. Добавьте корректный Fernet key в GitHub Secrets.') from exc
+
+
+def _atomic_write_bytes(path, payload):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=path.name + '-', suffix='.tmp', dir=str(path.parent))
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            f.write(payload)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_name, path)
+    finally:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+
+
 def _default_state():
     return {
         'version': STATE_VERSION, 'tg_offset': 0, 'current': None, 'proposal': None, 'queue': [], 'completed': [],
@@ -46,7 +70,13 @@ def _default_state():
 
 def load_state():
     state = _default_state()
-    if not STATE_FILE.exists():
+    if STATE_ENC_FILE.exists():
+        try:
+            plaintext = _state_cipher().decrypt(STATE_ENC_FILE.read_bytes())
+        except Exception as exc:
+            raise RuntimeError('Не удалось расшифровать state.enc. Проверьте STATE_ENCRYPTION_KEY; исходный файл сохранён без изменений.') from exc
+        _atomic_write_bytes(STATE_FILE, plaintext)
+    elif not STATE_FILE.exists():
         return state
     try:
         raw = json.loads(STATE_FILE.read_text(encoding='utf-8'))
@@ -115,12 +145,27 @@ def persist(message='state'):
         p = _git('config', key, value)
         if p.returncode:
             raise RuntimeError('git config error: ' + p.stderr[-500:])
-    paths = ['state.json']
-    if (ROOT / 'usage.json').exists():
-        paths.append('usage.json')
-    add = _git('add', *paths)
+    # Persist only encrypted state. The plaintext state.json remains local and is ignored.
+    plaintext = STATE_FILE.read_bytes()
+    cipher = _state_cipher()
+    needs_write = True
+    if STATE_ENC_FILE.exists():
+        try:
+            needs_write = cipher.decrypt(STATE_ENC_FILE.read_bytes()) != plaintext
+        except Exception as exc:
+            raise RuntimeError('Существующий state.enc не расшифровывается текущим ключом; перезапись запрещена.') from exc
+    if needs_write:
+        _atomic_write_bytes(STATE_ENC_FILE, cipher.encrypt(plaintext))
+    add = _git('add', 'state.enc')
     if add.returncode:
-        raise RuntimeError('git add state failed: ' + add.stderr[-700:])
+        raise RuntimeError('git add encrypted state failed: ' + add.stderr[-700:])
+    remove_plain = _git('rm', '--cached', '--ignore-unmatch', 'state.json')
+    if remove_plain.returncode:
+        raise RuntimeError('Не удалось убрать plaintext state.json из Git index: ' + remove_plain.stderr[-700:])
+    if (ROOT / 'usage.json').exists():
+        add_usage = _git('add', 'usage.json')
+        if add_usage.returncode:
+            raise RuntimeError('git add usage failed: ' + add_usage.stderr[-700:])
     diff = _git('diff', '--cached', '--quiet')
     if diff.returncode == 0:
         return False

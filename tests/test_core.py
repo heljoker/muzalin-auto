@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 import types
 from pathlib import Path
+from cryptography.fernet import Fernet
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
@@ -75,6 +76,66 @@ class StateTests(unittest.TestCase):
                     common.load_state()
         finally:
             common.STATE_FILE = old
+
+
+    def test_encrypted_state_file_loads_with_secret_key(self):
+        old_state, old_enc = common.STATE_FILE, common.STATE_ENC_FILE
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                common.STATE_FILE = Path(td) / 'state.json'
+                common.STATE_ENC_FILE = Path(td) / 'state.enc'
+                key = Fernet.generate_key()
+                payload = json.dumps({'version': common.STATE_VERSION, 'tg_offset': 7,
+                                      'queue': [{'id': 'encrypted-job'}]}).encode('utf-8')
+                common.STATE_ENC_FILE.write_bytes(Fernet(key).encrypt(payload))
+                with patch.object(common, 'env', return_value=key.decode('utf-8')):
+                    loaded = common.load_state()
+                self.assertEqual(loaded['tg_offset'], 7)
+                self.assertEqual(loaded['queue'][0]['id'], 'encrypted-job')
+                self.assertEqual(json.loads(common.STATE_FILE.read_text(encoding='utf-8'))['tg_offset'], 7)
+        finally:
+            common.STATE_FILE, common.STATE_ENC_FILE = old_state, old_enc
+
+    def test_wrong_encryption_key_fails_closed(self):
+        old_state, old_enc = common.STATE_FILE, common.STATE_ENC_FILE
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                common.STATE_FILE = Path(td) / 'state.json'
+                common.STATE_ENC_FILE = Path(td) / 'state.enc'
+                common.STATE_ENC_FILE.write_bytes(Fernet(Fernet.generate_key()).encrypt(b'{}'))
+                wrong_key = Fernet.generate_key().decode('utf-8')
+                with patch.object(common, 'env', return_value=wrong_key):
+                    with self.assertRaises(RuntimeError):
+                        common.load_state()
+                self.assertTrue(common.STATE_ENC_FILE.exists())
+        finally:
+            common.STATE_FILE, common.STATE_ENC_FILE = old_state, old_enc
+
+    def test_persist_commits_ciphertext_and_removes_plaintext_from_index(self):
+        old_state, old_enc, old_root = common.STATE_FILE, common.STATE_ENC_FILE, common.ROOT
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                common.ROOT = Path(td)
+                common.STATE_FILE = common.ROOT / 'state.json'
+                common.STATE_ENC_FILE = common.ROOT / 'state.enc'
+                key = Fernet.generate_key()
+                plaintext = json.dumps(common._default_state()).encode('utf-8')
+                common.STATE_FILE.write_bytes(plaintext)
+                calls = []
+                def fake_git(*args):
+                    calls.append(args)
+                    code = 1 if args == ('diff', '--cached', '--quiet') else 0
+                    return types.SimpleNamespace(returncode=code, stderr='', stdout='')
+                with patch.object(common, 'in_ci', return_value=True), \
+                     patch.object(common, 'env', return_value=key.decode('utf-8')), \
+                     patch.object(common, '_git', side_effect=fake_git):
+                    self.assertTrue(common.persist('encrypted test'))
+                self.assertEqual(Fernet(key).decrypt(common.STATE_ENC_FILE.read_bytes()), plaintext)
+                self.assertIn(('add', 'state.enc'), calls)
+                self.assertIn(('rm', '--cached', '--ignore-unmatch', 'state.json'), calls)
+                self.assertFalse(any(call == ('add', 'state.json') for call in calls))
+        finally:
+            common.STATE_FILE, common.STATE_ENC_FILE, common.ROOT = old_state, old_enc, old_root
 
     def test_atomic_save_and_load(self):
         old = common.STATE_FILE

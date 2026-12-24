@@ -930,6 +930,8 @@ def main():
     deadline = time.time() + minutes * 60
     cfg = load_config()
     state = load_state()
+    if common.STATE_FILE.exists() and not common.STATE_ENC_FILE.exists():
+        common.persist('state: migrated to encrypted storage')
     fingerprint = common.code_fingerprint()
     last_pull = time.time()
     failures = 0

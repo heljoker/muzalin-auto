@@ -9,15 +9,17 @@
   Координатор работает циклами до 290 минут и автоматически запускает следующий цикл. Для первого запуска используйте Actions → poll → Run workflow.
 - Утренние темы бот присылает сам в 03:00 UTC (10:00 по Бангкоку и Томску), время и дни длинных видео задаются в `config.yaml`, блок `schedule`.
 - Внизу чата кнопки «▶ Шортс сейчас», «▶ Длинное видео сейчас», «⏹ Стоп» и «🔄 Рестарт».
-- Команды: `/start`, `/short`, `/long`, `/status`, `/stop`, `/restart`, `/script`, `/preview`, `/skip`.
+- Команды: `/start`, `/short`, `/long`, `/status`, `/stop`, `/restart`, `/script`, `/preview`, `/skip`. Для ручного разрешения неопределённого запуска после проверки GitHub Actions доступны `/adopt_worker RUN_ID` и `/confirm_no_worker`.
 - Для каждой предложенной темы доступны действия: отложить, отклонить или начать генерацию. Использованные и отклонённые темы хранятся в постоянном реестре; проверка повторов выполняется по смыслу.
 - После согласования сценария озвучка выполняется отдельным worker-этапом, а видеосборка использует сохранённые аудиофайлы.
-- Shorts проходят обязательную проверку фактической длительности не менее 62 секунд до загрузки на YouTube.
+- Shorts проходят обязательную проверку фактической длительности 62–75 секунд, разрешения 1080×1920, частоты кадров и аудиопотока до загрузки на YouTube.
 - После загрузки видео остаётся приватным до явного выбора «Опубликовать» или «Оставить приватным».
 
 ## Секреты GitHub (Settings → Secrets and variables → Actions)
 
-Обязательные: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `YOUTUBE_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN`, `PIXABAY_API_KEY`.
+Обязательные: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `YOUTUBE_API_KEY`, `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN`, `PIXABAY_API_KEY`, `STATE_ENCRYPTION_KEY`.
+
+`STATE_ENCRYPTION_KEY` защищает постоянное состояние бота в публичном репозитории. Один раз сгенерируйте Fernet-ключ локально командой `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` и добавьте результат в Settings → Secrets and variables → Actions. Не отправляйте ключ в чат, не помещайте его в код и не меняйте после миграции без предварительной расшифровки/перешифровки state.enc.
 
 Нейросеть (достаточно одного ключа, чем больше, тем надёжнее; порядок задан в `config.yaml`, `llm_providers`):
 `CEREBRAS_API_KEY`, `MISTRAL_API_KEY`, `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN`, `OPENROUTER_API_KEY`.
