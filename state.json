@@ -1,95 +1,7 @@
 {
   "version": 3,
-  "tg_offset": 207837985,
-  "current": {
-    "id": "f642d1966cfe",
-    "kind": "short",
-    "topic": {
-      "title": "The Secret Behind Your Phone’s Vibration: Eccentric Rotating Mass",
-      "angle": "A tiny off‑center weight spins inside the motor, creating the familiar buzz that lets you feel alerts without looking at the screen.",
-      "why_now": "New smartphones tout upgraded haptic feedback, making users curious about how the tiny vibration actually works.",
-      "visual_idea": "Smartphone on a table receiving a notification, macro shot of the internal vibration motor, animated diagram of the off‑center mass rotating and shaking the phone."
-    },
-    "status": "await_ready",
-    "created": 1798075853.9125936,
-    "script_revision": 1,
-    "generation_started": true,
-    "draft": {
-      "title": "The Tiny Off-Center Weight Behind Your Phone’s Buzz",
-      "description": "That buzz in your pocket is not magic. It is a tiny off-center weight spinning inside a motor, turning rotation into a shake you can feel.\n\n#Tech #Smartphones #Gadgets #Shorts",
-      "tags": [
-        "phone vibration",
-        "haptics",
-        "eccentric rotating mass",
-        "vibration motor",
-        "linear haptic",
-        "smartphone tech",
-        "everyday tech",
-        "engineering explained",
-        "gadget explained",
-        "how phones work"
-      ],
-      "scenes": [
-        {
-          "narration": "Your phone buzzes because of a lopsided spinning weight.",
-          "visual_query": "phone notification table"
-        },
-        {
-          "narration": "Inside many phones sits a tiny motor called an eccentric rotating mass motor. It has a small weight mounted off center.",
-          "visual_query": "vibration motor closeup"
-        },
-        {
-          "narration": "When the motor spins, that off-center weight keeps changing direction. The phone cannot stay perfectly still, so it shakes.",
-          "visual_query": "rotating weight motor"
-        },
-        {
-          "narration": "The spinning mass creates an unbalanced force. At the right speed, that force feels like a steady tap, buzz, or rumble.",
-          "visual_query": "spinning off-center weight"
-        },
-        {
-          "narration": "Designers tune the mass, speed, and mounting so it feels useful instead of annoying.",
-          "visual_query": "phone repair bench"
-        },
-        {
-          "narration": "It is cheap, small, and simple. That is why it spread across phones, watches, game controllers, and pagers before smartphones.",
-          "visual_query": "smartwatch game controller"
-        },
-        {
-          "narration": "Many newer phones also use linear haptic motors for sharper taps. But the classic buzz is still the familiar one.",
-          "visual_query": "smartphone teardown closeup"
-        },
-        {
-          "narration": "Your brain reads that vibration as a private little tap on the table. No screen needed, just a spinning imbalance.",
-          "visual_query": "person checking phone"
-        },
-        {
-          "narration": "Next time it buzzes, imagine a tiny weight chasing its own circle. If this made tech feel closer, follow muzalinAI.",
-          "visual_query": "phone buzzing table"
-        }
-      ],
-      "fact_notes": [
-        "Many phones use an eccentric rotating mass vibration motor with a small off-center weight; verify with phone teardowns, repair guides such as iFixit, or manufacturer service documentation.",
-        "A rotating off-center mass creates an unbalanced force that makes the device shake; verify with basic rotating machinery physics or engineering references on unbalance.",
-        "Vibration motors are widely used in phones, watches, game controllers, and pagers; verify through teardowns, product manuals, and repair part listings.",
-        "Many newer phones also use linear haptic motors for sharper feedback; verify through teardowns and manufacturer specifications or support pages.",
-        "Phone vibration provides silent alerts without looking at the screen; verify with smartphone user manuals and accessibility or notification settings documentation."
-      ]
-    },
-    "fact_notes": [
-      "Many phones use an eccentric rotating mass vibration motor with a small off-center weight; verify with phone teardowns, repair guides such as iFixit, or manufacturer service documentation.",
-      "A rotating off-center mass creates an unbalanced force that makes the device shake; verify with basic rotating machinery physics or engineering references on unbalance.",
-      "Vibration motors are widely used in phones, watches, game controllers, and pagers; verify through teardowns, product manuals, and repair part listings.",
-      "Many newer phones also use linear haptic motors for sharper feedback; verify through teardowns and manufacturer specifications or support pages.",
-      "Phone vibration provides silent alerts without looking at the screen; verify with smartphone user manuals and accessibility or notification settings documentation."
-    ],
-    "video_id": "R1M8zzyQl8c",
-    "title": "The Tiny Off-Center Weight Behind Your Phone’s Buzz",
-    "description": "That buzz in your pocket is not magic. It is a tiny off-center weight spinning inside a motor, turning rotation into a shake you can feel.\n\n#Tech #Smartphones #Gadgets #Shorts",
-    "seconds": 62,
-    "warning": "",
-    "source_url": "",
-    "checked_at": 1798077366.675119
-  },
+  "tg_offset": 207837986,
+  "current": null,
   "proposal": null,
   "queue": [],
   "completed": [
@@ -1326,6 +1238,98 @@
       "publication_decision": "kept_private",
       "private_decision_at": 1798076476.6906462,
       "completed_at": 1798076476.6906474
+    },
+    {
+      "id": "f642d1966cfe",
+      "kind": "short",
+      "topic": {
+        "title": "The Secret Behind Your Phone’s Vibration: Eccentric Rotating Mass",
+        "angle": "A tiny off‑center weight spins inside the motor, creating the familiar buzz that lets you feel alerts without looking at the screen.",
+        "why_now": "New smartphones tout upgraded haptic feedback, making users curious about how the tiny vibration actually works.",
+        "visual_idea": "Smartphone on a table receiving a notification, macro shot of the internal vibration motor, animated diagram of the off‑center mass rotating and shaking the phone."
+      },
+      "status": "completed",
+      "created": 1798075853.9125936,
+      "script_revision": 1,
+      "generation_started": true,
+      "draft": {
+        "title": "The Tiny Off-Center Weight Behind Your Phone’s Buzz",
+        "description": "That buzz in your pocket is not magic. It is a tiny off-center weight spinning inside a motor, turning rotation into a shake you can feel.\n\n#Tech #Smartphones #Gadgets #Shorts",
+        "tags": [
+          "phone vibration",
+          "haptics",
+          "eccentric rotating mass",
+          "vibration motor",
+          "linear haptic",
+          "smartphone tech",
+          "everyday tech",
+          "engineering explained",
+          "gadget explained",
+          "how phones work"
+        ],
+        "scenes": [
+          {
+            "narration": "Your phone buzzes because of a lopsided spinning weight.",
+            "visual_query": "phone notification table"
+          },
+          {
+            "narration": "Inside many phones sits a tiny motor called an eccentric rotating mass motor. It has a small weight mounted off center.",
+            "visual_query": "vibration motor closeup"
+          },
+          {
+            "narration": "When the motor spins, that off-center weight keeps changing direction. The phone cannot stay perfectly still, so it shakes.",
+            "visual_query": "rotating weight motor"
+          },
+          {
+            "narration": "The spinning mass creates an unbalanced force. At the right speed, that force feels like a steady tap, buzz, or rumble.",
+            "visual_query": "spinning off-center weight"
+          },
+          {
+            "narration": "Designers tune the mass, speed, and mounting so it feels useful instead of annoying.",
+            "visual_query": "phone repair bench"
+          },
+          {
+            "narration": "It is cheap, small, and simple. That is why it spread across phones, watches, game controllers, and pagers before smartphones.",
+            "visual_query": "smartwatch game controller"
+          },
+          {
+            "narration": "Many newer phones also use linear haptic motors for sharper taps. But the classic buzz is still the familiar one.",
+            "visual_query": "smartphone teardown closeup"
+          },
+          {
+            "narration": "Your brain reads that vibration as a private little tap on the table. No screen needed, just a spinning imbalance.",
+            "visual_query": "person checking phone"
+          },
+          {
+            "narration": "Next time it buzzes, imagine a tiny weight chasing its own circle. If this made tech feel closer, follow muzalinAI.",
+            "visual_query": "phone buzzing table"
+          }
+        ],
+        "fact_notes": [
+          "Many phones use an eccentric rotating mass vibration motor with a small off-center weight; verify with phone teardowns, repair guides such as iFixit, or manufacturer service documentation.",
+          "A rotating off-center mass creates an unbalanced force that makes the device shake; verify with basic rotating machinery physics or engineering references on unbalance.",
+          "Vibration motors are widely used in phones, watches, game controllers, and pagers; verify through teardowns, product manuals, and repair part listings.",
+          "Many newer phones also use linear haptic motors for sharper feedback; verify through teardowns and manufacturer specifications or support pages.",
+          "Phone vibration provides silent alerts without looking at the screen; verify with smartphone user manuals and accessibility or notification settings documentation."
+        ]
+      },
+      "fact_notes": [
+        "Many phones use an eccentric rotating mass vibration motor with a small off-center weight; verify with phone teardowns, repair guides such as iFixit, or manufacturer service documentation.",
+        "A rotating off-center mass creates an unbalanced force that makes the device shake; verify with basic rotating machinery physics or engineering references on unbalance.",
+        "Vibration motors are widely used in phones, watches, game controllers, and pagers; verify through teardowns, product manuals, and repair part listings.",
+        "Many newer phones also use linear haptic motors for sharper feedback; verify through teardowns and manufacturer specifications or support pages.",
+        "Phone vibration provides silent alerts without looking at the screen; verify with smartphone user manuals and accessibility or notification settings documentation."
+      ],
+      "video_id": "R1M8zzyQl8c",
+      "title": "The Tiny Off-Center Weight Behind Your Phone’s Buzz",
+      "description": "That buzz in your pocket is not magic. It is a tiny off-center weight spinning inside a motor, turning rotation into a shake you can feel.\n\n#Tech #Smartphones #Gadgets #Shorts",
+      "seconds": 62,
+      "warning": "",
+      "source_url": "",
+      "checked_at": 1798077366.675119,
+      "publication_decision": "kept_private",
+      "private_decision_at": 1798077390.4149578,
+      "completed_at": 1798077390.414959
     }
   ],
   "history": [
@@ -1339,7 +1343,8 @@
     "Magnetic 240W USB‑PD Fast Charging: How the New Connectors Work",
     "The Magnetron: Inside Your Microwave’s Powerhouse",
     "The Stove That Stops Boil‑Overs Before They Happen",
-    "How Tiny Bluetooth Speakers Boost Bass with a Pipe"
+    "How Tiny Bluetooth Speakers Boost Bass with a Pipe",
+    "The Secret Behind Your Phone’s Vibration: Eccentric Rotating Mass"
   ],
   "offered": [
     "Hidden Battery Drains: The Truth About Always‑On USB Ports",
