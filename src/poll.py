@@ -193,8 +193,12 @@ def _worker_finished(state):
     if control.get('stop_pending') or control.get('restart_pending'):
         # The old run is now confirmed completed; only now may we archive/reset it.
         try:
-            _, control_folder = common.download_worker_artifact(worker['run_id'])
+            control_result, control_folder = common.download_worker_artifact(worker['run_id'])
             common.merge_worker_usage(control_folder, job.get('_usage_baseline'), worker.get('run_id'))
+            # Preserve a private YouTube upload ID if render finished before Stop/Restart was observed.
+            control_meta = control_result.get('meta') if isinstance(control_result, dict) else None
+            if isinstance(control_meta, dict) and control_meta.get('video_id'):
+                job.update({k: control_meta[k] for k in ('video_id', 'title', 'seconds') if k in control_meta})
             shutil.rmtree(control_folder, ignore_errors=True)
         except Exception as control_error:
             log('Не удалось забрать artifact остановленного worker:', repr(control_error))
