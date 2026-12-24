@@ -130,6 +130,8 @@ def _notify_queue_finished(state):
 
 
 def _start_next(state):
+    if state.get('control', {}).get('dispatch_uncertain'):
+        return
     if state.get('control', {}).get('stopped') or state.get('worker') or state.get('current'):
         return
     if not state.get('queue'):
@@ -150,13 +152,14 @@ def _start_next(state):
     except Exception:
         job['status'] = 'failed'
         job['error'] = traceback.format_exc()[-5000:]
-        # Dispatch did not complete: return topic to deferred so it is not falsely marked used.
-        send_topics.set_topic_status(state, job['topic'], 'deferred')
-        state['current'] = None
-        state['queue'].insert(0, job)
+        # Dispatch can time out after GitHub accepted workflow_dispatch. Keep a blocking
+        # uncertain state rather than risk starting a second worker or falsely marking topic used.
+        job['status'] = 'dispatch_uncertain'
+        job['generation_started'] = False
+        state.setdefault('control', {})['dispatch_uncertain'] = True
         save_state(state)
-        common.persist('queue: dispatch failed; topic deferred')
-        tg.send('Не удалось запустить worker. Тема возвращена в очередь и не считается использованной:' + NL + job['error'][-1500:])
+        common.persist('queue: dispatch outcome uncertain')
+        tg.send('GitHub не подтвердил ID запуска worker. Запуск мог быть принят, поэтому я не запускаю повторно и не помечаю тему использованной. Проверьте Actions → worker. До выяснения новый worker не будет запущен. ' + job['error'][-1000:])
 
 
 def _worker_finished(state):
