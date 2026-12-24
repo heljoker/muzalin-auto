@@ -1,27 +1,26 @@
 {
   "version": 3,
   "tg_offset": 207837980,
-  "current": null,
+  "current": {
+    "id": "a2ed60ceffda",
+    "kind": "short",
+    "topic": {
+      "title": "The Stove That Stops Boil‑Overs Before They Happen",
+      "angle": "A built‑in optical sensor watches your pot and automatically lowers the heat the moment water starts to bubble over.",
+      "why_now": "Samsung just teased this smart‑stove ahead of CES 2027, sparking huge buzz.",
+      "visual_idea": "Modern kitchen with a sleek stove, close‑up of a pot bubbling, overlay graphics showing a sensor detecting rise and heat dial dropping.",
+      "kind": "news",
+      "source_url": "https://www.theverge.com/tech/1062091/samsung-induction-cooktop-ces-boiling-alert-sensor-vibration",
+      "source_title": "Samsung’s new stove will watch your pot so it doesn’t boil over",
+      "source_summary": "Ahead of CES 2027 getting underway in about two weeks, Samsung has teased some of the announcements it plans to make at the show. In addition to a teaser for the \"next era of TV\" it shared earlier this week, Samsung announced a new induction cooktop that will ensure a pot doesn't accidentally boil over […]"
+    },
+    "status": "queued_draft",
+    "created": 1798075853.9125862,
+    "script_revision": 0,
+    "generation_started": true
+  },
   "proposal": null,
   "queue": [
-    {
-      "id": "a2ed60ceffda",
-      "kind": "short",
-      "topic": {
-        "title": "The Stove That Stops Boil‑Overs Before They Happen",
-        "angle": "A built‑in optical sensor watches your pot and automatically lowers the heat the moment water starts to bubble over.",
-        "why_now": "Samsung just teased this smart‑stove ahead of CES 2027, sparking huge buzz.",
-        "visual_idea": "Modern kitchen with a sleek stove, close‑up of a pot bubbling, overlay graphics showing a sensor detecting rise and heat dial dropping.",
-        "kind": "news",
-        "source_url": "https://www.theverge.com/tech/1062091/samsung-induction-cooktop-ces-boiling-alert-sensor-vibration",
-        "source_title": "Samsung’s new stove will watch your pot so it doesn’t boil over",
-        "source_summary": "Ahead of CES 2027 getting underway in about two weeks, Samsung has teased some of the announcements it plans to make at the show. In addition to a teaser for the \"next era of TV\" it shared earlier this week, Samsung announced a new induction cooktop that will ensure a pot doesn't accidentally boil over […]"
-      },
-      "status": "queued_draft",
-      "created": 1798075853.9125862,
-      "script_revision": 0,
-      "generation_started": false
-    },
     {
       "id": "eabc45005eb3",
       "kind": "short",
@@ -1165,56 +1164,56 @@
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798075823.6355035
+      "updated": 1798075855.6204662
     },
     {
       "title": "Meta's Muses: AI Agents That Can Chat With Each Other",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798075823.6355226
+      "updated": 1798075855.6204817
     },
     {
       "title": "The One PC Part You Can Reuse Forever: The Power Supply",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798075823.6355412
+      "updated": 1798075855.6204991
     },
     {
       "title": "SpaceX’s Double Catch: How Both Starship Stages Landed Mid‑Air",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798075823.635574
+      "updated": 1798075855.6205325
     },
     {
       "title": "The Tiny Grid That Holds a World: Inside a QR Code",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798075823.635601
+      "updated": 1798075855.6205585
     },
     {
       "title": "How Your Phone’s Proximity Sensor Knows When It’s Near Your Face",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798075823.6356347
+      "updated": 1798075855.6205916
     },
     {
       "title": "The Hidden Reason Your Ethernet Speed Slows – Cat5e vs Cat6",
       "angle": "The cable’s category determines bandwidth, shielding, and crosstalk, which directly caps your internet speed.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798075823.635949
+      "updated": 1798075855.6209269
     },
     {
       "title": "Wi‑Fi 6E Explained: Unlocking the 6 GHz Frontier for Faster Homes",
       "angle": "Describes the new 6 GHz spectrum, how it reduces congestion, the hardware changes in routers and devices, and real‑world performance gains for streaming and gaming.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798075823.635992
+      "updated": 1798075855.6209693
     },
     {
       "title": "How USB‑C chargers negotiate power with your phone",
@@ -1232,7 +1231,7 @@
       "title": "Code by humming? Inside the $99 vibe‑codable phone",
       "angle": "Explains how the new Violet Phone lets you program apps just by tapping rhythmic vibrations, turning music into code.",
       "status": "used",
-      "updated": 1798075823.6360476
+      "updated": 1798075855.6210237
     },
     {
       "title": "Electric Kettle Secrets: Fast Boil, Auto‑Off, and Energy Efficiency",
@@ -1250,7 +1249,7 @@
       "title": "Inside QD‑OLED: Why Samsung’s 2027 TVs Are So Bright",
       "angle": "Explaining the quantum‑dot layer that lets QD‑OLED reach 5,200 nits and why it matters for HDR home TV.",
       "status": "used",
-      "updated": 1798075823.635713
+      "updated": 1798075855.6206846
     },
     {
       "title": "Samsung One UI 9’s Hidden AI Network Guard: Silent App Isolation",
@@ -1268,7 +1267,7 @@
       "title": "Magnetic 240W USB‑PD Fast Charging: How the New Connectors Work",
       "angle": "Explains the engineering behind magnetic 240‑watt USB‑PD chargers, from magnetic latch to power‑delivery negotiation.",
       "status": "used",
-      "updated": 1798075823.6358156
+      "updated": 1798075855.6207733
     },
     {
       "title": "How Your Phone’s Tiny Gyroscope Keeps It Level",
@@ -1280,7 +1279,13 @@
       "title": "The Magnetron: Inside Your Microwave’s Powerhouse",
       "angle": "A magnetron converts electricity into microwaves using a spinning electron stream and resonant cavities, heating food from the inside out.",
       "status": "used",
-      "updated": 1798075823.635912
+      "updated": 1798075855.6208901
+    },
+    {
+      "title": "The Stove That Stops Boil‑Overs Before They Happen",
+      "angle": "A built‑in optical sensor watches your pot and automatically lowers the heat the moment water starts to bubble over.",
+      "status": "used",
+      "updated": 1798075855.621121
     }
   ],
   "control": {
