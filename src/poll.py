@@ -204,13 +204,19 @@ def _recover_upload_from_youtube(state, job, worker, reason):
     job['recovery_note'] = reason
     state['worker'] = None
     save_state(state)
-    common.persist('video: recovered orphan upload from YouTube metadata')
+    try:
+        common.persist('video: recovered orphan upload from YouTube metadata')
+    except Exception as persist_error:
+        log('Не удалось сразу сохранить восстановленный YouTube ID:', repr(persist_error))
     buttons = [[{'text': '🌐 Опубликовать', 'callback_data': 'publish:' + job['id']}],
                [{'text': '🔒 Оставить приватным', 'callback_data': 'keep_private:' + job['id']}]]
-    tg.send('Найдена приватная загрузка YouTube по маркеру задания. Превью artifact недоступен, но видео сохранено.' + NL +
-            'Название: ' + str(job.get('title', '')) + NL +
-            'YouTube Studio: ' + yt.studio_url(job['video_id']) + NL +
-            'Причина восстановления: ' + reason, buttons)
+    try:
+        tg.send('Найдена приватная загрузка YouTube по маркеру задания. Превью artifact недоступен, но видео сохранено.' + NL +
+                'Название: ' + str(job.get('title', '')) + NL +
+                'YouTube Studio: ' + yt.studio_url(job['video_id']) + NL +
+                'Причина восстановления: ' + reason, buttons)
+    except Exception as send_error:
+        log('Не удалось отправить уведомление о восстановленном видео:', repr(send_error))
     return True
 
 def _worker_finished(state):
