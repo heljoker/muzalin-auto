@@ -46,39 +46,39 @@ def _default_state():
 
 def load_state():
     state = _default_state()
-    if STATE_FILE.exists():
+    if not STATE_FILE.exists():
+        return state
+    try:
+        raw = json.loads(STATE_FILE.read_text(encoding='utf-8'))
+        if not isinstance(raw, dict):
+            raise ValueError('корневое значение state.json должно быть объектом')
+        version = int(raw.get('version', 1))
+        if version > STATE_VERSION:
+            raise ValueError('версия state.json %d новее поддерживаемой %d' % (version, STATE_VERSION))
+        state.update(raw)
+        list_fields = ('queue', 'completed', 'history', 'offered', 'topic_registry', 'legacy_jobs')
+        for key in list_fields:
+            if not isinstance(state.get(key), list):
+                raise ValueError('поле %s должно быть списком' % key)
+        for key in ('current', 'proposal', 'worker', 'edit_buffer'):
+            if state.get(key) is not None and not isinstance(state.get(key), dict):
+                raise ValueError('поле %s должно быть объектом или null' % key)
+        if not isinstance(state.get('control'), dict):
+            raise ValueError('поле control должно быть объектом')
+        if not isinstance(state.get('tg_offset'), int) or state['tg_offset'] < 0:
+            raise ValueError('поле tg_offset должно быть неотрицательным целым числом')
+        state['control'].setdefault('stopped', False)
+        state['version'] = STATE_VERSION
+        return state
+    except (ValueError, OSError, TypeError) as exc:
+        # Fail closed: never replace an unreadable state with an empty default state.
+        backup = STATE_FILE.with_name('state.corrupt.%d.json' % int(time.time()))
         try:
-            raw = json.loads(STATE_FILE.read_text(encoding='utf-8'))
-            if isinstance(raw, dict):
-                state.update(raw)
-        except (ValueError, OSError) as e:
-            # Не затираем повреждённый файл молча: сохраняем его для диагностики.
-            backup = STATE_FILE.with_name('state.corrupt.%d.json' % int(time.time()))
-            try:
-                STATE_FILE.replace(backup)
-            except OSError:
-                pass
-            log('state.json повреждён; резервная копия:', str(backup), repr(e))
-    state.setdefault('proposal', None)
-    if not isinstance(state.get('queue'), list):
-        state['queue'] = []
-    if not isinstance(state.get('completed'), list):
-        state['completed'] = []
-    if not isinstance(state.get('history'), list):
-        state['history'] = []
-    if not isinstance(state.get('offered'), list):
-        state['offered'] = []
-    if not isinstance(state.get('topic_registry'), list):
-        state['topic_registry'] = []
-    if not isinstance(state.get('control'), dict):
-        state['control'] = {'stopped': False}
-    state['control'].setdefault('stopped', False)
-    state.setdefault('worker', None)
-    state.setdefault('edit_buffer', None)
-    if not isinstance(state.get('legacy_jobs'), list):
-        state['legacy_jobs'] = []
-    state['version'] = STATE_VERSION
-    return state
+            STATE_FILE.replace(backup)
+        except OSError:
+            backup = STATE_FILE
+        log('state.json не прошёл проверку; работа остановлена, файл сохранён:', str(backup), repr(exc))
+        raise RuntimeError('state.json повреждён или несовместим. Автоматическое продолжение остановлено, чтобы не потерять очередь и историю. Восстановите корректную версию из Git и перезапустите coordinator.') from exc
 
 
 def save_state(state):

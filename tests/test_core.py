@@ -50,6 +50,30 @@ class StateTests(unittest.TestCase):
         self.assertIsNone(state['proposal'])
         self.assertEqual(state['topic_registry'], [])
 
+
+    def test_corrupt_state_fails_closed_without_silent_reset(self):
+        old = common.STATE_FILE
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                common.STATE_FILE = Path(td) / 'state.json'
+                common.STATE_FILE.write_text('{broken json', encoding='utf-8')
+                with self.assertRaises(RuntimeError):
+                    common.load_state()
+                self.assertTrue(any(Path(td).glob('state.corrupt.*.json')))
+        finally:
+            common.STATE_FILE = old
+
+    def test_future_state_version_fails_closed(self):
+        old = common.STATE_FILE
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                common.STATE_FILE = Path(td) / 'state.json'
+                common.STATE_FILE.write_text(json.dumps({'version': common.STATE_VERSION + 1}), encoding='utf-8')
+                with self.assertRaises(RuntimeError):
+                    common.load_state()
+        finally:
+            common.STATE_FILE = old
+
     def test_atomic_save_and_load(self):
         old = common.STATE_FILE
         try:
