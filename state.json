@@ -14,8 +14,6 @@
     "created": 1798075853.9125936,
     "script_revision": 1,
     "generation_started": true,
-    "worker_mode": "render",
-    "updated": 1798077280.611475,
     "draft": {
       "title": "The Tiny Off-Center Weight Behind Your Phone’s Buzz",
       "description": "That buzz in your pocket is not magic. It is a tiny off-center weight spinning inside a motor, turning rotation into a shake you can feel.\n\n#Tech #Smartphones #Gadgets #Shorts",
@@ -84,15 +82,12 @@
       "Many newer phones also use linear haptic motors for sharper feedback; verify through teardowns and manufacturer specifications or support pages.",
       "Phone vibration provides silent alerts without looking at the screen; verify with smartphone user manuals and accessibility or notification settings documentation."
     ],
-    "voice_artifact_run_id": 51486413618,
-    "voice_seconds": 62.14,
     "video_id": "R1M8zzyQl8c",
     "title": "The Tiny Off-Center Weight Behind Your Phone’s Buzz",
     "description": "That buzz in your pocket is not magic. It is a tiny off-center weight spinning inside a motor, turning rotation into a shake you can feel.\n\n#Tech #Smartphones #Gadgets #Shorts",
     "seconds": 62,
     "warning": "",
     "source_url": "",
-    "artifact_run_id": 51486639062,
     "checked_at": 1798077366.675119
   },
   "proposal": null,
