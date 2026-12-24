@@ -10,7 +10,7 @@
       "why_now": "JBl mini speakers are trending with over 390 k views per hour, showing massive interest in pocket‑size sound tricks.",
       "visual_idea": "Close‑up of a compact Bluetooth speaker, cutaway revealing a narrow pipe, animated sound waves traveling through the pipe, and a bass frequency meter rising."
     },
-    "status": "worker_voice",
+    "status": "queued_render",
     "created": 1798075853.9125917,
     "script_revision": 1,
     "generation_started": true,
@@ -81,7 +81,9 @@
       "The resonant frequency of a tube depends on its length and diameter, allowing designers to tune the pipe for bass boost; calculations can be checked against standard acoustic resonance formulas.",
       "Horns improve impedance matching between a driver and the surrounding air, increasing efficiency; this concept is documented in audio engineering references.",
       "Horn‑loaded designs allow small drivers to move more air without larger magnets, a fact demonstrated in comparative speaker designs and engineering articles."
-    ]
+    ],
+    "voice_artifact_run_id": 51484144079,
+    "voice_seconds": 62.15
   },
   "proposal": null,
   "queue": [
@@ -1448,12 +1450,7 @@
     "queue_active": true,
     "queue_finished_notified": false
   },
-  "worker": {
-    "run_id": 51484144079,
-    "job_id": "eabc45005eb3",
-    "mode": "voice",
-    "started": 1798076286.7501776
-  },
+  "worker": null,
   "sched_done": "2026-12-23",
   "edit_buffer": null,
   "legacy_jobs": [
