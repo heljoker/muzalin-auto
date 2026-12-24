@@ -1,23 +1,22 @@
 {
   "version": 3,
   "tg_offset": 207837982,
-  "current": null,
+  "current": {
+    "id": "eabc45005eb3",
+    "kind": "short",
+    "topic": {
+      "title": "How Tiny Bluetooth Speakers Boost Bass with a Pipe",
+      "angle": "A tiny resonant pipe acts like a miniature horn, turning a small driver’s weak low‑frequency output into surprisingly deep bass.",
+      "why_now": "JBl mini speakers are trending with over 390 k views per hour, showing massive interest in pocket‑size sound tricks.",
+      "visual_idea": "Close‑up of a compact Bluetooth speaker, cutaway revealing a narrow pipe, animated sound waves traveling through the pipe, and a bass frequency meter rising."
+    },
+    "status": "queued_draft",
+    "created": 1798075853.9125917,
+    "script_revision": 0,
+    "generation_started": true
+  },
   "proposal": null,
   "queue": [
-    {
-      "id": "eabc45005eb3",
-      "kind": "short",
-      "topic": {
-        "title": "How Tiny Bluetooth Speakers Boost Bass with a Pipe",
-        "angle": "A tiny resonant pipe acts like a miniature horn, turning a small driver’s weak low‑frequency output into surprisingly deep bass.",
-        "why_now": "JBl mini speakers are trending with over 390 k views per hour, showing massive interest in pocket‑size sound tricks.",
-        "visual_idea": "Close‑up of a compact Bluetooth speaker, cutaway revealing a narrow pipe, animated sound waves traveling through the pipe, and a bass frequency meter rising."
-      },
-      "status": "queued_draft",
-      "created": 1798075853.9125917,
-      "script_revision": 0,
-      "generation_started": false
-    },
     {
       "id": "f642d1966cfe",
       "kind": "short",
@@ -1244,56 +1243,56 @@
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798075855.6204662
+      "updated": 1798076217.772798
     },
     {
       "title": "Meta's Muses: AI Agents That Can Chat With Each Other",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798075855.6204817
+      "updated": 1798076217.7728515
     },
     {
       "title": "The One PC Part You Can Reuse Forever: The Power Supply",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798075855.6204991
+      "updated": 1798076217.772869
     },
     {
       "title": "SpaceX’s Double Catch: How Both Starship Stages Landed Mid‑Air",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798075855.6205325
+      "updated": 1798076217.7729034
     },
     {
       "title": "The Tiny Grid That Holds a World: Inside a QR Code",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798075855.6205585
+      "updated": 1798076217.77293
     },
     {
       "title": "How Your Phone’s Proximity Sensor Knows When It’s Near Your Face",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798075855.6205916
+      "updated": 1798076217.772963
     },
     {
       "title": "The Hidden Reason Your Ethernet Speed Slows – Cat5e vs Cat6",
       "angle": "The cable’s category determines bandwidth, shielding, and crosstalk, which directly caps your internet speed.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798075855.6209269
+      "updated": 1798076217.7733643
     },
     {
       "title": "Wi‑Fi 6E Explained: Unlocking the 6 GHz Frontier for Faster Homes",
       "angle": "Describes the new 6 GHz spectrum, how it reduces congestion, the hardware changes in routers and devices, and real‑world performance gains for streaming and gaming.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798075855.6209693
+      "updated": 1798076217.773406
     },
     {
       "title": "How USB‑C chargers negotiate power with your phone",
@@ -1311,7 +1310,7 @@
       "title": "Code by humming? Inside the $99 vibe‑codable phone",
       "angle": "Explains how the new Violet Phone lets you program apps just by tapping rhythmic vibrations, turning music into code.",
       "status": "used",
-      "updated": 1798075855.6210237
+      "updated": 1798076217.7734601
     },
     {
       "title": "Electric Kettle Secrets: Fast Boil, Auto‑Off, and Energy Efficiency",
@@ -1329,7 +1328,7 @@
       "title": "Inside QD‑OLED: Why Samsung’s 2027 TVs Are So Bright",
       "angle": "Explaining the quantum‑dot layer that lets QD‑OLED reach 5,200 nits and why it matters for HDR home TV.",
       "status": "used",
-      "updated": 1798075855.6206846
+      "updated": 1798076217.7730436
     },
     {
       "title": "Samsung One UI 9’s Hidden AI Network Guard: Silent App Isolation",
@@ -1347,7 +1346,7 @@
       "title": "Magnetic 240W USB‑PD Fast Charging: How the New Connectors Work",
       "angle": "Explains the engineering behind magnetic 240‑watt USB‑PD chargers, from magnetic latch to power‑delivery negotiation.",
       "status": "used",
-      "updated": 1798075855.6207733
+      "updated": 1798076217.7731333
     },
     {
       "title": "How Your Phone’s Tiny Gyroscope Keeps It Level",
@@ -1359,13 +1358,19 @@
       "title": "The Magnetron: Inside Your Microwave’s Powerhouse",
       "angle": "A magnetron converts electricity into microwaves using a spinning electron stream and resonant cavities, heating food from the inside out.",
       "status": "used",
-      "updated": 1798075855.6208901
+      "updated": 1798076217.7732296
     },
     {
       "title": "The Stove That Stops Boil‑Overs Before They Happen",
       "angle": "A built‑in optical sensor watches your pot and automatically lowers the heat the moment water starts to bubble over.",
       "status": "used",
-      "updated": 1798075855.621121
+      "updated": 1798076217.7733276
+    },
+    {
+      "title": "How Tiny Bluetooth Speakers Boost Bass with a Pipe",
+      "angle": "A tiny resonant pipe acts like a miniature horn, turning a small driver’s weak low‑frequency output into surprisingly deep bass.",
+      "status": "used",
+      "updated": 1798076217.7735612
     }
   ],
   "control": {
