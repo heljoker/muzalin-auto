@@ -177,6 +177,26 @@ class QueueFlowTests(unittest.TestCase):
         poll.on_callback(self.callback('finish_edit:job1'), {}, state)
         self.assertEqual(state['current']['captured_edit'], 'First part\nSecond part')
 
+    def test_stop_keeps_worker_reference_until_actions_completion(self):
+        state = common._default_state()
+        state['current'] = {'id': 'job1', 'status': 'worker_render', 'topic': {'title': 'Topic'}}
+        state['worker'] = {'run_id': 77, 'job_id': 'job1', 'mode': 'render'}
+        poll._stop(state)
+        self.assertTrue(state['control']['stopped'])
+        self.assertTrue(state['control']['stop_pending'])
+        self.assertEqual(state['worker']['run_id'], 77)
+        self.assertEqual(state['current']['id'], 'job1')
+
+    def test_restart_with_worker_waits_for_actions_completion(self):
+        state = common._default_state()
+        state['current'] = {'id': 'job1', 'status': 'worker_render', 'topic': {'title': 'Topic'}}
+        state['worker'] = {'run_id': 78, 'job_id': 'job1', 'mode': 'render'}
+        poll._restart(state, {})
+        self.assertTrue(state['control']['stopped'])
+        self.assertTrue(state['control']['restart_pending'])
+        self.assertEqual(state['worker']['run_id'], 78)
+        self.assertEqual(state['current']['id'], 'job1')
+
     def test_stop_persists_block_flag(self):
         state = common._default_state()
         poll._stop(state)

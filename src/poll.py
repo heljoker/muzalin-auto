@@ -136,19 +136,27 @@ def _start_next(state):
         _notify_queue_finished(state)
         return
     job = state['queue'].pop(0)
-    job['generation_started'] = True
-    send_topics.set_topic_status(state, job['topic'], 'used')
+    job['generation_started'] = False
     state['current'] = job
     save_state(state)
-    common.persist('queue: next job')
+    common.persist('queue: dispatch intent')
     try:
-        _start_worker(state, job, 'draft')
+        if not _start_worker(state, job, 'draft'):
+            raise RuntimeError('Worker не был запущен: coordinator занят или остановлен')
+        job['generation_started'] = True
+        send_topics.set_topic_status(state, job['topic'], 'used')
+        save_state(state)
+        common.persist('queue: worker started; topic used')
     except Exception:
         job['status'] = 'failed'
         job['error'] = traceback.format_exc()[-5000:]
+        # Dispatch did not complete: return topic to deferred so it is not falsely marked used.
+        send_topics.set_topic_status(state, job['topic'], 'deferred')
+        state['current'] = None
+        state['queue'].insert(0, job)
         save_state(state)
-        common.persist('queue: dispatch failed')
-        tg.send('Не удалось запустить генерацию сценария. Задание сохранено как ошибка:' + NL + job['error'][-1500:])
+        common.persist('queue: dispatch failed; topic deferred')
+        tg.send('Не удалось запустить worker. Тема возвращена в очередь и не считается использованной:' + NL + job['error'][-1500:])
 
 
 def _worker_finished(state):
@@ -177,6 +185,38 @@ def _worker_finished(state):
         state['worker'] = None
         save_state(state)
         common.persist('worker: orphan cleared')
+        return
+    control = state.setdefault('control', {})
+    if control.get('stop_pending') or control.get('restart_pending'):
+        # The old run is now confirmed completed; only now may we archive/reset it.
+        try:
+            _, control_folder = common.download_worker_artifact(worker['run_id'])
+            common.merge_worker_usage(control_folder, job.get('_usage_baseline'), worker.get('run_id'))
+            shutil.rmtree(control_folder, ignore_errors=True)
+        except Exception as control_error:
+            log('Не удалось забрать artifact остановленного worker:', repr(control_error))
+        restarting = bool(control.get('restart_pending'))
+        _archive_active_work(state, 'archived_on_restart' if restarting else 'stopped_by_user')
+        state['worker'] = None
+        control.pop('stop_pending', None)
+        control.pop('restart_pending', None)
+        control.pop('resume_pending', None)
+        control['queue_active'] = False
+        control['queue_finished_notified'] = False
+        if restarting:
+            control['stopped'] = False
+            control['restarted_at'] = time.time()
+        else:
+            control['stopped'] = True
+        save_state(state)
+        common.persist('control: worker completion confirmed')
+        if restarting:
+            checks = _health_check(load_config())
+            report = NL.join(('OK' if ok else 'FAIL') + ' ' + name + ': ' + detail for name, ok, detail in checks)
+            tg.send('Старый worker завершён. Новый чистый цикл готов. Старые незавершённые задания не восстанавливаются; приватные видео сохранены.' + NL + report +
+                    NL + 'Выберите «▶ Шортс сейчас» или «▶ Длинное видео сейчас».')
+        else:
+            tg.send('Worker завершён, остановка подтверждена. Текущая задача и очередь очищены; приватные видео сохранены. Нажмите «Рестарт» для нового цикла.')
         return
     if conclusion != 'success':
         try:
@@ -550,37 +590,49 @@ def _archive_active_work(state, reason):
 
 
 def _stop(state):
-    worker = state.get('worker')
-    cancelled = common.cancel_worker(worker.get('run_id')) if worker else True
-    _archive_active_work(state, 'stopped_by_user')
     control = state.setdefault('control', {})
     control['stopped'] = True
     control['stopped_at'] = time.time()
     control['queue_active'] = False
     control['queue_finished_notified'] = False
+    worker = state.get('worker')
+    if worker:
+        # API cancellation is asynchronous. Keep worker/current until Actions confirms completion.
+        control['stop_pending'] = True
+        cancelled = common.cancel_worker(worker.get('run_id'))
+        save_state(state)
+        common.persist('control: stop requested')
+        tg.send('Запрошена остановка worker. GitHub Actions ещё должен подтвердить завершение; до этого текущая задача и run_id сохраняются, новый worker не запускается. Уже загруженные видео не удаляются. После подтверждения остановки можно нажать «Рестарт». ' +
+                 ('Запрос отмены принят API.' if cancelled else 'Не удалось подтвердить запрос отмены; coordinator продолжит отслеживать worker.'))
+        return
+    _archive_active_work(state, 'stopped_by_user')
+    control.pop('stop_pending', None)
     save_state(state)
-    persisted = True
-    try:
-        common.persist('control: stopped and reset')
-    except Exception as e:
-        persisted = False
-        log('Не удалось подтвердить сохранение Stop:', repr(e))
-    message = 'Остановка выполнена: текущая задача, очередь и предложение тем сброшены в начало. '
-    message += 'Активный worker отменён. ' if worker and cancelled else ('Не удалось подтвердить отмену worker; проверьте Actions. ' if worker else '')
-    message += 'Все уже загруженные видео сохранены приватными; удаление не выполнялось. '
-    message += 'Флаги остановки сохранены.' if persisted else 'ВНИМАНИЕ: Git не подтвердил сохранение состояния.'
-    message += ' Нажмите «Рестарт», чтобы начать новый чистый цикл.'
-    tg.send(message)
+    common.persist('control: stopped and reset')
+    tg.send('Остановка выполнена. Текущая задача и очередь сброшены; загруженные видео сохранены приватными. Нажмите «Рестарт» для нового чистого цикла.')
+
 
 
 def _restart(state, cfg):
+    control = state.setdefault('control', {})
     worker = state.get('worker')
     if worker:
-        common.cancel_worker(worker.get('run_id'))
+        # Do not clear the run or dispatch a new one until cancellation is observed as completed.
+        control['stopped'] = True
+        control['restart_pending'] = True
+        control['stop_pending'] = False
+        control['restart_requested_at'] = time.time()
+        cancelled = common.cancel_worker(worker.get('run_id'))
+        save_state(state)
+        common.persist('control: restart requested; waiting for worker')
+        tg.send('Запрошен чистый рестарт. Сначала ожидаю фактического завершения старого worker в GitHub Actions; параллельная генерация не запускается. ' +
+                 ('Запрос отмены принят API.' if cancelled else 'Запрос отмены не подтверждён; продолжаю отслеживание старого worker.'))
+        return
     _archive_active_work(state, 'archived_on_restart')
-    control = state.setdefault('control', {})
     control['stopped'] = False
     control.pop('resume_pending', None)
+    control.pop('stop_pending', None)
+    control.pop('restart_pending', None)
     control['queue_active'] = False
     control['queue_finished_notified'] = False
     control['restarted_at'] = time.time()
@@ -590,6 +642,7 @@ def _restart(state, cfg):
     report = NL.join(('OK' if ok else 'FAIL') + ' ' + name + ': ' + detail for name, ok, detail in checks)
     tg.send('Запущен новый чистый цикл. Старые незавершённые задания не восстанавливаются; приватные видео сохранены. Проверка сервисов:' + NL + report + NL +
             'Выберите «▶ Шортс сейчас» или «▶ Длинное видео сейчас».')
+
 
 
 def on_message(msg, cfg, state):
