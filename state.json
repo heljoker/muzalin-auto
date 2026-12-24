@@ -1,12 +1,13 @@
 {
   "version": 3,
-  "tg_offset": 207837979,
+  "tg_offset": 207837980,
   "current": null,
-  "proposal": {
-    "id": "7916c0c08d1f",
-    "kind": "short",
-    "topics": [
-      {
+  "proposal": null,
+  "queue": [
+    {
+      "id": "a2ed60ceffda",
+      "kind": "short",
+      "topic": {
         "title": "The Stove That Stops Boil‑Overs Before They Happen",
         "angle": "A built‑in optical sensor watches your pot and automatically lowers the heat the moment water starts to bubble over.",
         "why_now": "Samsung just teased this smart‑stove ahead of CES 2027, sparking huge buzz.",
@@ -16,28 +17,40 @@
         "source_title": "Samsung’s new stove will watch your pot so it doesn’t boil over",
         "source_summary": "Ahead of CES 2027 getting underway in about two weeks, Samsung has teased some of the announcements it plans to make at the show. In addition to a teaser for the \"next era of TV\" it shared earlier this week, Samsung announced a new induction cooktop that will ensure a pot doesn't accidentally boil over […]"
       },
-      {
+      "status": "queued_draft",
+      "created": 1798075853.9125862,
+      "script_revision": 0,
+      "generation_started": false
+    },
+    {
+      "id": "eabc45005eb3",
+      "kind": "short",
+      "topic": {
         "title": "How Tiny Bluetooth Speakers Boost Bass with a Pipe",
         "angle": "A tiny resonant pipe acts like a miniature horn, turning a small driver’s weak low‑frequency output into surprisingly deep bass.",
         "why_now": "JBl mini speakers are trending with over 390 k views per hour, showing massive interest in pocket‑size sound tricks.",
         "visual_idea": "Close‑up of a compact Bluetooth speaker, cutaway revealing a narrow pipe, animated sound waves traveling through the pipe, and a bass frequency meter rising."
       },
-      {
+      "status": "queued_draft",
+      "created": 1798075853.9125917,
+      "script_revision": 0,
+      "generation_started": false
+    },
+    {
+      "id": "f642d1966cfe",
+      "kind": "short",
+      "topic": {
         "title": "The Secret Behind Your Phone’s Vibration: Eccentric Rotating Mass",
         "angle": "A tiny off‑center weight spins inside the motor, creating the familiar buzz that lets you feel alerts without looking at the screen.",
         "why_now": "New smartphones tout upgraded haptic feedback, making users curious about how the tiny vibration actually works.",
         "visual_idea": "Smartphone on a table receiving a notification, macro shot of the internal vibration motor, animated diagram of the off‑center mass rotating and shaking the phone."
-      }
-    ],
-    "selected": [
-      0,
-      1,
-      2
-    ],
-    "resolved": [],
-    "created": 1798075825.3538222
-  },
-  "queue": [],
+      },
+      "status": "queued_draft",
+      "created": 1798075853.9125936,
+      "script_revision": 0,
+      "generation_started": false
+    }
+  ],
   "completed": [
     {
       "id": "eed52e64e3d4",
@@ -1275,7 +1288,7 @@
     "stopped_at": 1798027411.5951755,
     "restarted_at": 1798027426.971395,
     "queue_active": true,
-    "queue_finished_notified": true
+    "queue_finished_notified": false
   },
   "worker": null,
   "sched_done": "2026-12-23",
