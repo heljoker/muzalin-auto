@@ -1,24 +1,22 @@
 {
   "version": 3,
   "tg_offset": 207837984,
-  "current": null,
+  "current": {
+    "id": "f642d1966cfe",
+    "kind": "short",
+    "topic": {
+      "title": "The Secret Behind Your Phone’s Vibration: Eccentric Rotating Mass",
+      "angle": "A tiny off‑center weight spins inside the motor, creating the familiar buzz that lets you feel alerts without looking at the screen.",
+      "why_now": "New smartphones tout upgraded haptic feedback, making users curious about how the tiny vibration actually works.",
+      "visual_idea": "Smartphone on a table receiving a notification, macro shot of the internal vibration motor, animated diagram of the off‑center mass rotating and shaking the phone."
+    },
+    "status": "queued_draft",
+    "created": 1798075853.9125936,
+    "script_revision": 0,
+    "generation_started": true
+  },
   "proposal": null,
-  "queue": [
-    {
-      "id": "f642d1966cfe",
-      "kind": "short",
-      "topic": {
-        "title": "The Secret Behind Your Phone’s Vibration: Eccentric Rotating Mass",
-        "angle": "A tiny off‑center weight spins inside the motor, creating the familiar buzz that lets you feel alerts without looking at the screen.",
-        "why_now": "New smartphones tout upgraded haptic feedback, making users curious about how the tiny vibration actually works.",
-        "visual_idea": "Smartphone on a table receiving a notification, macro shot of the internal vibration motor, animated diagram of the off‑center mass rotating and shaking the phone."
-      },
-      "status": "queued_draft",
-      "created": 1798075853.9125936,
-      "script_revision": 0,
-      "generation_started": false
-    }
-  ],
+  "queue": [],
   "completed": [
     {
       "id": "eed52e64e3d4",
@@ -1321,56 +1319,56 @@
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798076217.772798
+      "updated": 1798076478.41999
     },
     {
       "title": "Meta's Muses: AI Agents That Can Chat With Each Other",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798076217.7728515
+      "updated": 1798076478.4200053
     },
     {
       "title": "The One PC Part You Can Reuse Forever: The Power Supply",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798076217.772869
+      "updated": 1798076478.4200258
     },
     {
       "title": "SpaceX’s Double Catch: How Both Starship Stages Landed Mid‑Air",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798076217.7729034
+      "updated": 1798076478.4200604
     },
     {
       "title": "The Tiny Grid That Holds a World: Inside a QR Code",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798076217.77293
+      "updated": 1798076478.420086
     },
     {
       "title": "How Your Phone’s Proximity Sensor Knows When It’s Near Your Face",
       "angle": "",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798076217.772963
+      "updated": 1798076478.4201186
     },
     {
       "title": "The Hidden Reason Your Ethernet Speed Slows – Cat5e vs Cat6",
       "angle": "The cable’s category determines bandwidth, shielding, and crosstalk, which directly caps your internet speed.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798076217.7733643
+      "updated": 1798076478.4206111
     },
     {
       "title": "Wi‑Fi 6E Explained: Unlocking the 6 GHz Frontier for Faster Homes",
       "angle": "Describes the new 6 GHz spectrum, how it reduces congestion, the hardware changes in routers and devices, and real‑world performance gains for streaming and gaming.",
       "status": "used",
       "source": "legacy_history",
-      "updated": 1798076217.773406
+      "updated": 1798076478.4206529
     },
     {
       "title": "How USB‑C chargers negotiate power with your phone",
@@ -1388,7 +1386,7 @@
       "title": "Code by humming? Inside the $99 vibe‑codable phone",
       "angle": "Explains how the new Violet Phone lets you program apps just by tapping rhythmic vibrations, turning music into code.",
       "status": "used",
-      "updated": 1798076217.7734601
+      "updated": 1798076478.4207067
     },
     {
       "title": "Electric Kettle Secrets: Fast Boil, Auto‑Off, and Energy Efficiency",
@@ -1406,7 +1404,7 @@
       "title": "Inside QD‑OLED: Why Samsung’s 2027 TVs Are So Bright",
       "angle": "Explaining the quantum‑dot layer that lets QD‑OLED reach 5,200 nits and why it matters for HDR home TV.",
       "status": "used",
-      "updated": 1798076217.7730436
+      "updated": 1798076478.4201984
     },
     {
       "title": "Samsung One UI 9’s Hidden AI Network Guard: Silent App Isolation",
@@ -1424,7 +1422,7 @@
       "title": "Magnetic 240W USB‑PD Fast Charging: How the New Connectors Work",
       "angle": "Explains the engineering behind magnetic 240‑watt USB‑PD chargers, from magnetic latch to power‑delivery negotiation.",
       "status": "used",
-      "updated": 1798076217.7731333
+      "updated": 1798076478.4202867
     },
     {
       "title": "How Your Phone’s Tiny Gyroscope Keeps It Level",
@@ -1436,19 +1434,25 @@
       "title": "The Magnetron: Inside Your Microwave’s Powerhouse",
       "angle": "A magnetron converts electricity into microwaves using a spinning electron stream and resonant cavities, heating food from the inside out.",
       "status": "used",
-      "updated": 1798076217.7732296
+      "updated": 1798076478.4203799
     },
     {
       "title": "The Stove That Stops Boil‑Overs Before They Happen",
       "angle": "A built‑in optical sensor watches your pot and automatically lowers the heat the moment water starts to bubble over.",
       "status": "used",
-      "updated": 1798076217.7733276
+      "updated": 1798076478.4204762
     },
     {
       "title": "How Tiny Bluetooth Speakers Boost Bass with a Pipe",
       "angle": "A tiny resonant pipe acts like a miniature horn, turning a small driver’s weak low‑frequency output into surprisingly deep bass.",
       "status": "used",
-      "updated": 1798076217.7735612
+      "updated": 1798076478.4205751
+    },
+    {
+      "title": "The Secret Behind Your Phone’s Vibration: Eccentric Rotating Mass",
+      "angle": "A tiny off‑center weight spins inside the motor, creating the familiar buzz that lets you feel alerts without looking at the screen.",
+      "status": "used",
+      "updated": 1798076478.4208267
     }
   ],
   "control": {
