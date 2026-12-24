@@ -475,8 +475,8 @@ class QueueFlowTests(unittest.TestCase):
         with patch.object(yt, 'client', return_value=fake):
             result = yt.ensure_private('video-public-after-timeout')
         self.assertEqual(result, 'private')
-        self.assertEqual(fake.updated['privacyStatus'], 'private')
-        self.assertTrue(fake.updated['embeddable'])
+        self.assertEqual(fake.api.updated['privacyStatus'], 'private')
+        self.assertTrue(fake.api.updated['embeddable'])
 
     def test_youtube_upload_writes_private_receipt_and_job_marker(self):
         class FakeRequest:
