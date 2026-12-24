@@ -14,8 +14,6 @@
     "created": 1798075853.9125917,
     "script_revision": 1,
     "generation_started": true,
-    "worker_mode": "render",
-    "updated": 1798076367.8885028,
     "draft": {
       "title": "How a Tiny Pipe Turns Pocket Speakers Into Bass Machines",
       "description": "A narrow resonant pipe inside tiny Bluetooth speakers acts like a miniature horn, boosting low‑frequency output far beyond the driver’s size. Learn the acoustic trick that gives pocket‑sized speakers surprisingly deep bass.\n\n#TechExplained #AudioEngineering #GadgetTips #Shorts",
@@ -82,15 +80,12 @@
       "Horns improve impedance matching between a driver and the surrounding air, increasing efficiency; this concept is documented in audio engineering references.",
       "Horn‑loaded designs allow small drivers to move more air without larger magnets, a fact demonstrated in comparative speaker designs and engineering articles."
     ],
-    "voice_artifact_run_id": 51484144079,
-    "voice_seconds": 62.15,
     "video_id": "UBZMS1GaEDc",
     "title": "How a Tiny Pipe Turns Pocket Speakers Into Bass Machines",
     "description": "A narrow resonant pipe inside tiny Bluetooth speakers acts like a miniature horn, boosting low‑frequency output far beyond the driver’s size. Learn the acoustic trick that gives pocket‑sized speakers surprisingly deep bass.\n\n#TechExplained #AudioEngineering #GadgetTips #Shorts",
     "seconds": 62,
     "warning": "",
     "source_url": "",
-    "artifact_run_id": 51484364169,
     "checked_at": 1798076453.5504687
   },
   "proposal": null,
