@@ -154,5 +154,34 @@ class MultiProviderFallbackTests(unittest.TestCase):
                          ['cloudflare', 'requesty', 'openrouter'])
 
 
+    def test_reasoning_is_disabled_or_reduced_for_json_providers(self):
+        expected = {'ok': True}
+        cases = [
+            ({'name': 'cloudflare', 'key': 'cf-test', 'base': 'https://example.test/v1'},
+             '@cf/openai/gpt-oss-120b', {'reasoning_effort': 'low'}),
+            ({'name': 'requesty', 'key': 'rq-test', 'base': 'https://example.test/v1'},
+             'nvidia/nemotron-3.5-lightning-30b-a3b',
+             {'chat_template_kwargs': {'enable_thinking': False}}),
+            ({'name': 'openrouter', 'key': 'or-test', 'base': 'https://example.test/v1'},
+             'openrouter/free',
+             {'chat_template_kwargs': {'enable_thinking': False},
+              'reasoning': {'effort': 'low'}}),
+        ]
+        for provider, model, expected_params in cases:
+            with self.subTest(provider=provider['name']):
+                response = Mock(status_code=200)
+                response.json.return_value = {
+                    'choices': [{'message': {'content': '{"ok": true}'}, 'finish_reason': 'stop'}]
+                }
+                with patch.object(llm, '_spent', return_value=0), \
+                     patch.object(llm, '_spend'), \
+                     patch.object(llm._session, 'post', return_value=response) as post:
+                    result = llm._try_model(provider, model, 'prompt', 0.2, 6000, None)
+                self.assertEqual(result, expected)
+                sent_body = post.call_args.kwargs['json']
+                for key, value in expected_params.items():
+                    self.assertEqual(sent_body.get(key), value)
+
+
 if __name__ == '__main__':
     unittest.main()

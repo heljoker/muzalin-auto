@@ -173,6 +173,14 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
         _spend(p['name'])
         body = {'model': model, 'temperature': temperature, token_key: max_tokens,
                 'messages': [{'role': 'user', 'content': prompt + NL + NL + SUFFIX}]}
+        # Reasoning models otherwise spend the entire completion budget thinking and return no JSON.
+        # Cloudflare GPT-OSS supports the OpenAI reasoning_effort control.
+        if p['name'] == 'cloudflare':
+            body['reasoning_effort'] = 'low'
+        # Nemotron 3.5 defaults to thinking=True; its model card documents this
+        # chat-template switch for direct-answer workloads.
+        if p['name'] in ('requesty', 'openrouter'):
+            body['chat_template_kwargs'] = {'enable_thinking': False}
         if p['name'] == 'openrouter' and reasoning_effort:
             body['reasoning'] = {'effort': 'low'}
         if p['name'] == 'openrouter' and model == 'openrouter/free':
