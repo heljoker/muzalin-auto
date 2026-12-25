@@ -17,7 +17,8 @@ from common import NL
 def _topics_ok(data):
     items = data.get('topics') if isinstance(data, dict) else data
     return (isinstance(items, list) and len(items) == 5 and
-            all(isinstance(t, dict) and t.get('title') and t.get('angle') for t in items))
+            all(isinstance(t, dict) and t.get('title') and t.get('angle') and t.get('visual_idea')
+                and t.get('visual_type', 'realistic') in ('realistic', 'animated', 'infographic') for t in items))
 
 
 def _gather_trends(cfg):
