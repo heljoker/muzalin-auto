@@ -16,7 +16,8 @@ FENCE = chr(96) * 3
 SUFFIX = ('Return ONLY the JSON object, starting with { and ending with }. '
           'No comments, no markdown fences, no explanations.')
 FREE_MODEL_ALLOWLIST = {
-    # The router selects from currently available free models; no stale pinned IDs.
+    # Explicit model IDs only: never query a provider's catalog or risk paid routing.
+    'sambanova': frozenset({'gpt-oss-120b'}),
     'openrouter': frozenset({'openrouter/free'}),
 }
 
