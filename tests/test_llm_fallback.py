@@ -39,10 +39,14 @@ class MultiProviderFallbackTests(unittest.TestCase):
              'models': ['openrouter/free'], 'daily_cap': 40},
         ]}
         expected = {'ok': True}
+        original_ask_provider = llm._ask_provider
+
         def provider_call(provider, *args, **kwargs):
             if provider['name'] == 'sambanova':
-                return llm._ask_provider(provider, *args, **kwargs)
+                # Exercise the real daily-cap guard without issuing an HTTP request.
+                return original_ask_provider(provider, *args, **kwargs)
             return expected
+
         with patch.dict(os.environ, {
             'SAMBANOVA_API_KEY': 'samba-test',
             'OPENROUTER_API_KEY': 'router-test',
