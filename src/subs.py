@@ -9,7 +9,7 @@ def _ts(t):
     s = t % 60
     return '%d:%02d:%05.2f' % (h, m, s)
 
-def build_ass(words, path, width, height, font_size, margin_v, group=3, keywords=None, palette=None):
+def build_ass(words, path, width, height, font_size, margin_v, group=3, keywords=None, palette=None, coral_ranges=None):
     palette = palette or PALETTE
     header = [
         '[Script Info]', 'ScriptType: v4.00+', 'PlayResX: %d' % width, 'PlayResY: %d' % height, '',
@@ -35,7 +35,10 @@ def build_ass(words, path, width, height, font_size, margin_v, group=3, keywords
         for item in g:
             token = item[0]
             clean = ''.join(c for c in token.casefold() if c.isalnum())
-            if clean and clean in {''.join(c for c in term if c.isalnum()) for term in terms}:
+            in_coral_segment = any(float(start) <= float(item[1]) < float(end) for start, end in (coral_ranges or []))
+            if in_coral_segment:
+                token = '{\\c%s&}%s{\\r}' % (ass_colour(palette.get('accent_secondary', palette['accent'])), token)
+            elif clean and clean in {''.join(c for c in term if c.isalnum()) for term in terms}:
                 token = '{\\c%s&}%s{\\r}' % (ass_colour(palette['accent']), token)
             words_out.append(token)
         text = ' '.join(words_out).upper()
