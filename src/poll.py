@@ -908,6 +908,8 @@ def _usage_report():
                                   int(values.get('requests', 0))))
     else:
         lines.append('LLM-токены по этапам: пока нет данных')
+    if 'video_generation' not in stages:
+        lines.append('- video_generation: 0 токенов (в текущем рендере LLM не вызывается)')
     video = data.get('video_usage') or {}
     if video:
         lines.append('Видеоресурсы:')
@@ -1027,7 +1029,9 @@ def on_message(msg, cfg, state):
         tg.send('Система: ' + ('ОСТАНОВЛЕНА' if state.get('control', {}).get('stopped') else 'работает') + NL +
                 'Текущий ролик: ' + (job.get('status') if job else 'нет') + NL +
                 'Очередь: ' + str(len(state.get('queue', []))) + NL +
-                'Worker: ' + (str(worker.get('run_id')) if worker else 'нет') + NL + 'Неопределённый запуск: ' + ('ДА' if state.get('control', {}).get('dispatch_uncertain') else 'нет'))
+                'Worker: ' + (str(worker.get('run_id')) if worker else 'нет') + NL + 'Неопределённый запуск: ' + ('ДА' if state.get('control', {}).get('dispatch_uncertain') else 'нет') + NL +
+                'Стадия последней ошибки: ' + (str(job.get('failed_stage')) if job and job.get('failed_stage') else 'нет') + NL +
+                'Причина: ' + (str(job.get('error', ''))[:350] if job and job.get('error') else 'нет'))
     elif text.startswith('/skip'):
         if job and job.get('status') in ('failed', 'rejected') and not state.get('worker'):
             state['history'].append(job['topic']['title'])
