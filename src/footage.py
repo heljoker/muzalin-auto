@@ -1,17 +1,47 @@
 # Поиск и скачивание видеоклипов на Pixabay (Pexels закрыл выдачу ключей).
+import hashlib
+import json
 import os
+import time
+from pathlib import Path
+
 import requests
 
-from common import env, log
+from common import ROOT, env, log
 from video_providers import VideoAsset, registry, validate_asset
 
 HEADERS = {'User-Agent': 'muzalinAI-bot/1.0'}
+CACHE_DIR = ROOT / '.cache' / 'pixabay'
+CACHE_TTL = 24 * 60 * 60
 _session = requests.Session()
 _session.headers.update(HEADERS)
 
 def _is_vertical(hit):
     v = hit['videos'].get('medium') or hit['videos'].get('small') or {}
     return v.get('height', 0) > v.get('width', 0)
+
+
+def _cached_hits(query, key):
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache_file = CACHE_DIR / (hashlib.sha256(query.casefold().encode('utf-8')).hexdigest() + '.json')
+    try:
+        cached = json.loads(cache_file.read_text(encoding='utf-8'))
+        if time.time() - float(cached.get('saved_at', 0)) < CACHE_TTL and isinstance(cached.get('hits'), list):
+            return cached['hits']
+    except (OSError, ValueError, TypeError):
+        pass
+    if not key:
+        return []
+    try:
+        response = _session.get('https://pixabay.com/api/videos/', timeout=30,
+                                params={'key': key, 'q': query[:100], 'per_page': 30, 'safesearch': 'true'})
+        response.raise_for_status()
+        hits = response.json().get('hits', [])
+        cache_file.write_text(json.dumps({'saved_at': time.time(), 'hits': hits}), encoding='utf-8')
+        return hits
+    except Exception as exc:
+        log('Pixabay недоступен:', repr(exc)[:120])
+        return []
 
 def find_clip(query, orientation, target_width, used):
     provider_name = os.environ.get('VIDEO_PROVIDER', '').strip()
@@ -27,16 +57,7 @@ def find_clip(query, orientation, target_width, used):
     want_vertical = (orientation == 'portrait')
     # Если по точному запросу пусто, пробуем упрощённый и общий
     for q in dict.fromkeys([query, ' '.join(query.split()[:2]), 'technology']):
-        try:
-            r = _session.get('https://pixabay.com/api/videos/', timeout=30,
-                             params={'key': key, 'q': q[:100], 'per_page': 30, 'safesearch': 'true'})
-        except requests.RequestException as e:
-            log('Pixabay недоступен:', repr(e)[:120])
-            continue
-        if r.status_code != 200:
-            log('Pixabay вернул', r.status_code, 'на запрос', q)
-            continue
-        hits = r.json().get('hits', [])
+        hits = _cached_hits(q, key)
         # Клипы нужной ориентации вперёд (сортировка стабильная: порядок популярности внутри групп сохраняется)
         hits.sort(key=lambda h: _is_vertical(h) != want_vertical)
         for h in hits:
