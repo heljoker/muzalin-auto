@@ -92,5 +92,6 @@ visual_style:
 # AI video API подключается только после подтверждения бесплатности и лицензии.
 video_sources:
   ai_provider_enabled: false
+  ai_provider: ''
   stock_provider: pixabay
   graphic_fallback: true
