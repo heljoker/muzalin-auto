@@ -29,13 +29,13 @@ def build_ass(words, path, width, height, font_size, margin_v, group=3, keywords
         groups.append(cur)
     events = []
     for g in groups:
-        terms = {str(k).casefold() for k in (keywords or []) if str(k).strip()}
+        terms = {word for phrase in (keywords or []) for word in str(phrase).casefold().split() if word}
         words_out = []
         for item in g:
             token = item[0]
             clean = ''.join(c for c in token.casefold() if c.isalnum())
-            if clean and any(clean == ''.join(c for c in term.split() if c.isalnum()) for term in terms):
-                token = '{\\\\c%s&}%s{\\\\r}' % (ass_colour(PALETTE['accent']), token)
+            if clean and clean in {''.join(c for c in term if c.isalnum()) for term in terms}:
+                token = '{\\c%s&}%s{\\r}' % (ass_colour(PALETTE['accent']), token)
             words_out.append(token)
         text = ' '.join(words_out).upper()
         events.append('Dialogue: 0,%s,%s,Main,,0,0,0,,%s' % (_ts(g[0][1]), _ts(g[-1][2]), text))
