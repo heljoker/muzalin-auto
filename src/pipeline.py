@@ -322,7 +322,9 @@ def prepare_voice(job, cfg, output_dir):
     scenes = job['draft']['scenes']
     if not _script_roles_ok(scenes):
         raise RuntimeError('Сценарий не соответствует обязательной структуре хуков и финального CTA. Перегенерируйте или отредактируйте сценарий.')
+    set_stage('synthesize_voice')
     audio = tts.synth_scenes(scenes, cfg, out)
+    set_stage('validate_voice_duration')
     audio = tts.enforce_min_duration(job['draft']['scenes'], audio, out, cfg['short']['min_seconds'])
     mid_start = _mid_hook_start(scenes, audio['durs'])
     if not 28.0 <= mid_start <= 32.0:
