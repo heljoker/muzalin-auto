@@ -283,7 +283,9 @@ def _worker_finished(state):
         control.pop('resume_pending', None)
         control['queue_active'] = False
         control['queue_finished_notified'] = False
-        control['stopped'] = True
+        # Stop is a reset, not a persistent pause. Once the worker is confirmed
+        # finished and all active work is archived, a fresh topic may start at once.
+        control['stopped'] = False
         save_state(state)
         common.persist('control: stop completion confirmed')
         tg.send('Worker завершён, остановка подтверждена. Текущая задача и очередь очищены; приватные видео сохранены. Для нового задания выберите «▶ Шортс сейчас» или «▶ Длинное видео сейчас».')
@@ -746,6 +748,9 @@ def _stop(state):
         return
     _archive_active_work(state, 'stopped_by_user')
     control.pop('stop_pending', None)
+    control['stopped'] = False
+    control['queue_active'] = False
+    control['queue_finished_notified'] = False
     save_state(state)
     common.persist('control: stopped and reset')
     tg.send('Остановка выполнена. Текущая задача и очередь сброшены; загруженные видео сохранены приватными. Для нового задания выберите «▶ Шортс сейчас» или «▶ Длинное видео сейчас».')
