@@ -140,10 +140,12 @@ def render_draft(job, cfg, output_dir=None):
     preview = build.make_preview(out, 480)
     script = {'title': d['title'], 'keywords': d.get('keywords', []), 'tags': d.get('tags', []), 'description': description}
     video_id = yt.upload(final, script, cfg, long_description=description, job_id=job.get('id'), receipt_path=out / 'upload_receipt.json', duration_seconds=verified_duration)
+    asset_manifest = json.loads((out / 'asset_manifest.json').read_text(encoding='utf-8')) if (out / 'asset_manifest.json').exists() else []
     return {'video_id': video_id, 'title': d['title'], 'description': description,
             'seconds': round(verified_duration), 'kind': 'long', 'preview_path': str(preview),
             'warning': '',
-            'fact_notes': job.get('fact_notes', []), 'source_url': job['topic'].get('source_url', '')}
+            'fact_notes': job.get('fact_notes', []), 'source_url': job['topic'].get('source_url', ''),
+            'assets': asset_manifest}
 
 
 def render(job, cfg, insert_text=''):
