@@ -250,12 +250,11 @@ def _worker_finished(state):
         common.persist('worker: orphan cleared')
         return
     control = state.setdefault('control', {})
-    if control.get('stop_pending') or control.get('restart_pending'):
-        # The old run is now confirmed completed; only now may we archive/reset it.
+    if control.get('stop_pending'):
+        # Stop is the only control allowed to archive and clear active work.
         try:
             control_result, control_folder = common.download_worker_artifact(worker['run_id'])
             common.merge_worker_usage(control_folder, job.get('_usage_baseline'), worker.get('run_id'))
-            # Prefer the immediate upload receipt: it survives failures after YouTube accepted the video.
             control_receipt = control_folder / 'upload_receipt.json'
             if control_receipt.exists():
                 receipt = json.loads(control_receipt.read_text(encoding='utf-8'))
@@ -267,7 +266,7 @@ def _worker_finished(state):
                     if recovered:
                         job.update(recovered)
                 except Exception as recovery_error:
-                    log('Не удалось выполнить поиск YouTube при Stop/Restart:', repr(recovery_error))
+                    log('Не удалось выполнить поиск YouTube при Stop:', repr(recovery_error))
             control_meta = control_result.get('meta') if isinstance(control_result, dict) else None
             if isinstance(control_meta, dict) and control_meta.get('video_id'):
                 job.update({k: control_meta[k] for k in ('video_id', 'title', 'seconds') if k in control_meta})
@@ -275,30 +274,26 @@ def _worker_finished(state):
         except Exception as control_error:
             log('Не удалось забрать artifact остановленного worker:', repr(control_error))
         if job and not job.get('video_id'):
-            _recover_upload_from_youtube(state, job, worker, 'Stop/Restart при недоступном artifact')
-        restarting = bool(control.get('restart_pending'))
-        _archive_active_work(state, 'archived_on_restart' if restarting else 'stopped_by_user')
+            _recover_upload_from_youtube(state, job, worker, 'Stop при недоступном artifact')
+        _archive_active_work(state, 'stopped_by_user')
         state['worker'] = None
         control.pop('stop_pending', None)
         control.pop('restart_pending', None)
         control.pop('resume_pending', None)
         control['queue_active'] = False
         control['queue_finished_notified'] = False
-        if restarting:
-            control['stopped'] = False
-            control['restarted_at'] = time.time()
-        else:
-            control['stopped'] = True
+        control['stopped'] = True
         save_state(state)
-        common.persist('control: worker completion confirmed')
-        if restarting:
-            checks = _health_check(load_config())
-            report = NL.join(('OK' if ok else 'FAIL') + ' ' + name + ': ' + detail for name, ok, detail in checks)
-            tg.send('Старый worker завершён. Новый чистый цикл готов. Старые незавершённые задания не восстанавливаются; приватные видео сохранены.' + NL + report +
-                    NL + 'Выберите «▶ Шортс сейчас» или «▶ Длинное видео сейчас».')
-        else:
-            tg.send('Worker завершён, остановка подтверждена. Текущая задача и очередь очищены; приватные видео сохранены. Нажмите «Рестарт» для нового цикла.')
+        common.persist('control: stop completion confirmed')
+        tg.send('Worker завершён, остановка подтверждена. Текущая задача и очередь очищены; приватные видео сохранены. Нажмите «Рестарт» для продолжения сохранённого задания, если оно доступно в архиве.')
         return
+    if control.pop('restart_pending', False):
+        # Compatibility with an older bot version that cancelled a worker on Restart.
+        # Treat its completion as a resumable stage, never as a Stop/archive operation.
+        control['stopped'] = False
+        control['resume_pending'] = True
+        save_state(state)
+        common.persist('control: legacy restart converted to resume')
     if conclusion != 'success':
         try:
             failed_result, failed_folder = common.download_worker_artifact(worker['run_id'])
@@ -703,6 +698,7 @@ def _archive_active_work(state, reason):
     current = state.get('current')
     if current:
         item = current.copy()
+        item['archived_from_status'] = current.get('status')
         if state.get('worker'):
             item['worker_run'] = state['worker'].copy()
         item['status'] = reason
@@ -755,6 +751,36 @@ def _stop(state):
 
 
 
+def _restore_latest_restart_archive(state):
+    """Recover a job archived by the old destructive Restart implementation."""
+    archived = state.setdefault('legacy_jobs', [])
+    candidates = [(i, item) for i, item in enumerate(archived)
+                  if item.get('status') == 'archived_on_restart' and not item.get('worker_run')]
+    if not candidates:
+        return False
+    index, job = max(candidates, key=lambda pair: float(pair[1].get('archived_at', 0)))
+    job = archived.pop(index)
+    previous = job.get('archived_from_status')
+    if previous in ('queued_draft', 'queued_voice', 'queued_render',
+                    'await_script_approval', 'await_script_edit', 'await_ready'):
+        job['status'] = previous
+    elif job.get('video_id'):
+        job['status'] = 'await_ready'
+    elif job.get('last_worker_conclusion') and job.get('worker_mode') in ('draft', 'voice', 'render'):
+        job['status'] = {'draft': 'queued_draft', 'voice': 'queued_voice',
+                         'render': 'queued_render'}[job['worker_mode']]
+    elif job.get('voice_artifact_run_id'):
+        job['status'] = 'queued_render'
+    elif job.get('draft'):
+        job['status'] = 'await_script_approval'
+    else:
+        job['status'] = 'queued_draft'
+    job.pop('archived_from_status', None)
+    job.pop('worker_run', None)
+    state['current'] = job
+    return True
+
+
 def _restart(state, cfg):
     control = state.setdefault('control', {})
     worker = state.get('worker')
@@ -762,31 +788,78 @@ def _restart(state, cfg):
         tg.send('Рестарт заблокирован: предыдущий запуск worker не подтверждён. Проверьте GitHub Actions → worker. Если запуск существует, отправьте /adopt_worker RUN_ID. Если запуска точно нет — /confirm_no_worker. Это предотвращает параллельную или повторную генерацию.')
         return
     if worker:
-        # Do not clear the run or dispatch a new one until cancellation is observed as completed.
-        control['stopped'] = True
-        control['restart_pending'] = True
-        control['stop_pending'] = False
-        control['restart_requested_at'] = time.time()
-        cancelled = common.cancel_worker(worker.get('run_id'))
-        save_state(state)
-        common.persist('control: restart requested; waiting for worker')
-        tg.send('Запрошен чистый рестарт. Сначала ожидаю фактического завершения старого worker в GitHub Actions; параллельная генерация не запускается. ' +
-                 ('Запрос отмены принят API.' if cancelled else 'Запрос отмены не подтверждён; продолжаю отслеживание старого worker.'))
+        if control.get('stop_pending'):
+            tg.send('Остановка worker ещё выполняется. Дождитесь подтверждения GitHub Actions; задание и run_id пока сохранены.')
+        else:
+            tg.send('Worker ещё выполняется. Рестарт не отменяет и не сбрасывает его. Дождитесь завершения текущего этапа; если он завершится с ошибкой, нажмите «Рестарт» повторно.')
         return
-    _archive_active_work(state, 'archived_on_restart')
+
+    restored = False
+    if not state.get('current') and not state.get('queue') and not state.get('proposal'):
+        restored = _restore_latest_restart_archive(state)
     control['stopped'] = False
     control.pop('resume_pending', None)
     control.pop('stop_pending', None)
     control.pop('restart_pending', None)
-    control['queue_active'] = False
-    control['queue_finished_notified'] = False
+    control.pop('dispatch_uncertain', None)
     control['restarted_at'] = time.time()
-    save_state(state)
-    common.persist('control: clean restart')
-    checks = _health_check(cfg)
-    report = NL.join(('OK' if ok else 'FAIL') + ' ' + name + ': ' + detail for name, ok, detail in checks)
-    tg.send('Запущен новый чистый цикл. Старые незавершённые задания не восстанавливаются; приватные видео сохранены. Проверка сервисов:' + NL + report + NL +
-            'Выберите «▶ Шортс сейчас» или «▶ Длинное видео сейчас».')
+
+    job = state.get('current')
+    if job:
+        status = job.get('status')
+        if status == 'failed':
+            mode = job.get('worker_mode')
+            if mode not in ('draft', 'voice', 'render'):
+                control['stopped'] = True
+                save_state(state)
+                common.persist('control: restart blocked; failed stage unknown')
+                tg.send('Не удалось безопасно определить этап для повтора. Задание сохранено без изменений; проверьте /status и журнал GitHub Actions.')
+                return
+            job['status'] = {'draft': 'queued_draft', 'voice': 'queued_voice',
+                             'render': 'queued_render'}[mode]
+            job.pop('error', None)
+            job.pop('last_worker_conclusion', None)
+        elif status in ('worker_draft', 'worker_voice', 'worker_render'):
+            control['dispatch_uncertain'] = True
+            control['stopped'] = True
+            save_state(state)
+            common.persist('control: restart blocked; worker run id missing')
+            tg.send('Задание сохранено, но его worker не привязан к run_id. Повтор заблокирован во избежание дубликата; проверьте GitHub Actions → worker.')
+            return
+        save_state(state)
+        common.persist('control: resume saved job')
+        if job.get('status') in ('queued_draft', 'queued_voice', 'queued_render'):
+            _resume_current(state)
+            tg.send('Рестарт выполнен: продолжаю сохранённое задание «%s» с этапа «%s». Очередь и данные задания сохранены.' %
+                    (job.get('topic', {}).get('title', 'без названия'), job.get('status')))
+        elif job.get('status') == 'await_script_approval':
+            _send_script(job)
+            tg.send('Задание восстановлено. Сценарий ожидает вашего согласования; новая генерация не запускалась.')
+        elif job.get('status') == 'await_ready':
+            tg.send('Задание восстановлено. Готовое видео остаётся приватным и ожидает решения о публикации.')
+        else:
+            tg.send('Задание восстановлено без сброса. Текущий этап: %s. Продолжайте с соответствующего действия в Telegram.' % status)
+        return
+
+    if state.get('queue'):
+        save_state(state)
+        common.persist('control: resume saved queue')
+        _start_next(state)
+        tg.send('Рестарт выполнен: продолжаю сохранённую очередь. Темы не удалены.')
+    elif state.get('proposal'):
+        save_state(state)
+        common.persist('control: resume saved topic proposal')
+        tg.send('Рестарт выполнен: сохранённый список тем восстановлен. Выберите тему в предыдущем сообщении.')
+    elif restored:
+        save_state(state)
+        common.persist('control: restored job archived by old restart')
+        _restart(state, cfg)
+    else:
+        control['queue_active'] = False
+        control['queue_finished_notified'] = False
+        save_state(state)
+        common.persist('control: restart idle coordinator')
+        tg.send('Система снова активна. Сохранённого незавершённого задания нет; выберите «▶ Шортс сейчас» или «▶ Длинное видео сейчас».')
 
 
 
