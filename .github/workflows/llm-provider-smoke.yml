@@ -47,8 +47,10 @@ jobs:
               sys.exit(1)
           choices = data.get("choices") or []
           message = (choices[0].get("message") or {}) if choices else {}
-          if data.get("success") is False or data.get("error") or not str(message.get("content") or "").strip():
+          if data.get("success") is False or data.get("error") or data.get("errors") or not str(message.get("content") or "").strip():
+              detail = data.get("errors") or data.get("error") or data.get("message") or data.get("result")
               print("FAIL: Cloudflare returned no usable completion.")
+              print("DETAIL:", str(detail if detail is not None else {"keys": sorted(data.keys())})[:600])
               sys.exit(1)
           print("PASS: Cloudflare accepted the key and returned a non-empty completion.")
           print("Model:", data.get("model", "@cf/openai/gpt-oss-120b"))
@@ -85,10 +87,11 @@ jobs:
           except Exception as e:
               print("FAIL: Requesty catalog request error:", type(e).__name__)
               sys.exit(1)
-          model_id = "nemotron-3.5-lightning-30b-a3b"
+          model_id = "nvidia/nemotron-3.5-lightning-30b-a3b"
           model = next((m for m in catalog.get("data", []) if m.get("id") == model_id), None)
           if not model:
-              print("FAIL: configured Requesty model is not present in the authenticated catalog.")
+              print("FAIL: configured Requesty model is not enabled for this API key/organization.")
+              print("ACTION: add nvidia/nemotron-3.5-lightning-30b-a3b to Requesty's Approved Models, then rerun this test.")
               sys.exit(1)
           if float(model.get("input_price", -1)) != 0 or float(model.get("output_price", -1)) != 0:
               print("FAIL: Requesty model is not currently free; no completion was sent.")
