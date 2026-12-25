@@ -89,7 +89,7 @@ def write_short(topic, cfg, context, feedback=None):
     s = cfg['short']
     prompt = prompts.SHORT.format(
         channel=cfg['channel_name'], niche=cfg['niche'], title=topic['title'], angle=topic['angle'],
-        visual_idea=topic.get('visual_idea', ''), words_min=s['words_min'], words_max=s['words_max'],
+        visual_idea=topic.get('visual_idea', ''), visual_type=topic.get('visual_type', 'realistic'), words_min=s['words_min'], words_max=s['words_max'],
         min_seconds=s['min_seconds'], max_seconds=s['max_seconds'], source_block=context[0], fact_rule=context[1])
     if feedback:
         prompt += NL + NL + feedback
