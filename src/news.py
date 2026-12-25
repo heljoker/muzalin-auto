@@ -71,7 +71,7 @@ def fetch_news(feeds, max_age_hours=96, per_feed=10):
             continue
         n = 0
         for e in entries:
-            if not e.get('title') or not e.get('link') or e['link'] in seen:
+            if not e.get('title') or not str(e.get('link', '')).startswith(('https://', 'http://')) or e['link'] in seen:
                 continue
             d = _parse_date(e.get('date'))
             # Недатированные и датированные из будущего материалы не считаются свежими.
@@ -89,7 +89,7 @@ def fetch_news(feeds, max_age_hours=96, per_feed=10):
 
 def format_for_prompt(items, n=40):
     # Нумерованный список: номер | заголовок | краткое содержание
-    return NL.join('[%d] %s | %s' % (i + 1, x['title'], x['summary'][:220]) for i, x in enumerate(items[:n]))
+    return NL.join('[%d] %s | published %s | %s' % (i + 1, x['title'], x.get('date', ''), x['summary'][:220]) for i, x in enumerate(items[:n]))
 
 class _Paragraphs(HTMLParser):
     # Достаёт текст абзацев <p> из страницы статьи
