@@ -14,7 +14,7 @@ from pipeline import ensure_ffmpeg, news_context
 
 def _outline_ok(d):
     return (isinstance(d, dict) and d.get('title') and d.get('description') and isinstance(d.get('chapters'), list)
-            and len(d['chapters']) >= 3 and all(isinstance(c, dict) and c.get('title') and c.get('goal') for c in d['chapters']))
+            and len(d['chapters']) == 6 and all(isinstance(c, dict) and c.get('title') and c.get('goal') for c in d['chapters']))
 
 
 def _chapter_ok(d):
@@ -54,7 +54,7 @@ def create_draft(job, cfg):
     if src_url:
         outline['description'] = outline['description'] + NL + NL + 'Source: ' + src_url
     job['draft'] = {'title': outline['title'], 'description': outline['description'],
-                    'tags': outline.get('tags', []), 'chapters': chapters}
+                    'keywords': outline.get('keywords', []), 'tags': outline.get('tags', []), 'chapters': chapters}
     job['fact_notes'] = [str(f) for ch in chapters for f in ch.get('facts', [])]
     return job
 
@@ -64,7 +64,7 @@ def apply_edited_draft(job, cfg, text):
     prompt = (
         'Convert the user-edited complete long-form video script into JSON. Preserve wording and meaning. '
         'Do not add unsupported facts. Return title, description, tags, chapters. Each chapter must have title, '
-        'paragraphs (at least two objects with narration and visual_query), and facts (array). At least three chapters. '
+        'paragraphs (at least two objects with narration and visual_query), and facts (array). Exactly six chapters. '
         'Prior title: ' + str(old.get('title', '')) + '\nUSER EDITED SCRIPT:\n' + text
     )
     def valid(d):
@@ -91,6 +91,9 @@ def prepare_voice(job, cfg, output_dir):
     out.mkdir(parents=True, exist_ok=True)
     scenes = [p for ch in job['draft']['chapters'] for p in ch['paragraphs']]
     audio = tts.synth_scenes(scenes, cfg, out)
+    duration = sum(audio['durs'])
+    if not (int(L.get('min_seconds', 360)) <= duration <= int(L.get('max_seconds', 600))):
+        raise RuntimeError('Длительность озвучки длинного видео вне диапазона 6–10 минут: %.1f сек. Исправьте сценарий до рендера.' % duration)
     tts.save_manifest(audio, out / 'audio_manifest.json')
     return {'audio_seconds': round(sum(audio['durs']), 2), 'scenes': len(audio['durs'])}
 
@@ -125,13 +128,13 @@ def render_draft(job, cfg, output_dir=None):
     subs.build_ass(audio['words'], out / 'subs.ass', L['width'], L['height'], L['font_size'], L['margin_v'], group=5)
     final = build.build_video(scenes, durs, out, L, 'landscape', cfg)
     from pipeline import verify_video
-    verified_duration = verify_video(final, expected_width=L['width'], expected_height=L['height'], min_fps=29.5)
+    verified_duration = verify_video(final, min_seconds=L.get('min_seconds', 360), max_seconds=L.get('max_seconds', 600), expected_width=L['width'], expected_height=L['height'], min_fps=29.5)
     preview = build.make_preview(out, 480)
-    script = {'title': d['title'], 'tags': d.get('tags', []), 'description': description}
+    script = {'title': d['title'], 'keywords': d.get('keywords', []), 'tags': d.get('tags', []), 'description': description}
     video_id = yt.upload(final, script, cfg, long_description=description, job_id=job.get('id'), receipt_path=out / 'upload_receipt.json', duration_seconds=verified_duration)
     return {'video_id': video_id, 'title': d['title'], 'description': description,
             'seconds': round(verified_duration), 'kind': 'long', 'preview_path': str(preview),
-            'warning': '' if 330 <= total <= 720 else 'Длина вне диапазона 6–12 минут.',
+            'warning': '',
             'fact_notes': job.get('fact_notes', []), 'source_url': job['topic'].get('source_url', '')}
 
 
