@@ -89,7 +89,7 @@ jobs:
           model = next((m for m in catalog.get("data", []) if m.get("id") == model_id), None)
           if not model:
               print("FAIL: configured Requesty model is not enabled for this API key/organization.")
-    print("ACTION: add nvidia/nemotron-3.5-lightning-30b-a3b to Requesty's Approved Models, then rerun this test.")
+              print("ACTION: add nvidia/nemotron-3.5-lightning-30b-a3b to Requesty's Approved Models, then rerun this test.")
               sys.exit(1)
           if float(model.get("input_price", -1)) != 0 or float(model.get("output_price", -1)) != 0:
               print("FAIL: Requesty model is not currently free; no completion was sent.")
