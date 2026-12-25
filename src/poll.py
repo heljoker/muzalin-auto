@@ -836,8 +836,7 @@ def _restart(state, cfg):
         common.persist('control: resume saved job')
         if job.get('status') in ('queued_draft', 'queued_voice', 'queued_render'):
             _resume_current(state)
-            tg.send('Рестарт выполнен: продолжаю сохранённое задание «%s» с этапа «%s». Очередь и данные задания сохранены.' %
-                    (job.get('topic', {}).get('title', 'без названия'), job.get('status')))
+            tg.send('Рестарт выполнен. Продолжаю сохранённое задание; очередь и данные задания сохранены.')
         elif job.get('status') == 'await_script_approval':
             _send_script(job)
             tg.send('Задание восстановлено. Сценарий ожидает вашего согласования; новая генерация не запускалась.')
