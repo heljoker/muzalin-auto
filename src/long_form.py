@@ -47,12 +47,13 @@ def create_draft(job, cfg):
     source_block, fact_rule = news_context(topic)
     outline = llm.ask_json(prompts.LONG_OUTLINE.format(
         channel=cfg['channel_name'], niche=cfg['niche'], title=topic['title'],
-        angle=topic['angle'], chapters=L['chapters'], source_block=source_block), cfg, check=_outline_ok)
+        angle=topic['angle'], visual_type=topic.get('visual_type', 'realistic'), chapters=L['chapters'], source_block=source_block), cfg, check=_outline_ok)
     outline_text = json.dumps(outline['chapters'], ensure_ascii=False)
     chapters, summary = [], 'nothing yet'
     for i, ch in enumerate(outline['chapters']):
         data = llm.ask_json(prompts.LONG_CHAPTER.format(
             index=i + 1, channel=cfg['channel_name'], niche=cfg['niche'], title=outline['title'],
+            visual_type=topic.get('visual_type', 'realistic'),
             outline=outline_text, ch_title=ch['title'], ch_goal=ch['goal'],
             words=L['words_per_chapter'], summary=summary, source_block=source_block, fact_rule=fact_rule),
             cfg, check=_chapter_ok)
