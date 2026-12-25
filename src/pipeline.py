@@ -12,7 +12,7 @@ import subs
 import tts
 import yt
 from visual_style import get_palette
-from common import NL, WORK, log
+from common import NL, WORK, log, set_stage
 
 
 def _has_font():
@@ -322,7 +322,9 @@ def prepare_voice(job, cfg, output_dir):
     scenes = job['draft']['scenes']
     if not _script_roles_ok(scenes):
         raise RuntimeError('Сценарий не соответствует обязательной структуре хуков и финального CTA. Перегенерируйте или отредактируйте сценарий.')
+    set_stage('synthesize_voice')
     audio = tts.synth_scenes(scenes, cfg, out)
+    set_stage('validate_voice_duration')
     audio = tts.enforce_min_duration(job['draft']['scenes'], audio, out, cfg['short']['min_seconds'])
     mid_start = _mid_hook_start(scenes, audio['durs'])
     if not 28.0 <= mid_start <= 32.0:
@@ -356,10 +358,13 @@ def render_draft(job, cfg, output_dir=None):
     s = cfg['short']
     script = job['draft']
     audio = _load_prepared_audio(out)
+    set_stage('prepare_kinetic_subtitles')
     subs.build_ass(audio['words'], out / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'], keywords=script.get('keywords', []), palette=get_palette(cfg), coral_ranges=_coral_ranges(script['scenes'], audio['durs']))
     final = build.build_video(script['scenes'], audio['durs'], out, s, 'portrait', cfg)
+    set_stage('verify_final_video')
     verified_duration = verify_video(final, min_seconds=s['min_seconds'], max_seconds=s.get('max_seconds'), expected_width=s['width'], expected_height=s['height'], min_fps=29.5)
     preview = final if final.stat().st_size < 48000000 else build.make_preview(out)
+    set_stage('youtube_upload')
     video_id = yt.upload(final, script, cfg, job_id=job.get('id'), receipt_path=out / 'upload_receipt.json', duration_seconds=verified_duration)
     asset_manifest = json.loads((out / 'asset_manifest.json').read_text(encoding='utf-8')) if (out / 'asset_manifest.json').exists() else []
     return {
