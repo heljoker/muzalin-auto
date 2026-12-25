@@ -44,6 +44,7 @@ You write narration scripts for the faceless YouTube Shorts channel {channel} (n
 Topic: {title}
 Angle: {angle}
 Footage idea: {visual_idea}
+Preferred visual treatment: {visual_type}
 
 {source_block}
 
@@ -70,6 +71,7 @@ LONG_OUTLINE = '''
 You plan a 6-10 minute faceless YouTube video for the channel {channel} (niche: {niche}). Spoken American English.
 Topic: {title}
 Angle: {angle}
+Preferred visual treatment: {visual_type}
 {source_block}
 Design exactly {chapters} chapters. The first chapter is a hook that promises a payoff within the first 20 seconds. The last chapter delivers the payoff and a takeaway. Every chapter must add a new fact or a new step, with no repetition.
 Return JSON with keys: title (max 90 chars, honest curiosity), description (3-4 sentences that naturally use the 5 SEO phrases), keywords (exactly 5 SEO keyword phrases), tags (8-12 YouTube tags), chapters (list of objects with keys title and goal; title is 2-5 words, goal is one sentence).
@@ -79,6 +81,7 @@ Return JSON with keys: title (max 90 chars, honest curiosity), description (3-4 
 LONG_CHAPTER = '''
 You write chapter {index} of a faceless YouTube video for the channel {channel} (niche: {niche}). Spoken American English, short sentences, written for the ear, no lists, no emojis.
 Video title: {title}
+Overall visual direction: {visual_type}
 Full outline: {outline}
 This chapter: {ch_title}. Goal: {ch_goal}
 Length: about {words} words.
