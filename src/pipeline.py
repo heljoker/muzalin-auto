@@ -1,5 +1,6 @@
 # Короткие ролики: генерация сценария и рендер выполняются отдельными worker-запусками.
 import json
+import re
 import shutil
 import subprocess
 
@@ -69,6 +70,12 @@ def _script_ok(data):
                         and x.get('visual_type', 'realistic') in ('realistic', 'animated', 'infographic') for x in scenes))
 
 
+def _narration_words(data):
+    scenes = data.get('scenes', []) if isinstance(data, dict) else []
+    text = ' '.join(str(scene.get('narration', '')) for scene in scenes if isinstance(scene, dict))
+    return len(re.findall(r\"\\b[\\w’'-]+\\b\", text, flags=re.UNICODE))
+
+
 def write_short(topic, cfg, context, feedback=None):
     s = cfg['short']
     prompt = prompts.SHORT.format(
@@ -77,7 +84,9 @@ def write_short(topic, cfg, context, feedback=None):
         min_seconds=s['min_seconds'], max_seconds=s['max_seconds'], source_block=context[0], fact_rule=context[1])
     if feedback:
         prompt += NL + NL + feedback
-    data = llm.ask_json(prompt, cfg, check=_script_ok)
+    def valid(data):
+        return _script_ok(data) and s['words_min'] <= _narration_words(data) <= s['words_max']
+    data = llm.ask_json(prompt, cfg, check=valid)
     if isinstance(data, list):
         data = data[0]
     return data
@@ -146,7 +155,8 @@ def apply_edited_draft(job, cfg, text):
             {'title': old.get('title'), 'description': old.get('description')}, ensure_ascii=False) +
         '\nUSER EDITED SCRIPT:\n' + text
     )
-    data = llm.ask_json(prompt, cfg, check=_script_ok)
+    s = cfg['short']
+    data = llm.ask_json(prompt, cfg, check=lambda d: _script_ok(d) and s['words_min'] <= _narration_words(d) <= s['words_max'])
     if isinstance(data, list):
         data = data[0]
     if not data.get('title'):
