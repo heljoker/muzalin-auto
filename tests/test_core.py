@@ -768,7 +768,7 @@ class ApprovedContentRuleTests(unittest.TestCase):
         import long_form
         first = {'paragraphs': [
             {'role': 'opening_hook', 'narration': 'Five devices changed this.', 'visual_query': 'device closeup'},
-            {'role': 'mid_hook', 'narration': 'But there is a catch.', 'visual_query': 'device circuit'},
+            {'role': 'body', 'narration': 'The explanation continues.', 'visual_query': 'device circuit'},
             {'role': 'body', 'narration': 'More detail.', 'visual_query': 'technology lab'},
         ]}
         last = {'paragraphs': [
@@ -791,6 +791,48 @@ class ApprovedContentRuleTests(unittest.TestCase):
             subs.build_ass([('Question', 0.0, 0.4), ('CTA', 1.0, 1.4)], path,
                            1080, 1920, 72, 500, palette=palette, coral_ranges=[(0.8, 2.0)])
             self.assertIn('&H00658AFF', path.read_text(encoding='utf-8'))
+
+
+    def test_long_mid_hook_is_in_fourth_chapter_and_at_actual_video_midpoint(self):
+        import long_form
+        opening = {'paragraphs': [
+            {'role': 'opening_hook', 'narration': 'Five devices changed this.', 'visual_query': 'device closeup'},
+            {'role': 'body', 'narration': 'The explanation continues.', 'visual_query': 'device circuit'},
+            {'role': 'body', 'narration': 'More detail follows.', 'visual_query': 'technology lab'},
+        ]}
+        midpoint = {'paragraphs': [
+            {'role': 'mid_hook', 'narration': 'But the biggest surprise comes next.', 'visual_query': 'device reveal'},
+            {'role': 'body', 'narration': 'Here is why it matters.', 'visual_query': 'computer network'},
+            {'role': 'body', 'narration': 'One more mechanism.', 'visual_query': 'circuit board'},
+        ]}
+        regular = {'paragraphs': [
+            {'role': 'body', 'narration': 'A new detail.', 'visual_query': 'technology closeup'},
+            {'role': 'body', 'narration': 'Another detail.', 'visual_query': 'computer screen'},
+            {'role': 'body', 'narration': 'The final explanation.', 'visual_query': 'digital system'},
+        ]}
+        ending = {'paragraphs': [
+            {'role': 'body', 'narration': 'The result matters.', 'visual_query': 'screen closeup'},
+            {'role': 'audience_question', 'narration': 'Would you use it? Share your answer in the comments.', 'visual_query': 'person using device'},
+            {'role': 'final_cta', 'narration': 'Like, subscribe and share with friends.', 'visual_query': 'social media'},
+        ]}
+        self.assertTrue(long_form._chapter_ok(opening, 0))
+        self.assertTrue(long_form._chapter_ok(midpoint, 3))
+        self.assertTrue(long_form._chapter_ok(regular, 1))
+        self.assertTrue(long_form._chapter_ok(ending, 5))
+        self.assertFalse(long_form._chapter_ok(midpoint, 0))
+        scenes = (opening['paragraphs'] + regular['paragraphs'] * 2 +
+                  midpoint['paragraphs'] + regular['paragraphs'] + ending['paragraphs'])
+        self.assertTrue(pipeline._script_roles_ok(scenes))
+        durs = [30, 30, 30] + [30] * 6 + [30, 30, 30] + [30] * 3 + [30, 30, 30]
+        total = sum(durs)
+        start = pipeline._mid_hook_start(scenes, durs)
+        self.assertEqual(start, 270.0)
+        self.assertAlmostEqual(start / total, 0.5)
+        self.assertTrue(0.45 <= start / total <= 0.55)
+        off_center = [30] * len(durs)
+        off_center[0] = 150
+        bad_start = pipeline._mid_hook_start(scenes, off_center)
+        self.assertFalse(0.45 <= bad_start / sum(off_center) <= 0.55)
 
 
 if __name__ == '__main__':
