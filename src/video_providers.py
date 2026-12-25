@@ -10,7 +10,7 @@ class VideoAsset:
 
 class VideoProvider:
     name = 'base'
-    free_only = True
+    free_only = False
     def search(self, query, orientation, target_width, used):
         raise NotImplementedError
 
@@ -22,6 +22,8 @@ class ProviderRegistry:
             raise ValueError('Провайдер без подтверждённой бесплатной модели запрещён')
         if not getattr(provider, 'name', None):
             raise ValueError('У провайдера должно быть имя')
+        if not callable(getattr(provider, 'search', None)):
+            raise ValueError('У провайдера должен быть реализован search()')
         self._providers[provider.name] = provider
     def get(self, name):
         return self._providers.get(name)
