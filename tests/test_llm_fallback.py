@@ -195,7 +195,7 @@ class MultiProviderFallbackTests(unittest.TestCase):
             result = llm._try_model(provider, '@cf/openai/gpt-oss-120b', 'prompt', 0.2, 12000, None)
         self.assertEqual(result, {'ok': True})
         self.assertEqual(post.call_args_list[0].kwargs['json']['response_format'], {'type': 'json_object'})
-        self.assertEqual(post.call_args_list[1].kwargs['json']['response_format'], {'type': 'json_object'})
+        self.assertNotIn('response_format', post.call_args_list[1].kwargs['json'])
 
 
     def test_invalid_reasoning_json_retries_same_model_without_reasoning(self):
@@ -219,7 +219,7 @@ class MultiProviderFallbackTests(unittest.TestCase):
         self.assertEqual(post.call_count, 2)
         self.assertEqual(post.call_args_list[0].kwargs['json']['reasoning_effort'], 'high')
         self.assertNotIn('reasoning_effort', post.call_args_list[1].kwargs['json'])
-        self.assertNotIn('response_format', post.call_args_list[1].kwargs['json'])
+        self.assertEqual(post.call_args_list[1].kwargs['json']['response_format'], {'type': 'json_object'})
 
 
     def test_invalid_structured_output_is_repaired_with_exact_feedback(self):
