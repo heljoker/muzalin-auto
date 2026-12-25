@@ -68,7 +68,7 @@ Return JSON with keys: title (max 90 chars, curiosity but honest), description (
 
 # 3) Добавка, если ролик вышел не той длины
 FIX = '''
-Your previous script was about {actual} seconds when read aloud. The target is {lo}-{hi} seconds, which is {words_min}-{words_max} words. Rewrite the whole script to fit, keeping the same topic, structure and JSON format. Previous narration:
+Your previous script was about {actual} seconds when read aloud. The target is {lo}-{hi} seconds, which is {words_min}-{words_max} words. Rewrite the whole script to fit while preserving: a numbered first-word opening_hook, one mid_hook at 28-32 seconds, a final audience_question explicitly inviting comments, and a final_cta asking viewers to like, subscribe and share. Keep all role labels and JSON format. Never invent the opening number. Previous narration:
 {previous}
 '''
 
@@ -95,6 +95,6 @@ Required structural roles for this chapter: {structure_rule}
 What the previous chapters already said (do not repeat it): {summary}
 {source_block}
 Across the full video, blend realistic footage, animated explanations and infographic-style scenes where they improve understanding; do not force irrelevant visuals. Rules: {fact_rule} In this tech niche never state exact prices, benchmark numbers or release dates unless the source material above gives them, and never present rumors as facts. Do not say that the video is AI generated. No filler like 'in this chapter'. Do not greet or sign off unless this is the first or the last chapter.
-Split the text into 3-5 paragraphs. Each paragraph has role (opening_hook, body, mid_hook, audience_question, or final_cta), narration (30-70 words), visual_type (realistic, animated, or infographic), and visual_query (2-4 English words for concrete visible things). Use the required roles exactly once and all other paragraphs as body. The first spoken token of opening_hook must be a truthful, topic-relevant number. Position mid_hook so its actual spoken start is 28-32 seconds from the beginning of the full video; for chapter 1, make the opening paragraph about 65-70 words and begin mid_hook in the next paragraph. End the final chapter with audience_question then final_cta; the CTA must be the last spoken words.
+Split the text into 3-5 paragraphs. Each paragraph has role (opening_hook, body, mid_hook, audience_question, or final_cta), narration (30-70 words), visual_type (realistic, animated, or infographic), and visual_query (2-4 English words for concrete visible things). Use each named non-body role from the required structure exactly once; all remaining paragraphs use role body. The first spoken token of opening_hook must be a truthful, topic-relevant number. Position mid_hook so its actual spoken start is 28-32 seconds from the beginning of the full video; for chapter 1, make the opening paragraph about 65-70 words and begin mid_hook in the next paragraph. End the final chapter with audience_question then final_cta; the CTA must be the last spoken words.
 Return JSON with keys: paragraphs (list of objects with keys role, narration, visual_query and visual_type), facts (list of strings: the factual claims used and how a human can verify each), summary (one sentence about what this chapter covered).
 '''
