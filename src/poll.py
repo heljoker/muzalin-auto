@@ -250,8 +250,9 @@ def _worker_finished(state):
         common.persist('worker: orphan cleared')
         return
     control = state.setdefault('control', {})
-    if control.get('stop_pending'):
-        # Stop is the only control allowed to archive and clear active work.
+    if control.get('stop_pending') or control.get('stopped'):
+        # A stopped coordinator must never requeue a cancelled/failed worker, even if
+        # stop_pending was lost during an interrupted poll cycle or older state migration.
         try:
             control_result, control_folder = common.download_worker_artifact(worker['run_id'])
             common.merge_worker_usage(control_folder, job.get('_usage_baseline'), worker.get('run_id'))

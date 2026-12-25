@@ -207,7 +207,8 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
     reasoning_effort = True
     thinking_enabled = True
     json_mode = True
-    for _ in range(3):
+    reasoning_fallback_used = False
+    for _ in range(5):
         cap = p.get('daily_cap')
         if cap and _spent(p['name']) >= cap:
             raise _Stop('локальный суточный лимит %d запросов исчерпан' % cap)
@@ -220,8 +221,8 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
             body['reasoning_effort'] = 'high'
         # Nemotron 3.5 defaults to thinking=True; its model card documents this
         # chat-template switch for direct-answer workloads.
-        if p['name'] == 'requesty' and thinking_enabled:
-            body['chat_template_kwargs'] = {'enable_thinking': True}
+        if p['name'] == 'requesty':
+            body['chat_template_kwargs'] = {'enable_thinking': thinking_enabled}
         if p['name'] == 'openrouter':
             body['chat_template_kwargs'] = {'enable_thinking': False}
         if p['name'] == 'openrouter' and reasoning_effort:
@@ -279,6 +280,18 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
                     finish, completion.get('reasoning_tokens', 'unknown'),
                     response_data.get('id', 'unknown'))
                 if finish == 'length':
+                    can_disable_reasoning = (reasoning_effort or
+                                             (p['name'] == 'requesty' and thinking_enabled))
+                    if can_disable_reasoning and not reasoning_fallback_used:
+                        # Keep reasoning as the first attempt for quality, but do not let
+                        # hidden reasoning consume the entire completion budget. Retry the
+                        # same free model once in direct-answer mode before falling back.
+                        reasoning_effort = False
+                        thinking_enabled = False
+                        reasoning_fallback_used = True
+                        log('ИИ: %s / %s исчерпал лимит в reasoning; повторяю без внутреннего мышления.' %
+                            (p['name'], model))
+                        continue
                     raise _Skip('модель исчерпала лимит токенов до текстового ответа; ' + details)
                 raise ValueError('пустой ответ; ' + details)
             data = extract_json(content)

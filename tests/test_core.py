@@ -449,6 +449,29 @@ class QueueFlowTests(unittest.TestCase):
         poll._stop(state)
         self.assertTrue(state['control']['stopped'])
 
+    def test_stopped_worker_completion_cannot_restore_or_requeue_job(self):
+        with tempfile.TemporaryDirectory() as td:
+            folder = Path(td)
+            state = common._default_state()
+            state['current'] = {'id': 'job-stop-race', 'kind': 'short',
+                                'topic': {'title': 'Topic'}, 'status': 'worker_render'}
+            state['queue'] = [{'id': 'queued-next', 'status': 'queued_draft'}]
+            state['worker'] = {'run_id': 990, 'job_id': 'job-stop-race', 'mode': 'render'}
+            state['control']['stopped'] = True
+            # Simulate a poll restart where stop_pending was not persisted, but the
+            # durable stopped flag survived and Actions reports the worker cancelled.
+            with patch.object(poll.common, 'worker_status', return_value=('completed', 'cancelled')), \
+                 patch.object(poll.common, 'download_worker_artifact', return_value=({'ok': False}, folder)), \
+                 patch.object(poll.common, 'merge_worker_usage', return_value=True), \
+                 patch.object(poll.yt, 'find_upload_by_job', return_value=None), \
+                 patch.object(poll, '_recover_upload_from_youtube', return_value=False):
+                poll._worker_finished(state)
+            self.assertIsNone(state['current'])
+            self.assertEqual(state['queue'], [])
+            self.assertIsNone(state['worker'])
+            self.assertTrue(state['control']['stopped'])
+            self.assertEqual(state['legacy_jobs'][0]['status'], 'stopped_by_user')
+
     def test_worker_usage_merges_only_delta_and_is_idempotent(self):
         old_root = common.ROOT
         try:
@@ -913,7 +936,9 @@ class LLMFallbackTests(unittest.TestCase):
         self.assertIn('лимит токенов', str(raised.exception))
         self.assertIn('reasoning_tokens=6000', str(raised.exception))
         self.assertIn('generation_id=gen-test-123', str(raised.exception))
-        self.assertEqual(post.call_args.kwargs['json']['reasoning'], {'effort': 'low'})
+        self.assertEqual(post.call_args_list[0].kwargs['json']['reasoning'], {'effort': 'low'})
+        self.assertNotIn('reasoning', post.call_args_list[-1].kwargs['json'])
+        self.assertEqual(post.call_count, 2)
 
     def test_router_retries_empty_warmup_only_once(self):
         import llm

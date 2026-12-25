@@ -228,5 +228,56 @@ class MultiProviderFallbackTests(unittest.TestCase):
         self.assertEqual(item['reasoning_tokens'], 300)
 
 
+
+    def test_reasoning_budget_exhaustion_retries_same_model_without_thinking(self):
+        provider = {'name': 'requesty', 'key': 'rq-test', 'base': 'https://example.test/v1'}
+        exhausted = Mock(status_code=200)
+        exhausted.json.return_value = {
+            'id': 'reasoning-exhausted',
+            'usage': {'completion_tokens_details': {'reasoning_tokens': 6000}},
+            'choices': [{'message': {'content': ''}, 'finish_reason': 'length'}],
+        }
+        accepted = Mock(status_code=200)
+        accepted.json.return_value = {
+            'id': 'direct-answer',
+            'choices': [{'message': {'content': '{\"ok\": true}'}, 'finish_reason': 'stop'}],
+        }
+        with patch.object(llm, '_spent', return_value=0), \
+             patch.object(llm, '_spend'), \
+             patch.object(llm, '_record_token_usage'), \
+             patch.object(llm._session, 'post', side_effect=[exhausted, accepted]) as post:
+            result = llm._try_model(
+                provider, 'nvidia/nemotron-3.5-lightning-30b-a3b', 'prompt', 0.2, 12000,
+                check=lambda data: data.get('ok') is True,
+            )
+        self.assertEqual(result, {'ok': True})
+        first = post.call_args_list[0].kwargs['json']
+        second = post.call_args_list[1].kwargs['json']
+        self.assertEqual(first['chat_template_kwargs'], {'enable_thinking': True})
+        self.assertEqual(second['chat_template_kwargs'], {'enable_thinking': False})
+        self.assertEqual(second['max_tokens'], 12000)
+
+    def test_cloudflare_reasoning_budget_exhaustion_retries_without_effort_flag(self):
+        provider = {'name': 'cloudflare', 'key': 'cf-test', 'base': 'https://example.test/v1'}
+        exhausted = Mock(status_code=200)
+        exhausted.json.return_value = {
+            'choices': [{'message': {'content': ''}, 'finish_reason': 'length'}],
+        }
+        accepted = Mock(status_code=200)
+        accepted.json.return_value = {
+            'choices': [{'message': {'content': '{\"ok\": true}'}, 'finish_reason': 'stop'}],
+        }
+        with patch.object(llm, '_spent', return_value=0), \
+             patch.object(llm, '_spend'), \
+             patch.object(llm, '_record_token_usage'), \
+             patch.object(llm._session, 'post', side_effect=[exhausted, accepted]) as post:
+            result = llm._try_model(
+                provider, '@cf/openai/gpt-oss-120b', 'prompt', 0.2, 12000,
+                check=lambda data: data.get('ok') is True,
+            )
+        self.assertEqual(result, {'ok': True})
+        self.assertEqual(post.call_args_list[0].kwargs['json']['reasoning_effort'], 'high')
+        self.assertNotIn('reasoning_effort', post.call_args_list[1].kwargs['json'])
+
 if __name__ == '__main__':
     unittest.main()
