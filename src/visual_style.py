@@ -20,3 +20,17 @@ def ffmpeg_colour(hex_color):
     if len(value) != 6 or any(c not in '0123456789abcdefABCDEF' for c in value):
         raise ValueError('Ожидается HEX-цвет формата #RRGGBB')
     return '0x' + value
+
+
+def get_palette(cfg=None):
+    palette = dict(PALETTE)
+    custom = (cfg or {}).get('visual_style') or {}
+    for key in palette:
+        value = custom.get(key)
+        if isinstance(value, str) and len(value) == 7 and value.startswith('#'):
+            try:
+                int(value[1:], 16)
+                palette[key] = value.upper()
+            except ValueError:
+                raise ValueError('Некорректный HEX-цвет visual_style.%s' % key)
+    return palette
