@@ -53,7 +53,6 @@ class VideoPipelineUsageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td, \
              patch.object(build, 'run', side_effect=lambda cmd, cwd: calls.append(cmd)), \
              patch.object(build, 'get_palette', return_value=palette), \
-             patch.object(build, 'ffmpeg_colour', return_value='0x101827'), \
              patch.object(build, 'set_stage'), \
              patch.object(build, 'increment_usage'):
             build.build_video([{'visual_type': 'infographic', 'narration': 'Test scene'}],

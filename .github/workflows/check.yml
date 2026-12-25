@@ -20,7 +20,20 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Python syntax
         run: python -m compileall -q src tests check_setup.py auth_youtube.py niche_report.py
-      - name: Unit tests
+      - name: FFmpeg and fonts for offline render tests
+        timeout-minutes: 5
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! fc-list | grep -i dejavu; then
+            # Same install-first approach as the render worker; don't update
+            # every remote package index if the runner's indexes already work.
+            if ! timeout 120 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends ffmpeg fonts-dejavu-core; then
+              timeout 60 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update
+              timeout 120 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends ffmpeg fonts-dejavu-core
+            fi
+          fi
+          ffprobe -version
+          ffmpeg -hide_banner -filters | grep -E '^[.A-Z ]+ass[[:space:]]'
+      - name: Unit and offline render tests
         run: python -m unittest discover -s tests -v
       - name: YAML parse
         run: |

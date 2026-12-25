@@ -358,9 +358,14 @@ def render_draft(job, cfg, output_dir=None):
     s = cfg['short']
     script = job['draft']
     audio = _load_prepared_audio(out)
-    set_stage('prepare_kinetic_subtitles')
-    subs.build_ass(audio['words'], out / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'], keywords=script.get('keywords', []), palette=get_palette(cfg), coral_ranges=_coral_ranges(script['scenes'], audio['durs']))
-    final = build.build_video(script['scenes'], audio['durs'], out, s, 'portrait', cfg)
+    def prepare_captions(fallback_scenes):
+        subs.build_ass(audio['words'], out / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'],
+                       keywords=script.get('keywords', []), palette=get_palette(cfg),
+                       coral_ranges=_coral_ranges(script['scenes'], audio['durs']),
+                       scene_durations=audio['durs'], centered_scenes=fallback_scenes)
+
+    final = build.build_video(script['scenes'], audio['durs'], out, s, 'portrait', cfg,
+                              prepare_captions=prepare_captions)
     set_stage('verify_final_video')
     verified_duration = verify_video(final, min_seconds=s['min_seconds'], max_seconds=s.get('max_seconds'), expected_width=s['width'], expected_height=s['height'], min_fps=29.5)
     preview = final if final.stat().st_size < 48000000 else build.make_preview(out)
