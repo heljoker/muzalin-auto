@@ -68,7 +68,9 @@ def _script_ok(data):
     return bool(7 <= len(scenes) <= 10 and data.get('title') and data.get('description')
                 and isinstance(keywords, list) and len(keywords) == 5 and all(isinstance(x, str) and x.strip() for x in keywords)
                 and len({x.strip().casefold() for x in keywords}) == 5
-                and isinstance(tags, list) and 8 <= len(tags) <= 12 and len({str(x).strip().casefold() for x in tags}) == len(tags)
+                and isinstance(tags, list) and 8 <= len(tags) <= 12
+                and all(isinstance(x, str) and x.strip() for x in tags)
+                and len({x.strip().casefold() for x in tags}) == len(tags)
                 and all(isinstance(x, dict) and x.get('narration') and x.get('visual_query')
                         and x.get('visual_type', 'realistic') in ('realistic', 'animated', 'infographic') for x in scenes))
 
