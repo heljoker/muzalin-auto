@@ -40,7 +40,7 @@ def find_clip(query, orientation, target_width, used):
         # Клипы нужной ориентации вперёд (сортировка стабильная: порядок популярности внутри групп сохраняется)
         hits.sort(key=lambda h: _is_vertical(h) != want_vertical)
         for h in hits:
-            if h['id'] in used:
+            if str(h['id']) in used:
                 continue    # один и тот же клип дважды не берём
             vertical = _is_vertical(h)
             # Горизонтальный клип в вертикальном кадре сильно увеличивается: берём большой размер, если он есть
@@ -48,7 +48,7 @@ def find_clip(query, orientation, target_width, used):
             for size in order:
                 v = h['videos'].get(size) or {}
                 if v.get('url') and v.get('width', 0) >= 960:
-                    used.add(h['id'])
+                    used.add(str(h['id']))
                     return VideoAsset(v['url'], 'pixabay', str(h['id']), 'Pixabay Content License')
     return None
 
