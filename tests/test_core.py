@@ -220,6 +220,21 @@ class ScriptValidationTests(unittest.TestCase):
         script['scenes'] = script['scenes'][:6]
         self.assertFalse(pipeline._script_ok(script))
 
+    def test_short_script_validator_reports_specific_failures(self):
+        script = {'title': 'Test', 'description': 'Desc',
+                  'keywords': ['one', 'two', 'three', 'four', 'five'],
+                  'tags': ['tag%d' % i for i in range(8)],
+                  'scenes': ([{'role': 'opening_hook', 'narration': 'Ten ways this works.', 'visual_query': 'scene'},
+                              {'role': 'body', 'narration': 'Line', 'visual_query': 'scene'},
+                              {'role': 'mid_hook', 'narration': 'But there is a twist.', 'visual_query': 'scene'}] +
+                             [{'role': 'body', 'narration': 'Line', 'visual_query': 'scene'} for _ in range(3)] +
+                             [{'role': 'audience_question', 'narration': 'What do you use? Tell us in the comments.', 'visual_query': 'people'},
+                              {'role': 'final_cta', 'narration': 'Like, subscribe and share with friends.', 'visual_query': 'social media'}])}
+        script['keywords'] = ['one']
+        errors = pipeline._script_validation_errors(script)
+        self.assertTrue(any('keywords' in error and 'ровно 5' in error for error in errors))
+        self.assertFalse(pipeline._script_ok(script))
+
     def test_long_outline_validation(self):
         outline = {'title': 'Test', 'description': 'Desc',
                    'keywords': ['one', 'two', 'three', 'four', 'five'],

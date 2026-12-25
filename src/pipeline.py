@@ -120,24 +120,80 @@ def _coral_ranges(scenes, durations):
     return []
 
 
-def _script_ok(data):
-    if isinstance(data, list) and data:
-        data = data[0]
+def _script_validation_errors(data):
+    """Return actionable, field-level errors for a generated Shorts script."""
+    if isinstance(data, list):
+        data = data[0] if data else None
     if not isinstance(data, dict):
-        return False
-    scenes = data.get('scenes') or []
+        return ['корневой JSON должен быть объектом']
+
+    errors = []
+    if not isinstance(data.get('title'), str) or not data['title'].strip():
+        errors.append('title: требуется непустая строка')
+    if not isinstance(data.get('description'), str) or not data['description'].strip():
+        errors.append('description: требуется непустая строка')
+
+    scenes = data.get('scenes')
     if not isinstance(scenes, list):
-        return False
+        errors.append('scenes: требуется массив сцен')
+        scenes = []
+    elif not 7 <= len(scenes) <= 10:
+        errors.append('scenes: требуется 7–10 сцен, получено %d' % len(scenes))
+
+    roles = [x.get('role') if isinstance(x, dict) else None for x in scenes]
+    if any(role not in _SCRIPT_ROLES for role in roles):
+        errors.append('scenes.role: допустимы opening_hook, body, mid_hook, audience_question, final_cta')
+    if roles and roles[0] != 'opening_hook':
+        errors.append('scenes[0].role: первая сцена должна быть opening_hook')
+    if scenes and isinstance(scenes[0], dict) and not _starts_with_number(scenes[0].get('narration', '')):
+        errors.append('scenes[0].narration: первое произнесённое слово должно быть числом')
+    if roles.count('opening_hook') != 1:
+        errors.append('scenes.role: opening_hook должен встречаться ровно один раз')
+    if roles.count('mid_hook') != 1:
+        errors.append('scenes.role: mid_hook должен встречаться ровно один раз')
+    if len(roles) >= 2 and roles[-2:] != ['audience_question', 'final_cta']:
+        errors.append('scenes[-2:]: последние две сцены должны быть audience_question и final_cta')
+    if roles.count('audience_question') != 1 or roles.count('final_cta') != 1:
+        errors.append('scenes.role: audience_question и final_cta должны встречаться по одному разу')
+    if any(role not in ('body', 'mid_hook') for role in roles[1:-2]):
+        errors.append('scenes.role: между opening_hook и финальными сценами допустимы только body и mid_hook')
+
+    if len(scenes) >= 2:
+        question = scenes[-2].get('narration', '') if isinstance(scenes[-2], dict) else ''
+        if not re.search(r'\bcomments?\b', str(question).casefold()):
+            errors.append('audience_question: вопрос должен явно приглашать отвечать в comments')
+        cta = scenes[-1].get('narration', '') if isinstance(scenes[-1], dict) else ''
+        cta = str(cta).casefold()
+        if not all(re.search(r'\b%s\b' % word, cta) for word in ('like', 'subscribe', 'share')) or not re.search(r'\bfriends?\b', cta):
+            errors.append('final_cta: нужны просьбы like, subscribe, share и упоминание friends')
+
+    for index, scene in enumerate(scenes):
+        if not isinstance(scene, dict):
+            errors.append('scenes[%d]: элемент должен быть объектом' % index)
+            continue
+        if not isinstance(scene.get('narration'), str) or not scene['narration'].strip():
+            errors.append('scenes[%d].narration: требуется непустой текст' % index)
+        if not isinstance(scene.get('visual_query'), str) or not scene['visual_query'].strip():
+            errors.append('scenes[%d].visual_query: требуется визуальный поисковый запрос')
+        if scene.get('visual_type', 'realistic') not in ('realistic', 'animated', 'infographic'):
+            errors.append('scenes[%d].visual_type: допустимы realistic, animated, infographic' % index)
+
     keywords, tags = data.get('keywords'), data.get('tags')
-    return bool(7 <= len(scenes) <= 10 and _script_roles_ok(scenes)
-                and data.get('title') and data.get('description')
-                and isinstance(keywords, list) and len(keywords) == 5 and all(isinstance(x, str) and x.strip() for x in keywords)
-                and len({x.strip().casefold() for x in keywords}) == 5
-                and isinstance(tags, list) and 8 <= len(tags) <= 12
-                and all(isinstance(x, str) and x.strip() for x in tags)
-                and len({x.strip().casefold() for x in tags}) == len(tags)
-                and all(isinstance(x, dict) and x.get('narration') and x.get('visual_query')
-                        and x.get('visual_type', 'realistic') in ('realistic', 'animated', 'infographic') for x in scenes))
+    if not isinstance(keywords, list) or len(keywords) != 5:
+        errors.append('keywords: требуется ровно 5 SEO-фраз')
+    elif (not all(isinstance(x, str) and x.strip() for x in keywords)
+          or len({x.strip().casefold() for x in keywords if isinstance(x, str)} ) != 5):
+        errors.append('keywords: все 5 фраз должны быть непустыми и уникальными')
+    if not isinstance(tags, list) or not 8 <= len(tags) <= 12:
+        errors.append('tags: требуется 8–12 YouTube-тегов')
+    elif (not all(isinstance(x, str) and x.strip() for x in tags)
+          or len({x.strip().casefold() for x in tags if isinstance(x, str)}) != len(tags)):
+        errors.append('tags: теги должны быть непустыми и уникальными')
+    return errors
+
+
+def _script_ok(data):
+    return not _script_validation_errors(data)
 
 
 def _narration_words(data):
@@ -157,7 +213,12 @@ def write_short(topic, cfg, context, feedback=None):
     if feedback:
         prompt += NL + NL + feedback
     def valid(data):
-        return _script_ok(data) and s['words_min'] <= _narration_words(data) <= s['words_max']
+        errors = _script_validation_errors(data)
+        words = _narration_words(data)
+        if not s['words_min'] <= words <= s['words_max']:
+            errors.append('narration: требуется %d–%d слов, получено %d' %
+                          (s['words_min'], s['words_max'], words))
+        return errors or True
     data = llm.ask_json(prompt, cfg, check=valid)
     if isinstance(data, list):
         data = data[0]
