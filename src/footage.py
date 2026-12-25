@@ -7,12 +7,13 @@ from pathlib import Path
 
 import requests
 
-from common import ROOT, env, log, increment_usage
+from common import ROOT, log, increment_usage
 from video_providers import VideoAsset, registry, validate_asset
 
 HEADERS = {'User-Agent': 'muzalinAI-bot/1.0'}
 CACHE_DIR = ROOT / '.cache' / 'pixabay'
 CACHE_TTL = 24 * 60 * 60
+_blocked_until = 0.0
 _session = requests.Session()
 _session.headers.update(HEADERS)
 
@@ -22,6 +23,7 @@ def _is_vertical(hit):
 
 
 def _cached_hits(query, key):
+    global _blocked_until
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     cache_file = CACHE_DIR / (hashlib.sha256(query.casefold().encode('utf-8')).hexdigest() + '.json')
     try:
@@ -31,19 +33,39 @@ def _cached_hits(query, key):
             return cached['hits']
     except (OSError, ValueError, TypeError):
         pass
-    if not key:
+    if not key or time.monotonic() < _blocked_until:
         return []
     increment_usage('pixabay_cache_misses')
     increment_usage('pixabay_api_requests')
     try:
         response = _session.get('https://pixabay.com/api/videos/', timeout=30,
                                 params={'key': key, 'q': query[:100], 'per_page': 30, 'safesearch': 'true'})
+        if response.status_code == 429:
+            # Stop making uncached searches during this render's cooldown.
+            try:
+                cooldown = max(60, int(response.headers.get('Retry-After', '60')))
+            except (ValueError, TypeError):
+                cooldown = 60
+            _blocked_until = time.monotonic() + cooldown
+            log('Pixabay: лимит API; временно использую кеш и графические сцены.')
+            return []
+        if response.status_code in (401, 403):
+            _blocked_until = float('inf')  # credentials/permission will not change in this worker
+            log('Pixabay: нет доступа к API; использую кеш и графические сцены.')
+            return []
         response.raise_for_status()
         hits = response.json().get('hits', [])
-        cache_file.write_text(json.dumps({'saved_at': time.time(), 'hits': hits}), encoding='utf-8')
+        if not isinstance(hits, list):
+            raise ValueError('Invalid Pixabay response')
+        try:
+            cache_file.write_text(json.dumps({'saved_at': time.time(), 'hits': hits}), encoding='utf-8')
+        except OSError:
+            log('Не удалось сохранить кеш Pixabay.')
         return hits
     except Exception as exc:
-        log('Pixabay недоступен:', repr(exc)[:120])
+        # A timeout/server failure should not be repeated for each subsequent scene.
+        _blocked_until = time.monotonic() + 60
+        log('Pixabay недоступен:', type(exc).__name__)
         return []
 
 def find_clip(query, orientation, target_width, used, cfg=None):
@@ -61,11 +83,15 @@ def find_clip(query, orientation, target_width, used, cfg=None):
                 return validate_asset(asset)
         except Exception as e:
             increment_usage('video_provider_fallbacks')
-            log('AI video provider %s недоступен; переключаюсь на Pixabay: %r' % (provider_name, e)[:180])
-    key = env('PIXABAY_API_KEY')
+            log('AI video provider %s недоступен; переключаюсь на Pixabay: %s' % (provider_name, type(e).__name__))
+    key = os.environ.get('PIXABAY_API_KEY', '')
     want_vertical = (orientation == 'portrait')
-    # Если по точному запросу пусто, пробуем упрощённый и общий
-    for q in dict.fromkeys([query, ' '.join(query.split()[:2]), 'technology']):
+    # Не подставляем общий запрос technology: он быстро повторяет
+    # нерелевантные кадры. При отсутствии точного/упрощённого результата — фон.
+    query = str(query or '').strip()
+    for q in dict.fromkeys([query, ' '.join(query.split()[:2])]):
+        if not q:
+            continue
         hits = _cached_hits(q, key)
         # Клипы нужной ориентации вперёд (сортировка стабильная: порядок популярности внутри групп сохраняется)
         hits.sort(key=lambda h: _is_vertical(h) != want_vertical)
@@ -92,9 +118,9 @@ def download(url, path):
                 with open(path, 'wb') as f:
                     for chunk in r.iter_content(1024 * 256):
                         f.write(chunk)
-            increment_usage('video_assets_downloaded')
             return
-        except requests.RequestException as e:
-            last = e
-    increment_usage('video_asset_download_failures')
-    raise RuntimeError('Не удалось скачать клип: %r' % last)
+        except (requests.RequestException, OSError) as exc:
+            last = exc
+            Path(path).unlink(missing_ok=True)
+    # Count successful/failed downloads in the calling (main) thread.
+    raise RuntimeError('Не удалось скачать клип: %s' % type(last).__name__)

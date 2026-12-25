@@ -20,7 +20,14 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Python syntax
         run: python -m compileall -q src tests check_setup.py auth_youtube.py niche_report.py
-      - name: Unit tests
+      - name: FFmpeg and fonts for offline render tests
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! test -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
+          fi
+          ffmpeg -hide_banner -filters | grep -E '^[.A-Z ]+ass[[:space:]]'
+      - name: Unit and offline render tests
         run: python -m unittest discover -s tests -v
       - name: YAML parse
         run: |

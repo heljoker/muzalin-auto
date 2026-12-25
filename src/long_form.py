@@ -173,9 +173,13 @@ def render_draft(job, cfg, output_dir=None):
         cum.append(cum[-1] + x)
     chapter_lines = [_mmss(cum[idx]) + ' ' + title for idx, title in marks]
     description = d['description'] + NL + NL + NL.join(chapter_lines)
-    set_stage('prepare_kinetic_subtitles')
-    subs.build_ass(audio['words'], out / 'subs.ass', L['width'], L['height'], L['font_size'], L['margin_v'], group=5, keywords=d.get('keywords', []), palette=get_palette(cfg), coral_ranges=_coral_ranges(scenes, durs))
-    final = build.build_video(scenes, durs, out, L, 'landscape', cfg)
+    def prepare_captions(fallback_scenes):
+        subs.build_ass(audio['words'], out / 'subs.ass', L['width'], L['height'], L['font_size'], L['margin_v'],
+                       group=5, keywords=d.get('keywords', []), palette=get_palette(cfg),
+                       coral_ranges=_coral_ranges(scenes, durs), scene_durations=durs,
+                       centered_scenes=fallback_scenes)
+
+    final = build.build_video(scenes, durs, out, L, 'landscape', cfg, prepare_captions=prepare_captions)
     from pipeline import verify_video
     set_stage('verify_final_video')
     verified_duration = verify_video(final, min_seconds=L.get('min_seconds', 360), max_seconds=L.get('max_seconds', 600), expected_width=L['width'], expected_height=L['height'], min_fps=29.5)
