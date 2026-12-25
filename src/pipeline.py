@@ -106,7 +106,6 @@ def _mid_hook_start(scenes, durations):
 
 
 def _coral_ranges(scenes, durations):
-    start = _mid_hook_start(scenes, durations)
     cursor = 0.0
     for scene, duration in zip(scenes, durations):
         if scene.get('role') == 'audience_question':
@@ -216,7 +215,7 @@ def apply_edited_draft(job, cfg, text):
         'Convert the user-edited complete video script into valid JSON for a short video. '
         'Preserve the meaning and wording as closely as possible. Do not add facts. '
         'Return keys title, description, keywords (exactly 5 SEO keyphrases), tags (8-12 YouTube tags), scenes (objects with narration, visual_query, visual_type), fact_notes (array). '
-        'There must be 7 to 10 scenes. Preserve opening_hook, one mid_hook timed for 28-32 seconds, then final audience_question and final_cta roles. Existing title/description context: ' + json.dumps(
+        'There must be 7 to 10 scenes. Scene 1 is opening_hook and starts with a number; include one mid_hook at 28-32 seconds; the final two scenes are audience_question then final_cta. The question invites relevant comments; the CTA asks for like, subscribe and share. Existing title/description context: ' + json.dumps(
             {'title': old.get('title'), 'description': old.get('description')}, ensure_ascii=False) +
         '\nUSER EDITED SCRIPT:\n' + text
     )
@@ -239,11 +238,11 @@ def prepare_voice(job, cfg, output_dir):
     ensure_ffmpeg()
     out = output_dir
     out.mkdir(parents=True, exist_ok=True)
-    audio = tts.synth_scenes(job['draft']['scenes'], cfg, out)
-    audio = tts.enforce_min_duration(job['draft']['scenes'], audio, out, cfg['short']['min_seconds'])
     scenes = job['draft']['scenes']
     if not _script_roles_ok(scenes):
         raise RuntimeError('Сценарий не соответствует обязательной структуре хуков и финального CTA. Перегенерируйте или отредактируйте сценарий.')
+    audio = tts.synth_scenes(scenes, cfg, out)
+    audio = tts.enforce_min_duration(job['draft']['scenes'], audio, out, cfg['short']['min_seconds'])
     mid_start = _mid_hook_start(scenes, audio['durs'])
     if not 28.0 <= mid_start <= 32.0:
         raise RuntimeError('Второй хук начинается на %.1f сек., а должен начинаться на 28–32 сек. Исправьте распределение сцен и повторите этап озвучки.' % mid_start)
