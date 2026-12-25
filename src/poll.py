@@ -298,9 +298,16 @@ def _worker_finished(state):
         save_state(state)
         common.persist('control: legacy restart converted to resume')
     if conclusion != 'success':
+        failure_stage = 'unknown'
+        failure_reason = 'Worker завершился: ' + str(conclusion)
+        failure_traceback = ''
         try:
             failed_result, failed_folder = common.download_worker_artifact(worker['run_id'])
             common.merge_worker_usage(failed_folder, job.get('_usage_baseline'), worker.get('run_id'))
+            if isinstance(failed_result, dict):
+                failure_stage = str(failed_result.get('failed_stage') or failure_stage)
+                failure_reason = str(failed_result.get('error') or failure_reason)
+                failure_traceback = str(failed_result.get('traceback') or '')[-5000:]
             receipt_path = failed_folder / 'upload_receipt.json'
             receipt = None
             if mode == 'render' and receipt_path.exists():
@@ -339,12 +346,19 @@ def _worker_finished(state):
         job['status'] = ({'draft': 'queued_draft', 'voice': 'queued_voice', 'render': 'queued_render'}[mode] if can_resume else 'failed')
         state.setdefault('control', {}).pop('resume_pending', None)
         job['last_worker_conclusion'] = conclusion
-        job['error'] = 'Worker завершился: ' + str(conclusion)
+        job['failed_stage'] = failure_stage
+        job['error'] = failure_reason
+        if failure_traceback:
+            job['failure_traceback'] = failure_traceback
         state['worker'] = None
         save_state(state)
         common.persist('worker: failed')
         if not state.get('control', {}).get('stopped'):
-            tg.send('Сборка завершилась с ошибкой (' + str(conclusion) + '). Задание сохранено. После устранения причины нажмите «Рестарт».')
+            detail = ('\nСтадия: ' + failure_stage + '\nПричина: ' + failure_reason[:900])
+            if failure_traceback:
+                detail += '\nФрагмент журнала: ' + failure_traceback[-700:]
+            tg.send('Сборка завершилась с ошибкой (' + str(conclusion) + '). Задание сохранено.' +
+                    detail + '\nПосле исправления нажмите «Рестарт».')
         return
     state.setdefault('control', {}).pop('resume_pending', None)
     try:
@@ -353,6 +367,7 @@ def _worker_finished(state):
         if not result.get('ok'):
             raise RuntimeError(result.get('traceback') or result.get('error') or 'Worker вернул ошибку')
         if mode == 'draft':
+            common.increment_usage('drafts_generated')
             job.update(result['job'])
             job['status'] = 'await_script_approval'
             job['script_revision'] = int(job.get('script_revision', 0)) + 1
@@ -363,6 +378,7 @@ def _worker_finished(state):
             _send_script(job)
             shutil.rmtree(folder, ignore_errors=True)
         elif mode == 'voice':
+            common.increment_usage('voice_tracks_generated')
             if not (folder / 'audio_manifest.json').exists():
                 raise RuntimeError('Voice worker завершился без audio_manifest.json')
             job['voice_artifact_run_id'] = int(worker['run_id'])
@@ -375,6 +391,7 @@ def _worker_finished(state):
             _start_worker(state, job, 'render')
         else:
             meta = result['meta']
+            common.increment_usage('videos_rendered')
             job.update(meta)
             job['status'] = 'await_ready'
             job['artifact_run_id'] = int(worker['run_id'])
@@ -868,6 +885,47 @@ def _restart(state, cfg):
 
 
 
+def _usage_report():
+    import datetime
+    today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    try:
+        data = json.loads((common.ROOT / 'usage.json').read_text(encoding='utf-8'))
+    except (ValueError, OSError):
+        data = {}
+    if data.get('date') != today:
+        data = {'date': today, 'n': {}, 'token_usage_by_stage': {}, 'video_usage': {}}
+    lines = ['Суточная статистика (UTC): ' + today]
+    stages = data.get('token_usage_by_stage') or {}
+    if stages:
+        lines.append('LLM-токены по этапам:')
+        for stage, providers in stages.items():
+            total = sum(int(v.get('total_tokens', 0)) for v in providers.values() if isinstance(v, dict))
+            lines.append('- %s: %s токенов' % (stage, format(total, ',')))
+            for model, values in providers.items():
+                if isinstance(values, dict):
+                    lines.append('  %s: %s токенов / %s запросов' %
+                                 (model, format(int(values.get('total_tokens', 0)), ','),
+                                  int(values.get('requests', 0))))
+    else:
+        lines.append('LLM-токены по этапам: пока нет данных')
+    if 'video_generation' not in stages:
+        lines.append('- video_generation: 0 токенов (в текущем рендере LLM не вызывается)')
+    video = data.get('video_usage') or {}
+    if video:
+        lines.append('Видеоресурсы:')
+        for key in sorted(video):
+            lines.append('- %s: %s' % (key, format(int(video[key]), ',')))
+        rendered = int(video.get('videos_rendered', 0))
+        if rendered:
+            lines.append('Среднее на готовое видео: %s поисковых запросов, %s Pixabay API-запросов, %s скачанных клипов, %s FFmpeg-команд.' % tuple(
+                format(int(video.get(key, 0)) / rendered, '.1f') for key in
+                ('video_search_queries', 'pixabay_api_requests', 'video_assets_downloaded', 'ffmpeg_commands')))
+    else:
+        lines.append('Видеоресурсы: пока нет данных')
+    lines.append('Важно: рендер FFmpeg сам по себе не расходует LLM-токены. Число роликов по бесплатной квоте нельзя точно вывести из токенов: Cloudflare учитывает Neurons, а видеопоиск — API-запросы. Статистика покажет фактический расход и среднее на ролик.')
+    return '\n'.join(lines)
+
+
 def on_message(msg, cfg, state):
     if str(msg.get('chat', {}).get('id')) != str(env('TELEGRAM_CHAT_ID')):
         return
@@ -964,12 +1022,16 @@ def on_message(msg, cfg, state):
             save_state(state)
             common.persist('recovery: user confirmed no worker run')
             tg.send('Подтверждение принято. Неопределённое задание архивировано без статуса «Использовано». Система остаётся остановленной; нажмите «Рестарт» для нового чистого цикла.')
+    elif text.startswith('/usage'):
+        tg.send(_usage_report())
     elif text.startswith('/status'):
         worker = state.get('worker')
         tg.send('Система: ' + ('ОСТАНОВЛЕНА' if state.get('control', {}).get('stopped') else 'работает') + NL +
                 'Текущий ролик: ' + (job.get('status') if job else 'нет') + NL +
                 'Очередь: ' + str(len(state.get('queue', []))) + NL +
-                'Worker: ' + (str(worker.get('run_id')) if worker else 'нет') + NL + 'Неопределённый запуск: ' + ('ДА' if state.get('control', {}).get('dispatch_uncertain') else 'нет'))
+                'Worker: ' + (str(worker.get('run_id')) if worker else 'нет') + NL + 'Неопределённый запуск: ' + ('ДА' if state.get('control', {}).get('dispatch_uncertain') else 'нет') + NL +
+                'Стадия последней ошибки: ' + (str(job.get('failed_stage')) if job and job.get('failed_stage') else 'нет') + NL +
+                'Причина: ' + (str(job.get('error', ''))[:350] if job and job.get('error') else 'нет'))
     elif text.startswith('/skip'):
         if job and job.get('status') in ('failed', 'rejected') and not state.get('worker'):
             state['history'].append(job['topic']['title'])
