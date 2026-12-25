@@ -1,0 +1,72 @@
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'src'))
+
+import llm
+
+
+class MultiProviderFallbackTests(unittest.TestCase):
+    def test_sambanova_is_first_and_only_allowlisted_model_is_enabled(self):
+        cfg = {'llm_providers': [
+            {'name': 'sambanova', 'free_tier_only': True,
+             'key_env': 'SAMBANOVA_API_KEY', 'base_url': 'https://api.sambanova.ai/v1',
+             'models': ['gpt-oss-120b', 'unapproved-model']},
+            {'name': 'openrouter', 'free_tier_only': True,
+             'key_env': 'OPENROUTER_API_KEY', 'base_url': 'https://openrouter.ai/api/v1',
+             'models': ['openrouter/free']},
+        ]}
+        with patch.dict(os.environ, {
+            'SAMBANOVA_API_KEY': 'samba-test',
+            'OPENROUTER_API_KEY': 'router-test',
+        }):
+            providers = llm.active_providers(cfg)
+        self.assertEqual([p['name'] for p in providers], ['sambanova', 'openrouter'])
+        self.assertEqual(providers[0]['models'], ['gpt-oss-120b'])
+        self.assertEqual(providers[0]['base'], 'https://api.sambanova.ai/v1')
+
+    def test_daily_cap_is_provider_specific_and_skips_to_reserve(self):
+        cfg = {'llm_providers': [
+            {'name': 'sambanova', 'free_tier_only': True,
+             'key_env': 'SAMBANOVA_API_KEY', 'base_url': 'https://api.sambanova.ai/v1',
+             'models': ['gpt-oss-120b'], 'daily_cap': 18},
+            {'name': 'openrouter', 'free_tier_only': True,
+             'key_env': 'OPENROUTER_API_KEY', 'base_url': 'https://openrouter.ai/api/v1',
+             'models': ['openrouter/free'], 'daily_cap': 40},
+        ]}
+        expected = {'ok': True}
+        with patch.dict(os.environ, {
+            'SAMBANOVA_API_KEY': 'samba-test',
+            'OPENROUTER_API_KEY': 'router-test',
+        }), patch.object(llm, '_spent', side_effect=lambda name: 18 if name == 'sambanova' else 0):
+            providers = llm.active_providers(cfg)
+        self.assertEqual(providers[0]['daily_cap'], 18)
+        self.assertEqual(providers[1]['daily_cap'], 40)
+
+    def test_request_failure_on_primary_uses_next_provider(self):
+        cfg = {'llm_providers': [
+            {'name': 'sambanova', 'free_tier_only': True,
+             'key_env': 'SAMBANOVA_API_KEY', 'base_url': 'https://api.sambanova.ai/v1',
+             'models': ['gpt-oss-120b']},
+            {'name': 'openrouter', 'free_tier_only': True,
+             'key_env': 'OPENROUTER_API_KEY', 'base_url': 'https://openrouter.ai/api/v1',
+             'models': ['openrouter/free']},
+        ]}
+        expected = {'ok': True}
+        with patch.dict(os.environ, {
+            'SAMBANOVA_API_KEY': 'samba-test',
+            'OPENROUTER_API_KEY': 'router-test',
+        }), patch.object(llm, '_ask_provider',
+                         side_effect=[RuntimeError('daily quota exhausted'), expected]) as ask:
+            result = llm.ask_json('prompt', cfg, check=lambda data: data.get('ok'))
+        self.assertEqual(result, expected)
+        self.assertEqual([call.args[0]['name'] for call in ask.call_args_list],
+                         ['sambanova', 'openrouter'])
+
+
+if __name__ == '__main__':
+    unittest.main()
