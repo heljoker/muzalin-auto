@@ -94,7 +94,7 @@ def _remove_heavy_files(out, mode='render'):
     if mode == 'voice':
         keep.update({'audio_manifest.json', 'narration.mp3'})
     elif mode in ('render', 'failed'):
-        keep.add('preview.mp4')
+        keep.update({'preview.mp4', 'asset_manifest.json'})
     for item in list(out.iterdir()):
         if item.name in keep or (mode == 'voice' and item.is_file() and item.name.startswith('a') and item.suffix == '.mp3'):
             continue
