@@ -34,7 +34,6 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg):
             except Exception as e:
                 increment_usage('video_asset_download_failures')
                 log('Клип сцены', i, 'не скачан:', repr(e)[:150])
-    increment_usage('video_assets_downloaded', len(clips))
     increment_usage('fallback_graphics', len(scenes) - len(clips))
     # Manifest records only assets actually used; failed downloads become original graphics.
     (workdir / 'asset_manifest.json').write_text(json.dumps([
