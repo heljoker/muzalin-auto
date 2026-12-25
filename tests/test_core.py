@@ -941,7 +941,7 @@ class LLMFallbackTests(unittest.TestCase):
         self.assertIn('лимит токенов', str(raised.exception))
         self.assertIn('reasoning_tokens=6000', str(raised.exception))
         self.assertIn('generation_id=gen-test-123', str(raised.exception))
-        self.assertEqual(post.call_args_list[0].kwargs['json']['reasoning'], {'effort': 'low'})
+        self.assertEqual(post.call_args_list[0].kwargs['json']['reasoning'], {'effort': 'none'})
         self.assertNotIn('reasoning', post.call_args_list[-1].kwargs['json'])
         self.assertEqual(post.call_count, 2)
 
