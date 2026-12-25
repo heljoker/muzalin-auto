@@ -208,6 +208,8 @@ class StateTests(unittest.TestCase):
 class ScriptValidationTests(unittest.TestCase):
     def test_short_script_validation(self):
         script = {'title': 'Test', 'description': 'Desc',
+                  'keywords': ['one', 'two', 'three', 'four', 'five'],
+                  'tags': ['tag%d' % i for i in range(8)],
                   'scenes': [{'narration': 'Line', 'visual_query': 'scene'} for _ in range(5)]}
         self.assertTrue(pipeline._script_ok(script))
         script['scenes'] = script['scenes'][:4]
@@ -215,7 +217,9 @@ class ScriptValidationTests(unittest.TestCase):
 
     def test_long_outline_validation(self):
         outline = {'title': 'Test', 'description': 'Desc',
-                   'chapters': [{'title': 'A', 'goal': 'B'} for _ in range(3)]}
+                   'keywords': ['one', 'two', 'three', 'four', 'five'],
+                   'tags': ['tag%d' % i for i in range(8)],
+                   'chapters': [{'title': 'A', 'goal': 'B'} for _ in range(6)]}
         self.assertTrue(long_form._outline_ok(outline))
 
 
