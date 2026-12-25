@@ -222,6 +222,53 @@ class MultiProviderFallbackTests(unittest.TestCase):
         self.assertNotIn('response_format', post.call_args_list[1].kwargs['json'])
 
 
+    def test_invalid_structured_output_is_repaired_with_exact_feedback(self):
+        provider = {'name': 'cloudflare', 'key': 'cf-test', 'base': 'https://example.test/v1'}
+        invalid = Mock(status_code=200)
+        invalid.json.return_value = {
+            'choices': [{'message': {'content': '{"wrong": true}'}, 'finish_reason': 'stop'}]
+        }
+        accepted = Mock(status_code=200)
+        accepted.json.return_value = {
+            'choices': [{'message': {'content': '{"ok": true}'}, 'finish_reason': 'stop'}]
+        }
+        with patch.object(llm, '_spent', return_value=0), patch.object(llm, '_spend'), \\
+             patch.object(llm, '_record_token_usage'), \\
+             patch.object(llm._session, 'post', side_effect=[invalid, accepted]) as post:
+            result = llm._try_model(
+                provider, '@cf/openai/gpt-oss-120b', 'original prompt', 0.2, 12000,
+                check=lambda data: ['missing required key: ok'] if data.get('ok') is not True else True,
+            )
+        self.assertEqual(result, {'ok': True})
+        self.assertEqual(post.call_count, 2)
+        first = post.call_args_list[0].kwargs['json']
+        second = post.call_args_list[1].kwargs['json']
+        self.assertEqual(first['reasoning_effort'], 'high')
+        self.assertNotIn('reasoning_effort', second)
+        self.assertIn('missing required key: ok', second['messages'][0]['content'])
+        self.assertIn('CORRECTION REQUIRED', second['messages'][0]['content'])
+
+    def test_nonempty_truncated_response_is_rejected_and_repaired(self):
+        provider = {'name': 'openrouter', 'key': 'or-test', 'base': 'https://example.test/v1'}
+        truncated = Mock(status_code=200)
+        truncated.json.return_value = {
+            'choices': [{'message': {'content': '{"ok": true}'}, 'finish_reason': 'length'}]
+        }
+        accepted = Mock(status_code=200)
+        accepted.json.return_value = {
+            'choices': [{'message': {'content': '{"ok": true}'}, 'finish_reason': 'stop'}]
+        }
+        with patch.object(llm, '_spent', return_value=0), patch.object(llm, '_spend'), \\
+             patch.object(llm, '_record_token_usage'), \\
+             patch.object(llm._session, 'post', side_effect=[truncated, accepted]) as post:
+            result = llm._try_model(
+                provider, 'openrouter/free', 'original prompt', 0.2, 12000,
+                check=lambda data: data.get('ok') is True,
+            )
+        self.assertEqual(result, {'ok': True})
+        self.assertEqual(post.call_count, 2)
+        self.assertIn('ответ обрезан лимитом генерации', post.call_args_list[1].kwargs['json']['messages'][0]['content'])
+
     def test_provider_usage_is_recorded_per_model(self):
         import json
         import tempfile
