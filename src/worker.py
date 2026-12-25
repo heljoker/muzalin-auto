@@ -22,6 +22,9 @@ def main():
 
     # Worker starts from the exact coordinator snapshot captured at dispatch.
     common.apply_usage_baseline(job.get('_usage_baseline'))
+    stage_label = {'draft': 'script_generation', 'voice': 'voice_generation', 'render': 'video_generation'}[mode]
+    os.environ['MUZALIN_STAGE'] = stage_label
+    common.set_stage(stage_label)
     cfg = common.load_config()
     out = common.ROOT / 'worker-output'
     if out.exists():
@@ -52,6 +55,7 @@ def main():
             voice_run_id = job.get('voice_artifact_run_id')
             if not voice_run_id:
                 raise ValueError('Не указан voice_artifact_run_id для отдельного этапа озвучки')
+            common.set_stage('restore_voice_artifact')
             voice_dir = out / 'voice-source'
             common.gh('run', 'download', str(voice_run_id), '-n', 'worker-output', '-D', str(voice_dir), timeout=300)
             for item in voice_dir.iterdir():
