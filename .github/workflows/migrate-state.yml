@@ -1,0 +1,115 @@
+name: Migrate encrypted state
+
+on:
+  workflow_dispatch:
+
+# Wait for any active poll cycle; do not overlap state writes.
+concurrency:
+  group: pipeline
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install encryption dependency
+        run: pip install cryptography
+
+      - name: Encrypt and verify state before removing plaintext
+        env:
+          STATE_ENCRYPTION_KEY: ${{ secrets.STATE_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          import os
+          import tempfile
+          from pathlib import Path
+          from cryptography.fernet import Fernet, InvalidToken
+
+          root = Path.cwd()
+          plain_path = root / "state.json"
+          encrypted_path = root / "state.enc"
+          key = os.environ.get("STATE_ENCRYPTION_KEY")
+          if not key:
+              raise SystemExit("STATE_ENCRYPTION_KEY is missing; no repository files were changed.")
+
+          try:
+              cipher = Fernet(key.encode("utf-8"))
+          except Exception as exc:
+              raise SystemExit("STATE_ENCRYPTION_KEY is not a valid Fernet key; no files were changed.") from exc
+
+          if encrypted_path.exists():
+              try:
+                  encrypted_plaintext = cipher.decrypt(encrypted_path.read_bytes())
+              except InvalidToken as exc:
+                  raise SystemExit("Existing state.enc cannot be decrypted with this key; refusing to overwrite it.") from exc
+          else:
+              encrypted_plaintext = None
+
+          if plain_path.exists():
+              plaintext = plain_path.read_bytes()
+              state = json.loads(plaintext.decode("utf-8"))
+              if not isinstance(state, dict):
+                  raise SystemExit("state.json root must be a JSON object; refusing migration.")
+              if encrypted_plaintext is not None and encrypted_plaintext != plaintext:
+                  raise SystemExit("state.enc and state.json differ; refusing to choose one automatically.")
+              if encrypted_plaintext is None:
+                  token = cipher.encrypt(plaintext)
+                  # Verify the exact bytes before writing or staging any deletion.
+                  if cipher.decrypt(token) != plaintext:
+                      raise SystemExit("Encryption round-trip verification failed.")
+                  fd, tmp_name = tempfile.mkstemp(prefix="state.enc-", dir=str(root))
+                  try:
+                      with os.fdopen(fd, "wb") as stream:
+                          stream.write(token)
+                          stream.flush()
+                          os.fsync(stream.fileno())
+                      os.replace(tmp_name, encrypted_path)
+                  finally:
+                      if os.path.exists(tmp_name):
+                          os.unlink(tmp_name)
+          elif encrypted_plaintext is None:
+              raise SystemExit("Neither state.json nor state.enc exists; refusing to create an empty state.")
+
+          # Verify the final encrypted file before touching the tracked plaintext.
+          final_plaintext = cipher.decrypt(encrypted_path.read_bytes())
+          if plain_path.exists() and final_plaintext != plain_path.read_bytes():
+              raise SystemExit("Final encrypted state does not match state.json; refusing deletion.")
+          final_state = json.loads(final_plaintext.decode("utf-8"))
+          if not isinstance(final_state, dict):
+              raise SystemExit("Decrypted state root is not an object.")
+
+          print("Encrypted state verified. Safe to remove tracked plaintext.")
+          PY
+
+      - name: Commit encrypted state and remove tracked plaintext
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "muzalinAI state migration"
+          git config user.email "bot@users.noreply.github.com"
+          git add -- state.enc
+          git rm --cached --ignore-unmatch -- state.json
+          rm -f state.json
+          if git diff --cached --quiet; then
+            echo "State is already encrypted and plaintext is not tracked; nothing to commit."
+            exit 0
+          fi
+          git commit -m "security: migrate repository state to encrypted storage"
+          git push origin HEAD:main
