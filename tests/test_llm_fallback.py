@@ -176,11 +176,26 @@ class MultiProviderFallbackTests(unittest.TestCase):
                 with patch.object(llm, '_spent', return_value=0), \
                      patch.object(llm, '_spend'), \
                      patch.object(llm._session, 'post', return_value=response) as post:
-                    result = llm._try_model(provider, model, 'prompt', 0.2, 6000, None)
+                    result = llm._try_model(provider, model, 'prompt', 0.2, 12000, None)
                 self.assertEqual(result, expected)
                 sent_body = post.call_args.kwargs['json']
                 for key, value in expected_params.items():
                     self.assertEqual(sent_body.get(key), value)
+                self.assertEqual(sent_body.get('max_tokens'), 12000)
+                self.assertEqual(sent_body.get('response_format'), {'type': 'json_object'})
+
+
+    def test_json_mode_falls_back_when_provider_rejects_response_format(self):
+        provider = {'name': 'cloudflare', 'key': 'cf-test', 'base': 'https://example.test/v1'}
+        rejected = Mock(status_code=400, text='response_format json_object is not supported')
+        accepted = Mock(status_code=200)
+        accepted.json.return_value = {'choices': [{'message': {'content': '{\"ok\": true}'}, 'finish_reason': 'stop'}]}
+        with patch.object(llm, '_spent', return_value=0), patch.object(llm, '_spend'), \
+             patch.object(llm._session, 'post', side_effect=[rejected, accepted]) as post:
+            result = llm._try_model(provider, '@cf/openai/gpt-oss-120b', 'prompt', 0.2, 12000, None)
+        self.assertEqual(result, {'ok': True})
+        self.assertEqual(post.call_args_list[0].kwargs['json']['response_format'], {'type': 'json_object'})
+        self.assertNotIn('response_format', post.call_args_list[1].kwargs['json'])
 
 
 if __name__ == '__main__':
