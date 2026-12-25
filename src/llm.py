@@ -25,7 +25,6 @@ FREE_MODEL_ALLOWLIST = {
     }),
     'requesty': frozenset({
         'nvidia/nemotron-3.5-lightning-30b-a3b',
-        'google/gemma-4-31b-it',
     }),
     'openrouter': frozenset({'openrouter/free'}),
 }
