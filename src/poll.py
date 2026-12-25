@@ -285,7 +285,7 @@ def _worker_finished(state):
         control['stopped'] = True
         save_state(state)
         common.persist('control: stop completion confirmed')
-        tg.send('Worker завершён, остановка подтверждена. Текущая задача и очередь очищены; приватные видео сохранены. Нажмите «Рестарт» для продолжения сохранённого задания, если оно доступно в архиве.')
+        tg.send('Worker завершён, остановка подтверждена. Текущая задача и очередь очищены; приватные видео сохранены. Для нового задания выберите «▶ Шортс сейчас» или «▶ Длинное видео сейчас».')
         return
     if control.pop('restart_pending', False):
         # Compatibility with an older bot version that cancelled a worker on Restart.
@@ -747,7 +747,7 @@ def _stop(state):
     control.pop('stop_pending', None)
     save_state(state)
     common.persist('control: stopped and reset')
-    tg.send('Остановка выполнена. Текущая задача и очередь сброшены; загруженные видео сохранены приватными. Нажмите «Рестарт» для нового чистого цикла.')
+    tg.send('Остановка выполнена. Текущая задача и очередь сброшены; загруженные видео сохранены приватными. Для нового задания выберите «▶ Шортс сейчас» или «▶ Длинное видео сейчас».')
 
 
 
@@ -1072,7 +1072,7 @@ def main():
         save_state(state)
         common.persist('migration: interrupted job')
 
-    tg.send_menu('Бот запущен. /status — состояние. «Стоп» сбрасывает текущий цикл; «Рестарт» начинает новый.')
+    tg.send_menu('Бот запущен. /status — состояние. «Стоп» сбрасывает текущий цикл; «Рестарт» возобновляет сохранённое задание после ошибки.')
     while True:
         cfg = load_config()
         if not state.get('control', {}).get('stopped'):
