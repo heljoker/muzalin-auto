@@ -210,8 +210,10 @@ class ScriptValidationTests(unittest.TestCase):
         script = {'title': 'Test', 'description': 'Desc',
                   'keywords': ['one', 'two', 'three', 'four', 'five'],
                   'tags': ['tag%d' % i for i in range(8)],
-                  'scenes': ([{'role': 'opening_hook', 'narration': 'Ten ways this works.', 'visual_query': 'scene'}] +
-                             [{'role': 'body', 'narration': 'Line', 'visual_query': 'scene'} for _ in range(5)] +
+                  'scenes': ([{'role': 'opening_hook', 'narration': 'Ten ways this works.', 'visual_query': 'scene'},
+                              {'role': 'body', 'narration': 'Line', 'visual_query': 'scene'},
+                              {'role': 'mid_hook', 'narration': 'But there is a twist.', 'visual_query': 'scene'}] +
+                             [{'role': 'body', 'narration': 'Line', 'visual_query': 'scene'} for _ in range(3)] +
                              [{'role': 'audience_question', 'narration': 'What do you use?', 'visual_query': 'people'},
                               {'role': 'final_cta', 'narration': 'Like, subscribe and share.', 'visual_query': 'social media'}])}
         self.assertTrue(pipeline._script_ok(script))
