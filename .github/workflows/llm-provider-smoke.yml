@@ -47,8 +47,10 @@ jobs:
               sys.exit(1)
           choices = data.get("choices") or []
           message = (choices[0].get("message") or {}) if choices else {}
-          if data.get("success") is False or data.get("error") or not str(message.get("content") or "").strip():
+          if data.get("success") is False or data.get("error") or data.get("errors") or not str(message.get("content") or "").strip():
+              detail = data.get("errors") or data.get("error") or data.get("message") or data.get("result")
               print("FAIL: Cloudflare returned no usable completion.")
+              print("DETAIL:", str(detail if detail is not None else {"keys": sorted(data.keys())})[:600])
               sys.exit(1)
           print("PASS: Cloudflare accepted the key and returned a non-empty completion.")
           print("Model:", data.get("model", "@cf/openai/gpt-oss-120b"))
