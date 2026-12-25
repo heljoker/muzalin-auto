@@ -25,6 +25,10 @@ def main():
     stage_label = {'draft': 'script_generation', 'voice': 'voice_generation', 'render': 'video_generation'}[mode]
     os.environ['MUZALIN_STAGE'] = stage_label
     common.set_stage(stage_label)
+    if mode == 'render':
+        common.increment_usage('video_generation_attempts')
+    elif mode == 'voice':
+        common.increment_usage('voice_generation_attempts')
     cfg = common.load_config()
     out = common.ROOT / 'worker-output'
     if out.exists():
@@ -78,6 +82,10 @@ def main():
         _copy_usage(out)
         _remove_heavy_files(out, mode)
     except Exception as exc:
+        if mode == 'render':
+            common.increment_usage('video_generation_failures')
+        elif mode == 'voice':
+            common.increment_usage('voice_generation_failures')
         failure = {'ok': False, 'mode': mode, 'job_id': job.get('id'),
                    'failed_stage': common.current_stage(), 'error': repr(exc),
                    'traceback': traceback.format_exc()[-12000:]}
