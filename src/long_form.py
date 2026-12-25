@@ -14,12 +14,16 @@ from pipeline import ensure_ffmpeg, news_context
 
 def _outline_ok(d):
     return (isinstance(d, dict) and d.get('title') and d.get('description') and isinstance(d.get('chapters'), list)
-            and len(d['chapters']) == 6 and all(isinstance(c, dict) and c.get('title') and c.get('goal') for c in d['chapters']))
+            and len(d['chapters']) == 6 and isinstance(d.get('keywords'), list) and len(d['keywords']) == 5
+            and all(isinstance(x, str) and x.strip() for x in d['keywords'])
+            and isinstance(d.get('tags'), list) and 8 <= len(d['tags']) <= 12
+            and all(isinstance(c, dict) and c.get('title') and c.get('goal') for c in d['chapters']))
 
 
 def _chapter_ok(d):
     return (isinstance(d, dict) and isinstance(d.get('paragraphs'), list) and len(d['paragraphs']) >= 2
-            and all(isinstance(p, dict) and p.get('narration') and p.get('visual_query') for p in d['paragraphs']))
+            and all(isinstance(p, dict) and p.get('narration') and p.get('visual_query')
+                        and p.get('visual_type', 'realistic') in ('realistic', 'animated', 'infographic') for p in d['paragraphs']))
 
 
 def _draft_text(draft):
@@ -125,7 +129,7 @@ def render_draft(job, cfg, output_dir=None):
         cum.append(cum[-1] + x)
     chapter_lines = [_mmss(cum[idx]) + ' ' + title for idx, title in marks]
     description = d['description'] + NL + NL + NL.join(chapter_lines)
-    subs.build_ass(audio['words'], out / 'subs.ass', L['width'], L['height'], L['font_size'], L['margin_v'], group=5)
+    subs.build_ass(audio['words'], out / 'subs.ass', L['width'], L['height'], L['font_size'], L['margin_v'], group=5, keywords=d.get('keywords', []))
     final = build.build_video(scenes, durs, out, L, 'landscape', cfg)
     from pipeline import verify_video
     verified_duration = verify_video(final, min_seconds=L.get('min_seconds', 360), max_seconds=L.get('max_seconds', 600), expected_width=L['width'], expected_height=L['height'], min_fps=29.5)
