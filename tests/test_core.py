@@ -359,13 +359,15 @@ class QueueFlowTests(unittest.TestCase):
                             'last_worker_conclusion': 'failure', 'error': 'model error',
                             'topic': {'title': 'Microwave turntables'}, 'kind': 'short'}
         state['queue'] = [{'id': 'job2', 'status': 'queued_draft', 'topic': {'title': 'Next'}}]
-        with patch.object(poll, '_resume_current') as resume:
+        with patch.object(poll, '_resume_current') as resume, patch.object(poll.tg, 'send') as send:
             poll._restart(state, {})
         self.assertEqual(state['current']['id'], 'job1')
         self.assertEqual(state['current']['status'], 'queued_draft')
         self.assertEqual(state['queue'][0]['id'], 'job2')
         self.assertFalse(state['control']['stopped'])
         resume.assert_called_once_with(state)
+        self.assertEqual(send.call_args.args[0], 'Рестарт выполнен. Продолжаю сохранённое задание; очередь и данные задания сохранены.')
+        self.assertNotIn('Microwave turntables', send.call_args.args[0])
 
     def test_restart_restores_job_archived_by_previous_destructive_restart(self):
         state = common._default_state()
