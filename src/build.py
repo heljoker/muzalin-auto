@@ -38,6 +38,15 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg):
                 clips[i] = 'c%02d.mp4' % i
             except Exception as e:
                 log('Клип сцены', i, 'не скачан:', repr(e)[:150])
+    # Manifest records only assets actually used; failed downloads become original graphics.
+    (workdir / 'asset_manifest.json').write_text(json.dumps([
+        {'scene': i, 'visual_type': sc.get('visual_type', 'realistic'),
+         'provider': assets[i].provider if assets[i] and i in clips else 'generated_graphic',
+         'asset_id': assets[i].asset_id if assets[i] and i in clips else 'scene-%02d' % i,
+         'license': assets[i].license_name if assets[i] and i in clips else 'Original muzalinAI graphic',
+         'source_url': assets[i].url if assets[i] and i in clips else ''}
+        for i, sc in enumerate(scenes)
+    ], ensure_ascii=False, indent=2), encoding='utf-8')
     # 3) Нарезка каждой сцены под длину озвучки (промежуточный файл: быстро, с запасом качества)
     parts = []
     vf = 'scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,fps=30,setsar=1' % (W, H, W, H)
