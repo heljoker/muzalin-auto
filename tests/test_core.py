@@ -458,18 +458,22 @@ class QueueFlowTests(unittest.TestCase):
                 import datetime
                 today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
                 baseline = {'date': today, 'n': {'openrouter': 2, 'cerebras': 3}}
-                (common.ROOT / 'usage.json').write_text(json.dumps({'date': today, 'n': {'openrouter': 4, 'cerebras': 3}}))
+                (common.ROOT / 'usage.json').write_text(json.dumps({'date': today, 'n': {'openrouter': 4, 'cerebras': 3}, 'token_usage': {'cloudflare/model-a': {'requests': 1, 'total_tokens': 100}}}))
                 artifact = common.ROOT / 'artifact'
                 artifact.mkdir()
-                (artifact / 'usage.json').write_text(json.dumps({'date': today, 'n': {'openrouter': 5, 'cerebras': 4, 'mistral': 1}}))
+                (artifact / 'usage.json').write_text(json.dumps({'date': today, 'n': {'openrouter': 5, 'cerebras': 4, 'mistral': 1}, 'token_usage': {'cloudflare/model-a': {'requests': 2, 'total_tokens': 250}, 'requesty/model-b': {'requests': 1, 'total_tokens': 80}}}))
                 self.assertTrue(common.merge_worker_usage(artifact, baseline, 123))
                 merged = json.loads((common.ROOT / 'usage.json').read_text())
                 self.assertEqual(merged['n']['openrouter'], 7)
                 self.assertEqual(merged['n']['cerebras'], 4)
                 self.assertEqual(merged['n']['mistral'], 1)
+                self.assertEqual(merged['token_usage']['cloudflare/model-a']['requests'], 3)
+                self.assertEqual(merged['token_usage']['cloudflare/model-a']['total_tokens'], 350)
+                self.assertEqual(merged['token_usage']['requesty/model-b']['total_tokens'], 80)
                 self.assertFalse(common.merge_worker_usage(artifact, baseline, 123))
                 merged_again = json.loads((common.ROOT / 'usage.json').read_text())
                 self.assertEqual(merged_again['n'], merged['n'])
+                self.assertEqual(merged_again['token_usage'], merged['token_usage'])
         finally:
             common.ROOT = old_root
 
