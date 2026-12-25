@@ -11,16 +11,24 @@ news_feeds:
 news_max_age_hours: 96
 
 # --- LLM: последовательная цепочка только бесплатных API ---
-# SambaNova — приоритетный экспериментальный кандидат; её публичные модели Preview.
-# Локальный лимит оставляет запас до официальных 20 запросов/сутки.
-# OpenRouter — резерв; используется только явно бесплатный маршрут.
+# Cloudflare Workers AI: 10,000 Neurons/day на Workers Free; бесплатная модель GPT-OSS 120B.
+# Requesty: бесплатная модель проверяется по live-каталогу (input_price=0 и output_price=0).
+# OpenRouter: только free router, который маршрутизирует исключительно на бесплатные модели.
+# Ни один провайдер не должен требовать карту, пополнение или платный fallback.
 llm_providers:
-  - name: sambanova
-    base_url: https://api.sambanova.ai/v1
-    key_env: SAMBANOVA_API_KEY
-    daily_cap: 18
+  - name: cloudflare
+    base_url: https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1
+    key_env: CLOUDFLARE_API_TOKEN
+    daily_cap: 40
     free_tier_only: true
-    models: [gpt-oss-120b]
+    models: ['@cf/openai/gpt-oss-120b', '@cf/openai/gpt-oss-20b']
+  - name: requesty
+    base_url: https://router.requesty.ai/v1
+    key_env: REQUESTY_API_KEY
+    daily_cap: 150
+    free_tier_only: true
+    verify_free_models: true
+    models: [nvidia/nemotron-3.5-lightning-30b-a3b]
   - name: openrouter
     base_url: https://openrouter.ai/api/v1
     key_env: OPENROUTER_API_KEY

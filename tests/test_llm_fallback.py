@@ -11,29 +11,74 @@ import llm
 
 
 class MultiProviderFallbackTests(unittest.TestCase):
-    def test_sambanova_is_first_and_only_allowlisted_model_is_enabled(self):
+    def test_only_approved_free_providers_and_models_are_enabled(self):
         cfg = {'llm_providers': [
-            {'name': 'sambanova', 'free_tier_only': True,
-             'key_env': 'SAMBANOVA_API_KEY', 'base_url': 'https://api.sambanova.ai/v1',
-             'models': ['gpt-oss-120b', 'unapproved-model']},
+            {'name': 'cloudflare', 'free_tier_only': True,
+             'key_env': 'CLOUDFLARE_API_TOKEN',
+             'base_url': 'https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1',
+             'models': ['@cf/openai/gpt-oss-120b', 'unapproved-model']},
+            {'name': 'requesty', 'free_tier_only': True,
+             'key_env': 'REQUESTY_API_KEY', 'base_url': 'https://router.requesty.ai/v1',
+             'models': ['nvidia/nemotron-3.5-lightning-30b-a3b']},
             {'name': 'openrouter', 'free_tier_only': True,
              'key_env': 'OPENROUTER_API_KEY', 'base_url': 'https://openrouter.ai/api/v1',
              'models': ['openrouter/free']},
+            {'name': 'sambanova', 'free_tier_only': True,
+             'key_env': 'SAMBANOVA_API_KEY', 'base_url': 'https://api.sambanova.ai/v1',
+             'models': ['gpt-oss-120b']},
         ]}
         with patch.dict(os.environ, {
-            'SAMBANOVA_API_KEY': 'samba-test',
+            'CLOUDFLARE_API_TOKEN': 'cf-test',
+            'CLOUDFLARE_ACCOUNT_ID': 'account-test',
+            'REQUESTY_API_KEY': 'requesty-test',
             'OPENROUTER_API_KEY': 'router-test',
+            'SAMBANOVA_API_KEY': 'samba-test',
         }):
             providers = llm.active_providers(cfg)
-        self.assertEqual([p['name'] for p in providers], ['sambanova', 'openrouter'])
-        self.assertEqual(providers[0]['models'], ['gpt-oss-120b'])
-        self.assertEqual(providers[0]['base'], 'https://api.sambanova.ai/v1')
+        self.assertEqual([p['name'] for p in providers],
+                         ['cloudflare', 'requesty', 'openrouter'])
+        self.assertEqual(providers[0]['models'], ['@cf/openai/gpt-oss-120b'])
+        self.assertEqual(
+            providers[0]['base'],
+            'https://api.cloudflare.com/client/v4/accounts/account-test/ai/v1',
+        )
+
+    def test_requesty_live_catalog_allows_only_zero_input_and_output_prices(self):
+        provider = {
+            'name': 'requesty',
+            'key': 'requesty-test',
+            'base': 'https://router.requesty.ai/v1',
+            'models': [
+                'nvidia/nemotron-3.5-lightning-30b-a3b',
+            ],
+        }
+        response = Mock(status_code=200)
+        response.json.return_value = {'data': [
+            {'id': 'nvidia/nemotron-3.5-lightning-30b-a3b',
+             'input_price': '0', 'output_price': '0'},
+            {'id': 'paid/other-model', 'input_price': '0', 'output_price': '0'},
+        ]}
+        with patch.object(llm._session, 'get', return_value=response):
+            models = llm._requesty_free_models(provider)
+        self.assertEqual(models, ['nvidia/nemotron-3.5-lightning-30b-a3b'])
+
+    def test_requesty_catalog_failure_fails_closed(self):
+        provider = {
+            'name': 'requesty',
+            'key': 'requesty-test',
+            'base': 'https://router.requesty.ai/v1',
+            'models': ['nvidia/nemotron-3.5-lightning-30b-a3b'],
+        }
+        response = Mock(status_code=503, text='temporarily unavailable')
+        with patch.object(llm._session, 'get', return_value=response):
+            with self.assertRaises(RuntimeError):
+                llm._requesty_free_models(provider)
 
     def test_successful_completion_is_parsed_before_validation(self):
         provider = {
-            'name': 'sambanova',
-            'key': 'samba-test',
-            'base': 'https://api.sambanova.ai/v1',
+            'name': 'cloudflare',
+            'key': 'cf-test',
+            'base': 'https://api.cloudflare.com/client/v4/accounts/account/ai/v1',
         }
         response = Mock(status_code=200)
         response.json.return_value = {
@@ -46,60 +91,67 @@ class MultiProviderFallbackTests(unittest.TestCase):
              patch.object(llm, '_spend'), \
              patch.object(llm._session, 'post', return_value=response):
             result = llm._try_model(
-                provider, 'gpt-oss-120b', 'prompt', 0.2, 200,
+                provider, '@cf/openai/gpt-oss-120b', 'prompt', 0.2, 200,
                 check=lambda data: data.get('ok') is True,
             )
         self.assertEqual(result, {'ok': True, 'value': 7})
 
-    def test_exhausted_primary_daily_cap_falls_through_to_reserve(self):
+    def test_exhausted_primary_daily_cap_falls_through_to_requesty(self):
         cfg = {'llm_providers': [
-            {'name': 'sambanova', 'free_tier_only': True,
-             'key_env': 'SAMBANOVA_API_KEY', 'base_url': 'https://api.sambanova.ai/v1',
-             'models': ['gpt-oss-120b'], 'daily_cap': 18},
-            {'name': 'openrouter', 'free_tier_only': True,
-             'key_env': 'OPENROUTER_API_KEY', 'base_url': 'https://openrouter.ai/api/v1',
-             'models': ['openrouter/free'], 'daily_cap': 40},
+            {'name': 'cloudflare', 'free_tier_only': True,
+             'key_env': 'CLOUDFLARE_API_TOKEN',
+             'base_url': 'https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1',
+             'models': ['@cf/openai/gpt-oss-120b'], 'daily_cap': 40},
+            {'name': 'requesty', 'free_tier_only': True,
+             'key_env': 'REQUESTY_API_KEY', 'base_url': 'https://router.requesty.ai/v1',
+             'models': ['nvidia/nemotron-3.5-lightning-30b-a3b'], 'daily_cap': 150},
         ]}
         expected = {'ok': True}
         original_ask_provider = llm._ask_provider
 
         def provider_call(provider, *args, **kwargs):
-            if provider['name'] == 'sambanova':
-                # Exercise the real daily-cap guard without issuing an HTTP request.
+            if provider['name'] == 'cloudflare':
                 return original_ask_provider(provider, *args, **kwargs)
             return expected
 
         with patch.dict(os.environ, {
-            'SAMBANOVA_API_KEY': 'samba-test',
-            'OPENROUTER_API_KEY': 'router-test',
-        }), patch.object(llm, '_spent', side_effect=lambda name: 18 if name == 'sambanova' else 0), \
+            'CLOUDFLARE_API_TOKEN': 'cf-test',
+            'CLOUDFLARE_ACCOUNT_ID': 'account-test',
+            'REQUESTY_API_KEY': 'requesty-test',
+        }), patch.object(llm, '_spent', side_effect=lambda name: 40 if name == 'cloudflare' else 0), \
              patch.object(llm._session, 'post') as post, \
              patch.object(llm, '_ask_provider', side_effect=provider_call) as ask:
             result = llm.ask_json('prompt', cfg, check=lambda data: data.get('ok'))
         self.assertEqual(result, expected)
         self.assertEqual([call.args[0]['name'] for call in ask.call_args_list],
-                         ['sambanova', 'openrouter'])
+                         ['cloudflare', 'requesty'])
         post.assert_not_called()
 
-    def test_request_failure_on_primary_uses_next_provider(self):
+    def test_provider_failure_uses_next_provider_in_order(self):
         cfg = {'llm_providers': [
-            {'name': 'sambanova', 'free_tier_only': True,
-             'key_env': 'SAMBANOVA_API_KEY', 'base_url': 'https://api.sambanova.ai/v1',
-             'models': ['gpt-oss-120b']},
+            {'name': 'cloudflare', 'free_tier_only': True,
+             'key_env': 'CLOUDFLARE_API_TOKEN',
+             'base_url': 'https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1',
+             'models': ['@cf/openai/gpt-oss-120b']},
+            {'name': 'requesty', 'free_tier_only': True,
+             'key_env': 'REQUESTY_API_KEY', 'base_url': 'https://router.requesty.ai/v1',
+             'models': ['nvidia/nemotron-3.5-lightning-30b-a3b']},
             {'name': 'openrouter', 'free_tier_only': True,
              'key_env': 'OPENROUTER_API_KEY', 'base_url': 'https://openrouter.ai/api/v1',
              'models': ['openrouter/free']},
         ]}
         expected = {'ok': True}
         with patch.dict(os.environ, {
-            'SAMBANOVA_API_KEY': 'samba-test',
+            'CLOUDFLARE_API_TOKEN': 'cf-test',
+            'CLOUDFLARE_ACCOUNT_ID': 'account-test',
+            'REQUESTY_API_KEY': 'requesty-test',
             'OPENROUTER_API_KEY': 'router-test',
         }), patch.object(llm, '_ask_provider',
-                         side_effect=[RuntimeError('daily quota exhausted'), expected]) as ask:
+                         side_effect=[RuntimeError('quota exhausted'), RuntimeError('busy'), expected]) as ask:
             result = llm.ask_json('prompt', cfg, check=lambda data: data.get('ok'))
         self.assertEqual(result, expected)
         self.assertEqual([call.args[0]['name'] for call in ask.call_args_list],
-                         ['sambanova', 'openrouter'])
+                         ['cloudflare', 'requesty', 'openrouter'])
 
 
 if __name__ == '__main__':
