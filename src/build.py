@@ -4,11 +4,12 @@ import subprocess
 import textwrap
 from concurrent.futures import ThreadPoolExecutor
 
-from common import NL, ROOT, log
+from common import NL, ROOT, log, set_stage, increment_usage
 from footage import download, find_clip
 from visual_style import ffmpeg_colour, get_palette
 
 def run(cmd, cwd):
+    increment_usage('ffmpeg_commands')
     p = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, encoding='utf-8', errors='replace')
     if p.returncode != 0:
         raise RuntimeError('ffmpeg (exit %d): ' % p.returncode + (p.stderr or p.stdout or '')[-1600:])
@@ -18,8 +19,10 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg):
     palette = get_palette(cfg)
     used = set()
     # 1) Подбор клипов по порядку (поиск быстрый, но набор used должен быть общим)
+    set_stage('search_video_assets')
     assets = [None if sc.get('visual_type') == 'infographic' else find_clip(sc['visual_query'], orientation, W, used, cfg) for sc in scenes]
     # 2) Скачивание клипов параллельно: это самая долгая сетевая часть
+    set_stage('download_video_assets')
     clips = {}
     jobs = [(i, asset) for i, asset in enumerate(assets) if asset]
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -29,7 +32,9 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg):
                 fut.result()
                 clips[i] = 'c%02d.mp4' % i
             except Exception as e:
+                increment_usage('video_asset_download_failures')
                 log('Клип сцены', i, 'не скачан:', repr(e)[:150])
+    increment_usage('graphic_scenes', len(scenes) - len(clips))
     # Manifest records only assets actually used; failed downloads become original graphics.
     (workdir / 'asset_manifest.json').write_text(json.dumps([
         {'scene': i, 'visual_type': sc.get('visual_type', 'realistic'),
@@ -39,7 +44,9 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg):
          'source_url': assets[i].url if assets[i] and i in clips else ''}
         for i, sc in enumerate(scenes)
     ], ensure_ascii=False, indent=2), encoding='utf-8')
-    # 3) Нарезка каждой сцены под длину озвучки (промежуточный файл: быстро, с запасом качества)
+    # 3) Нарезка каждой сцены под длину озвучки
+    # Промежуточные файлы создаются быстро, с запасом качества.
+    set_stage('render_scene_segments')
     parts = []
     vf = 'scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,fps=30,setsar=1' % (W, H, W, H)
     for i, d in enumerate(durs):
@@ -63,10 +70,12 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg):
         cmd += ['-an', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-pix_fmt', 'yuv420p', out]
         run(cmd, workdir)
         parts.append(out)
+    set_stage('concatenate_scene_segments')
     (workdir / 'video_list.txt').write_text(NL.join('file ' + p for p in parts), encoding='utf-8')
     run(['ffmpeg', '-y', '-f', 'concat', '-safe', '0', '-i', 'video_list.txt', '-c', 'copy', 'silent.mp4'], workdir)
 
     # Финальный проход: субтитры + голос (+ тихая фоновая музыка, если задана)
+    set_stage('encode_final_video')
     cmd = ['ffmpeg', '-y', '-i', 'silent.mp4', '-i', 'narration.mp3']
     fc = '[0:v]ass=subs.ass[v]'
     amap = '1:a'
@@ -76,12 +85,14 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg):
         fc += ';[2:a]volume=%s[m];[1:a][m]amix=inputs=2:duration=first[a]' % cfg.get('music_volume', 0.1)
         amap = '[a]'
     cmd += ['-filter_complex', fc, '-map', '[v]', '-map', amap, '-c:v', 'libx264', '-preset', 'veryfast',
-            '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-shortest',
+            '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k',
+            '-ar', '48000', '-ac', '2', '-shortest',
             '-movflags', '+faststart', 'final.mp4']
     run(cmd, workdir)
     return workdir / 'final.mp4'
 
 def make_preview(workdir, height=480):
+    set_stage('encode_telegram_preview')
     # Лёгкая копия для Telegram (лимит бота на файл 50 МБ)
     run(['ffmpeg', '-y', '-i', 'final.mp4', '-vf', 'scale=-2:%d' % height, '-c:v', 'libx264',
          '-preset', 'veryfast', '-crf', '30', '-c:a', 'aac', '-b:a', '96k', 'preview.mp4'], workdir)
