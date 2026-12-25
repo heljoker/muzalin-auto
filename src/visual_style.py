@@ -4,6 +4,7 @@ PALETTE = {
     'background': '#101827',
     'surface': '#24344B',
     'accent': '#38BDF8',
+    'accent_secondary': '#FF8A65',
     'text': '#F3F6FB',
     'muted': '#94A3B8',
 }

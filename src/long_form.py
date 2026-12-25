@@ -9,7 +9,8 @@ import subs
 import tts
 import yt
 from common import NL, WORK
-from pipeline import ensure_ffmpeg, news_context
+from pipeline import (ensure_ffmpeg, news_context, _script_roles_ok, _mid_hook_start,
+                      _coral_ranges, _starts_with_number)
 from visual_style import get_palette
 
 
@@ -24,10 +25,24 @@ def _outline_ok(d):
             and all(isinstance(c, dict) and c.get('title') and c.get('goal') for c in d['chapters']))
 
 
-def _chapter_ok(d):
-    return (isinstance(d, dict) and isinstance(d.get('paragraphs'), list) and 3 <= len(d['paragraphs']) <= 5
-            and all(isinstance(p, dict) and p.get('narration') and p.get('visual_query')
-                        and p.get('visual_type', 'realistic') in ('realistic', 'animated', 'infographic') for p in d['paragraphs']))
+def _chapter_ok(d, position=None):
+    paragraphs = d.get('paragraphs') if isinstance(d, dict) else None
+    if not isinstance(paragraphs, list) or not 3 <= len(paragraphs) <= 5:
+        return False
+    if not all(isinstance(p, dict) and p.get('narration') and p.get('visual_query')
+               and p.get('visual_type', 'realistic') in ('realistic', 'animated', 'infographic')
+               and p.get('role') in ('opening_hook', 'body', 'mid_hook', 'audience_question', 'final_cta')
+               for p in paragraphs):
+        return False
+    roles = [p['role'] for p in paragraphs]
+    if position == 0:
+        return (roles[0] == 'opening_hook' and _starts_with_number(paragraphs[0]['narration'])
+                and roles.count('mid_hook') == 1 and all(x in ('body', 'mid_hook') for x in roles[1:]))
+    if position == 5:
+        return roles[-2:] == ['audience_question', 'final_cta'] and all(x == 'body' for x in roles[:-2])
+    if position is not None:
+        return all(x == 'body' for x in roles)
+    return True
 
 
 def _draft_text(draft):
@@ -55,10 +70,16 @@ def create_draft(job, cfg):
             index=i + 1, channel=cfg['channel_name'], niche=cfg['niche'], title=outline['title'],
             visual_type=topic.get('visual_type', 'realistic'),
             outline=outline_text, ch_title=ch['title'], ch_goal=ch['goal'],
-            words=L['words_per_chapter'], summary=summary, source_block=source_block, fact_rule=fact_rule),
-            cfg, check=_chapter_ok)
+            words=L['words_per_chapter'], summary=summary, source_block=source_block, fact_rule=fact_rule,
+            structure_rule=('Start with a numbered opening_hook paragraph; place exactly one mid_hook after it, aiming for a 28-32 second start in the full video.' if i == 0 else
+                            'End with audience_question then final_cta as the last two paragraphs.' if i == len(outline['chapters']) - 1 else
+                            'All paragraphs are body; do not add a second opening or ending CTA.')),
+            cfg, check=lambda d, pos=i: _chapter_ok(d, pos))
         chapters.append({'title': ch['title'], 'paragraphs': data['paragraphs'], 'facts': data.get('facts', [])})
         summary = data.get('summary', summary)
+    flat_scenes = [p for chapter in chapters for p in chapter['paragraphs']]
+    if not _script_roles_ok(flat_scenes):
+        raise RuntimeError('Длинный сценарий не соответствует обязательной структуре хуков и финального CTA.')
     src_url = topic.get('source_url') if topic.get('kind') == 'news' else None
     if src_url:
         outline['description'] = outline['description'] + NL + NL + 'Source: ' + src_url
@@ -73,18 +94,23 @@ def apply_edited_draft(job, cfg, text):
     prompt = (
         'Convert the user-edited complete long-form video script into JSON. Preserve wording and meaning. '
         'Do not add unsupported facts. Return title, description, keywords (exactly 5 SEO phrases), tags (8-12 YouTube tags), chapters. Each chapter must have title, '
-        'paragraphs (3-5 objects with narration, visual_query and visual_type), and facts (array). Exactly six chapters. '
+        'paragraphs (3-5 objects with role, narration, visual_query and visual_type), and facts (array). Exactly six chapters. ' +
+        'Chapter 1 must start with numbered opening_hook and contain one mid_hook; chapter 6 must end with an audience_question inviting comments about their everyday lives, then a final_cta asking viewers to like, subscribe and share with friends; chapters 2-5 use body roles only. The second hook must begin at 28-32 seconds. '
         'Prior title: ' + str(old.get('title', '')) + '\nUSER EDITED SCRIPT:\n' + text
     )
     def valid(d):
         chapters = d.get('chapters') if isinstance(d, dict) else None
-        if not isinstance(chapters, list):
+        if not isinstance(chapters, list) or len(chapters) != 6:
             return False
-        return _outline_ok({'title': d.get('title'), 'description': d.get('description'),
-                            'keywords': d.get('keywords'), 'tags': d.get('tags'),
-                            'chapters': [{'title': c.get('title'), 'goal': 'ok'} for c in chapters if isinstance(c, dict)]}) and \
-            len(chapters) == 6 and all(isinstance(c, dict) and _chapter_ok({'paragraphs': c.get('paragraphs')})
-                                       for c in chapters)
+        outline_ok = _outline_ok({
+            'title': d.get('title'), 'description': d.get('description'),
+            'keywords': d.get('keywords'), 'tags': d.get('tags'),
+            'chapters': [{'title': c.get('title'), 'goal': 'ok'} for c in chapters if isinstance(c, dict)]
+        })
+        return (outline_ok and len(chapters) == 6
+                and all(isinstance(c, dict) and _chapter_ok({'paragraphs': c.get('paragraphs')}, i)
+                        for i, c in enumerate(chapters))
+                and _script_roles_ok([p for c in chapters for p in c['paragraphs']]))
     data = llm.ask_json(prompt, cfg, check=valid)
     job['draft'] = data
     job['fact_notes'] = [str(f) for ch in data['chapters'] for f in ch.get('facts', [])]
@@ -101,8 +127,13 @@ def prepare_voice(job, cfg, output_dir):
     out = output_dir
     out.mkdir(parents=True, exist_ok=True)
     scenes = [p for ch in job['draft']['chapters'] for p in ch['paragraphs']]
+    if not _script_roles_ok(scenes):
+        raise RuntimeError('Длинный сценарий не соответствует обязательной структуре хуков и финального CTA.')
     audio = tts.synth_scenes(scenes, cfg, out)
     duration = sum(audio['durs'])
+    mid_start = _mid_hook_start(scenes, audio['durs'])
+    if not 28.0 <= mid_start <= 32.0:
+        raise RuntimeError('Второй хук длинного видео начинается на %.1f сек., а должен начинаться на 28–32 сек. Исправьте сценарий и повторите этап озвучки.' % mid_start)
     if not (int(L.get('min_seconds', 360)) <= duration <= int(L.get('max_seconds', 600))):
         raise RuntimeError('Длительность озвучки длинного видео вне диапазона 6–10 минут: %.1f сек. Исправьте сценарий до рендера.' % duration)
     tts.save_manifest(audio, out / 'audio_manifest.json')
@@ -136,7 +167,7 @@ def render_draft(job, cfg, output_dir=None):
         cum.append(cum[-1] + x)
     chapter_lines = [_mmss(cum[idx]) + ' ' + title for idx, title in marks]
     description = d['description'] + NL + NL + NL.join(chapter_lines)
-    subs.build_ass(audio['words'], out / 'subs.ass', L['width'], L['height'], L['font_size'], L['margin_v'], group=5, keywords=d.get('keywords', []), palette=get_palette(cfg))
+    subs.build_ass(audio['words'], out / 'subs.ass', L['width'], L['height'], L['font_size'], L['margin_v'], group=5, keywords=d.get('keywords', []), palette=get_palette(cfg), coral_ranges=_coral_ranges(scenes, durs))
     final = build.build_video(scenes, durs, out, L, 'landscape', cfg)
     from pipeline import verify_video
     verified_duration = verify_video(final, min_seconds=L.get('min_seconds', 360), max_seconds=L.get('max_seconds', 600), expected_width=L['width'], expected_height=L['height'], min_fps=29.5)

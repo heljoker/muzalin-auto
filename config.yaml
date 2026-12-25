@@ -81,11 +81,12 @@ long:
   font_size: 54
   margin_v: 70
 
-# Предварительная визуальная система; дополнительный фирменный акцент выберем отдельно.
+# Утверждённая визуальная система; coral — дополнительный фирменный акцент.
 visual_style:
   background: '#101827'
   surface: '#24344B'
   accent: '#38BDF8'
+  accent_secondary: '#FF8A65'
   text: '#F3F6FB'
   muted: '#94A3B8'
   scene_types: [realistic, animated, infographic]
