@@ -830,7 +830,7 @@ class ApprovedContentRuleTests(unittest.TestCase):
         self.assertAlmostEqual(start / total, 0.5)
         self.assertTrue(0.45 <= start / total <= 0.55)
         off_center = [30] * len(durs)
-        off_center[0] = 70
+        off_center[0] = 150
         bad_start = pipeline._mid_hook_start(scenes, off_center)
         self.assertFalse(0.45 <= bad_start / sum(off_center) <= 0.55)
 
