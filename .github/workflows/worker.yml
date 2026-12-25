@@ -1,4 +1,5 @@
 name: worker
+run-name: worker-${{ inputs.request_id }}
 on:
   workflow_dispatch:
     inputs:
@@ -9,6 +10,10 @@ on:
         options: [draft, voice, render]
       job_json:
         description: 'JSON задания от Telegram coordinator'
+        required: true
+        type: string
+      request_id:
+        description: 'Уникальный ID запроса coordinator для точной корреляции запуска'
         required: true
         type: string
 concurrency:
@@ -24,6 +29,7 @@ jobs:
     env:
       WORKER_MODE: ${{ inputs.mode }}
       WORKER_JOB_JSON: ${{ inputs.job_json }}
+      WORKER_REQUEST_ID: ${{ inputs.request_id }}
       GH_TOKEN: ${{ github.token }}
       CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
       MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
