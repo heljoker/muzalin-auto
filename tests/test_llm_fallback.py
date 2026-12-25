@@ -232,8 +232,8 @@ class MultiProviderFallbackTests(unittest.TestCase):
         accepted.json.return_value = {
             'choices': [{'message': {'content': '{"ok": true}'}, 'finish_reason': 'stop'}]
         }
-        with patch.object(llm, '_spent', return_value=0), patch.object(llm, '_spend'), \\
-             patch.object(llm, '_record_token_usage'), \\
+        with patch.object(llm, '_spent', return_value=0), patch.object(llm, '_spend'), \
+             patch.object(llm, '_record_token_usage'), \
              patch.object(llm._session, 'post', side_effect=[invalid, accepted]) as post:
             result = llm._try_model(
                 provider, '@cf/openai/gpt-oss-120b', 'original prompt', 0.2, 12000,
@@ -258,8 +258,8 @@ class MultiProviderFallbackTests(unittest.TestCase):
         accepted.json.return_value = {
             'choices': [{'message': {'content': '{"ok": true}'}, 'finish_reason': 'stop'}]
         }
-        with patch.object(llm, '_spent', return_value=0), patch.object(llm, '_spend'), \\
-             patch.object(llm, '_record_token_usage'), \\
+        with patch.object(llm, '_spent', return_value=0), patch.object(llm, '_spend'), \
+             patch.object(llm, '_record_token_usage'), \
              patch.object(llm._session, 'post', side_effect=[truncated, accepted]) as post:
             result = llm._try_model(
                 provider, 'openrouter/free', 'original prompt', 0.2, 12000,
