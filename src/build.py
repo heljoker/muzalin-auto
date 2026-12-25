@@ -34,7 +34,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg):
             except Exception as e:
                 increment_usage('video_asset_download_failures')
                 log('Клип сцены', i, 'не скачан:', repr(e)[:150])
-    increment_usage('fallback_graphics', len(scenes) - len(clips))
+    increment_usage('graphic_scenes', len(scenes) - len(clips))
     # Manifest records only assets actually used; failed downloads become original graphics.
     (workdir / 'asset_manifest.json').write_text(json.dumps([
         {'scene': i, 'visual_type': sc.get('visual_type', 'realistic'),
@@ -45,7 +45,8 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg):
         for i, sc in enumerate(scenes)
     ], ensure_ascii=False, indent=2), encoding='utf-8')
     # 3) Нарезка каждой сцены под длину озвучки
-    set_stage('render_scene_segments') (промежуточный файл: быстро, с запасом качества)
+    # Промежуточные файлы создаются быстро, с запасом качества.
+    set_stage('render_scene_segments')
     parts = []
     vf = 'scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,fps=30,setsar=1' % (W, H, W, H)
     for i, d in enumerate(durs):
