@@ -922,7 +922,7 @@ class LLMFallbackTests(unittest.TestCase):
         self.assertEqual(result, expected)
         self.assertEqual(attempt.call_count, 2)
 
-    def test_router_requests_low_reasoning_effort_and_reports_token_exhaustion(self):
+    def test_router_requests_no_reasoning_and_reports_token_exhaustion(self):
         import llm
         response = type('Response', (), {
             'status_code': 200,
@@ -942,8 +942,8 @@ class LLMFallbackTests(unittest.TestCase):
         self.assertIn('reasoning_tokens=6000', str(raised.exception))
         self.assertIn('generation_id=gen-test-123', str(raised.exception))
         self.assertEqual(post.call_args_list[0].kwargs['json']['reasoning'], {'effort': 'none'})
-        self.assertNotIn('reasoning', post.call_args_list[-1].kwargs['json'])
-        self.assertEqual(post.call_count, 2)
+        self.assertEqual(post.call_args_list[-1].kwargs['json']['reasoning'], {'effort': 'none'})
+        self.assertEqual(post.call_count, 1)
 
     def test_router_retries_empty_warmup_only_once(self):
         import llm
