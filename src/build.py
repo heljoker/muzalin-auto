@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from common import NL, ROOT, log
 from footage import download, find_clip
+from visual_style import PALETTE, ffmpeg_colour
 
 def run(cmd, cwd):
     p = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, encoding='utf-8', errors='replace')
@@ -35,9 +36,12 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg):
             # stream_loop: если клип короче сцены, он зацикливается
             cmd = ['ffmpeg', '-y', '-stream_loop', '-1', '-i', clips[i], '-t', '%.2f' % (d + 0.05), '-vf', vf]
         else:
-            log('Клип не найден, сцена', i, ': ставлю тёмный фон')
-            cmd = ['ffmpeg', '-y', '-f', 'lavfi', '-i', 'color=c=0x1b1b2f:s=%dx%d:r=30' % (W, H),
-                   '-t', '%.2f' % (d + 0.05)]
+            log('Клип не найден, сцена', i, ': создаю фирменную графическую подложку')
+            bg = ffmpeg_colour(PALETTE['background'])
+            grid = ffmpeg_colour(PALETTE['surface'])
+            accent = ffmpeg_colour(PALETTE['accent'])
+            source = 'color=c=%s:s=%dx%d:r=30,drawgrid=width=90:height=90:thickness=1:color=%s@0.55,drawbox=x=0:y=ih-16:w=iw:h=16:color=%s@0.95:t=fill' % (bg, W, H, grid, accent)
+            cmd = ['ffmpeg', '-y', '-f', 'lavfi', '-i', source, '-t', '%.2f' % (d + 0.05)]
         cmd += ['-an', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-pix_fmt', 'yuv420p', out]
         run(cmd, workdir)
         parts.append(out)
