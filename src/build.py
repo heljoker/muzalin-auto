@@ -1,6 +1,7 @@
 # Сборка ролика: клипы -> нарезка под озвучку -> склейка -> голос + субтитры (+ музыка).
 import json
 import subprocess
+import textwrap
 from concurrent.futures import ThreadPoolExecutor
 
 from common import NL, ROOT, log
@@ -16,11 +17,13 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg):
     W, H = fmt['width'], fmt['height']
     used = set()
     # 1) Подбор клипов по порядку (поиск быстрый, но набор used должен быть общим)
-    assets = [find_clip(sc['visual_query'], orientation, W, used) for sc in scenes]
+    assets = [None if sc.get('visual_type') == 'infographic' else find_clip(sc['visual_query'], orientation, W, used) for sc in scenes]
     (workdir / 'asset_manifest.json').write_text(json.dumps([
         {'scene': i, 'visual_type': sc.get('visual_type', 'realistic'),
-         'provider': a.provider, 'asset_id': a.asset_id, 'license': a.license_name}
-        for i, (sc, a) in enumerate(zip(scenes, assets)) if a
+         'provider': a.provider if a else 'generated_graphic',
+         'asset_id': a.asset_id if a else 'scene-%02d' % i,
+         'license': a.license_name if a else 'Original muzalinAI graphic'}
+        for i, (sc, a) in enumerate(zip(scenes, assets))
     ], ensure_ascii=False, indent=2), encoding='utf-8')
     # 2) Скачивание клипов параллельно: это самая долгая сетевая часть
     clips = {}
@@ -47,7 +50,12 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg):
             grid = ffmpeg_colour(PALETTE['surface'])
             accent = ffmpeg_colour(PALETTE['accent'])
             source = 'color=c=%s:s=%dx%d:r=30,drawgrid=width=90:height=90:thickness=1:color=%s@0.55,drawbox=x=0:y=ih-16:w=iw:h=16:color=%s@0.95:t=fill' % (bg, W, H, grid, accent)
-            cmd = ['ffmpeg', '-y', '-f', 'lavfi', '-i', source, '-t', '%.2f' % (d + 0.05)]
+            visual_text = str(scenes[i].get('narration', '')).split('. ')[0].strip()[:120]
+            text_file = 'visual_text_%02d.txt' % i
+            (workdir / text_file).write_text('\\n'.join(textwrap.wrap(visual_text, width=26)), encoding='utf-8')
+            font_size = max(32, int(W * 0.045))
+            overlay = 'drawbox=x=iw*0.08:y=ih*0.25:w=iw*0.84:h=ih*0.5:color=%s@0.65:t=fill,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:textfile=%s:fontcolor=%s:fontsize=%d:x=(w-text_w)/2:y=(h-text_h)/2:line_spacing=16' % (grid, text_file, ffmpeg_colour(PALETTE['text']), font_size)
+            cmd = ['ffmpeg', '-y', '-f', 'lavfi', '-i', source, '-vf', overlay, '-t', '%.2f' % (d + 0.05)]
         cmd += ['-an', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-pix_fmt', 'yuv420p', out]
         run(cmd, workdir)
         parts.append(out)
