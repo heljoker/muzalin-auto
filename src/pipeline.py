@@ -11,6 +11,7 @@ import prompts
 import subs
 import tts
 import yt
+from visual_style import get_palette
 from common import NL, WORK, log
 
 
@@ -208,7 +209,7 @@ def render_draft(job, cfg, output_dir=None):
     s = cfg['short']
     script = job['draft']
     audio = _load_prepared_audio(out)
-    subs.build_ass(audio['words'], out / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'], keywords=script.get('keywords', []))
+    subs.build_ass(audio['words'], out / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'], keywords=script.get('keywords', []), palette=get_palette(cfg))
     final = build.build_video(script['scenes'], audio['durs'], out, s, 'portrait', cfg)
     verified_duration = verify_video(final, min_seconds=s['min_seconds'], max_seconds=s.get('max_seconds'), expected_width=s['width'], expected_height=s['height'], min_fps=29.5)
     preview = final if final.stat().st_size < 48000000 else build.make_preview(out)
