@@ -94,7 +94,7 @@ class MultiProviderFallbackTests(unittest.TestCase):
                 provider, '@cf/openai/gpt-oss-120b', 'prompt', 0.2, 200,
                 check=lambda data: data.get('ok') is True,
             )
-        self.assertEqual(result, {'ok': True})
+        self.assertEqual(result, {'ok': True, 'value': 7})
 
     def test_exhausted_primary_daily_cap_falls_through_to_requesty(self):
         cfg = {'llm_providers': [
