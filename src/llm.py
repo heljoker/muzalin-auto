@@ -204,7 +204,7 @@ def _record_token_usage(provider, model, response_data):
 
 def _try_model(p, model, prompt, temperature, max_tokens, check):
     token_key = 'max_tokens'
-    reasoning_effort = True
+    reasoning_effort = p['name'] != 'openrouter'
     thinking_enabled = True
     json_mode = True
     reasoning_fallback_used = False
@@ -225,8 +225,10 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
             body['chat_template_kwargs'] = {'enable_thinking': thinking_enabled}
         if p['name'] == 'openrouter':
             body['chat_template_kwargs'] = {'enable_thinking': False}
-        if p['name'] == 'openrouter' and reasoning_effort:
-            body['reasoning'] = {'effort': 'low'}
+        if p['name'] == 'openrouter':
+            # The free router can select reasoning-heavy models such as Nemotron.
+            # Explicitly request direct output; low reasoning still consumed the full budget.
+            body['reasoning'] = {'effort': 'none'}
         if json_mode:
             body['response_format'] = {'type': 'json_object'}
         try:
@@ -302,6 +304,19 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
         except _Skip:
             raise
         except Exception as e:
+            # A structurally invalid first answer from a reasoning model gets one
+            # direct-answer retry on the same approved free model before provider fallback.
+            can_retry_direct = (not reasoning_fallback_used and
+                                (reasoning_effort or
+                                 (p['name'] == 'requesty' and thinking_enabled)))
+            if can_retry_direct:
+                reasoning_effort = False
+                thinking_enabled = False
+                json_mode = False
+                reasoning_fallback_used = True
+                log('ИИ: %s / %s вернул некорректный JSON; повторяю без reasoning.' %
+                    (p['name'], model))
+                continue
             raise _Skip('ответ не подошёл: ' + repr(e)[:150])
     raise _Skip('повторные лимиты 429')
 
