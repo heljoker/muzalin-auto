@@ -229,7 +229,7 @@ def offer_topics(kind, cfg, state):
     lines = ['Выберите темы и отметьте действие для выбранных:', '']
     for i, topic in enumerate(unique):
         mark = ' [новость]' if topic.get('kind') == 'news' else ''
-        lines.append('%d. %s%s\\n   %s' % (i + 1, topic['title'], mark, topic['angle']))
+        lines.append('%d. %s%s\n   %s' % (i + 1, topic['title'], mark, topic['angle']))
     tg.send(NL.join(lines), _proposal_buttons(state['proposal']))
     return True
 
