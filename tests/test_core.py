@@ -67,10 +67,11 @@ class StateTests(unittest.TestCase):
         state['processed_callbacks'] = ['callback-1']
         callback = {'id': 'callback-1', 'data': 'toggle:proposal:0',
                     'message': {'chat': {'id': '123'}, 'message_id': 1}}
-        with patch.dict(os.environ, {'TELEGRAM_CHAT_ID': '123'}), \\
-             patch.object(poll.tg, 'answer_callback') as answer, \\
-             patch.object(poll, 'save_state') as save, \\
-             patch.object(poll.common, 'persist') as persist:
+        with (patch.dict(os.environ, {'TELEGRAM_CHAT_ID': '123'}),
+              patch.object(poll.tg, 'answer_callback') as answer,
+              patch.object(poll, 'save_state') as save,
+              patch.object(poll.common, 'persist') as persist):
+            poll.on_callback(callback, {}, state)
             poll.on_callback(callback, {}, state)
         answer.assert_called_once_with('callback-1')
         save.assert_not_called()
