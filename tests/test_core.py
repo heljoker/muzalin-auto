@@ -319,7 +319,7 @@ class QueueFlowTests(unittest.TestCase):
         self.assertIsNone(state['current'])
         self.assertEqual(state['queue'], [])
         self.assertIsNone(state['proposal'])
-        self.assertTrue(state['control']['stopped'])
+        self.assertFalse(state['control']['stopped'])
         self.assertTrue(state['legacy_jobs'][0]['private_video_preserved'])
 
     def test_script_edit_can_be_received_in_multiple_messages(self):
@@ -444,10 +444,15 @@ class QueueFlowTests(unittest.TestCase):
             self.assertIsNone(state['worker'])
             self.assertTrue(state['control']['stopped'])
 
-    def test_stop_persists_block_flag(self):
+    def test_stop_without_worker_resets_and_allows_immediate_new_topic(self):
         state = common._default_state()
+        state['current'] = {'id': 'job-old', 'topic': {'title': 'Old'}, 'status': 'await_script_approval'}
         poll._stop(state)
-        self.assertTrue(state['control']['stopped'])
+        self.assertFalse(state['control']['stopped'])
+        self.assertIsNone(state['current'])
+        with patch.object(poll.send_topics, 'offer_topics') as offer:
+            poll.on_message({'chat': {'id': '123'}, 'text': poll.BTN_SHORT}, {}, state)
+        offer.assert_called_once_with('short', {}, state)
 
     def test_stopped_worker_completion_cannot_restore_or_requeue_job(self):
         with tempfile.TemporaryDirectory() as td:
@@ -469,7 +474,7 @@ class QueueFlowTests(unittest.TestCase):
             self.assertIsNone(state['current'])
             self.assertEqual(state['queue'], [])
             self.assertIsNone(state['worker'])
-            self.assertTrue(state['control']['stopped'])
+            self.assertFalse(state['control']['stopped'])
             self.assertEqual(state['legacy_jobs'][0]['status'], 'stopped_by_user')
 
     def test_worker_usage_merges_only_delta_and_is_idempotent(self):
