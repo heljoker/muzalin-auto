@@ -1,6 +1,10 @@
 name: LLM provider smoke test
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/llm-provider-smoke.yml
 permissions:
   contents: read
 jobs:
