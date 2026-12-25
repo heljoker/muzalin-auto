@@ -79,6 +79,7 @@ def _start_worker(state, job, mode):
     if state.get('worker'):
         return False
     job['_usage_baseline'] = common.usage_snapshot()
+    job['dispatch_request_id'] = uuid.uuid4().hex
     job['worker_mode'] = mode
     job['dispatch_requested_at'] = time.time()
     job['status'] = {'draft': 'worker_draft', 'voice': 'worker_voice', 'render': 'worker_render'}[mode]
@@ -472,7 +473,21 @@ def _accept_edit(text, cfg, state, job):
 def on_callback(cb, cfg, state):
     if not _authorized({'callback_query': cb}):
         return
-    tg.answer_callback(cb['id'])
+    callback_id = str(cb.get('id') or '')
+    if not callback_id:
+        return
+    processed = state.setdefault('processed_callbacks', [])
+    if callback_id in processed:
+        log('Повторный Telegram callback пропущен:', callback_id)
+        tg.answer_callback(callback_id)
+        return
+    # Durable at-most-once guard: record the callback before any state transition or
+    # external side effect. If processing is interrupted, the user can press the button again.
+    processed.append(callback_id)
+    state['processed_callbacks'] = processed[-500:]
+    save_state(state)
+    common.persist('telegram: callback accepted')
+    tg.answer_callback(callback_id)
     parts = (cb.get('data') or '').split(':')
     if len(parts) < 2:
         return
