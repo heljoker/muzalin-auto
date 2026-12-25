@@ -16,7 +16,8 @@ FENCE = chr(96) * 3
 SUFFIX = ('Return ONLY the JSON object, starting with { and ending with }. '
           'No comments, no markdown fences, no explanations.')
 FREE_MODEL_ALLOWLIST = {
-    # The router selects from currently available free models; no stale pinned IDs.
+    # Explicit model IDs only: never query a provider's catalog or risk paid routing.
+    'sambanova': frozenset({'gpt-oss-120b'}),
     'openrouter': frozenset({'openrouter/free'}),
 }
 
@@ -156,7 +157,6 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
         try:
             response_data = r.json()
             choice = (response_data.get('choices') or [{}])[0]
-            message = choice.get('message') or {}
             api_error = response_data.get('error') or choice.get('error')
             if api_error:
                 raise ValueError('ошибка API: ' + str(api_error)[:180])
@@ -172,6 +172,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
                 if finish == 'length':
                     raise _Skip('модель исчерпала лимит токенов до текстового ответа; ' + details)
                 raise ValueError('пустой ответ; ' + details)
+            data = extract_json(content)
             if check and not check(data):
                 raise ValueError('ответ не прошёл проверку структуры')
             log('ИИ: %s / %s | символов %d' % (p['name'], model, len(content)))
