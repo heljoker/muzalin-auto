@@ -100,14 +100,17 @@ def apply_edited_draft(job, cfg, text):
     )
     def valid(d):
         chapters = d.get('chapters') if isinstance(d, dict) else None
-        if not isinstance(chapters, list):
+        if not isinstance(chapters, list) or len(chapters) != 6:
             return False
-        return _outline_ok({'title': d.get('title'), 'description': d.get('description'),
-                            'keywords': d.get('keywords'), 'tags': d.get('tags'),
-                            'chapters': [{'title': c.get('title'), 'goal': 'ok'} for c in chapters if isinstance(c, dict)]}) and \
-            len(chapters) == 6 and all(isinstance(c, dict) and _chapter_ok({'paragraphs': c.get('paragraphs')}, i)
-                                       for i, c in enumerate(chapters)) and \\
-            _script_roles_ok([p for c in chapters for p in c['paragraphs']])
+        outline_ok = _outline_ok({
+            'title': d.get('title'), 'description': d.get('description'),
+            'keywords': d.get('keywords'), 'tags': d.get('tags'),
+            'chapters': [{'title': c.get('title'), 'goal': 'ok'} for c in chapters if isinstance(c, dict)]
+        })
+        return (outline_ok and len(chapters) == 6
+                and all(isinstance(c, dict) and _chapter_ok({'paragraphs': c.get('paragraphs')}, i)
+                        for i, c in enumerate(chapters))
+                and _script_roles_ok([p for c in chapters for p in c['paragraphs']]))
     data = llm.ask_json(prompt, cfg, check=valid)
     job['draft'] = data
     job['fact_notes'] = [str(f) for ch in data['chapters'] for f in ch.get('facts', [])]
@@ -124,10 +127,10 @@ def prepare_voice(job, cfg, output_dir):
     out = output_dir
     out.mkdir(parents=True, exist_ok=True)
     scenes = [p for ch in job['draft']['chapters'] for p in ch['paragraphs']]
-    audio = tts.synth_scenes(scenes, cfg, out)
-    duration = sum(audio['durs'])
     if not _script_roles_ok(scenes):
         raise RuntimeError('Длинный сценарий не соответствует обязательной структуре хуков и финального CTA.')
+    audio = tts.synth_scenes(scenes, cfg, out)
+    duration = sum(audio['durs'])
     mid_start = _mid_hook_start(scenes, audio['durs'])
     if not 28.0 <= mid_start <= 32.0:
         raise RuntimeError('Второй хук длинного видео начинается на %.1f сек., а должен начинаться на 28–32 сек. Исправьте сценарий и повторите этап озвучки.' % mid_start)
