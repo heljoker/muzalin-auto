@@ -8,7 +8,7 @@ import prompts
 import subs
 import tts
 import yt
-from common import NL, WORK
+from common import NL, WORK, set_stage
 from pipeline import (ensure_ffmpeg, news_context, _script_roles_ok, _mid_hook_start,
                       _coral_ranges, _starts_with_number)
 from visual_style import get_palette
@@ -171,11 +171,14 @@ def render_draft(job, cfg, output_dir=None):
         cum.append(cum[-1] + x)
     chapter_lines = [_mmss(cum[idx]) + ' ' + title for idx, title in marks]
     description = d['description'] + NL + NL + NL.join(chapter_lines)
+    set_stage('prepare_kinetic_subtitles')
     subs.build_ass(audio['words'], out / 'subs.ass', L['width'], L['height'], L['font_size'], L['margin_v'], group=5, keywords=d.get('keywords', []), palette=get_palette(cfg), coral_ranges=_coral_ranges(scenes, durs))
     final = build.build_video(scenes, durs, out, L, 'landscape', cfg)
     from pipeline import verify_video
+    set_stage('verify_final_video')
     verified_duration = verify_video(final, min_seconds=L.get('min_seconds', 360), max_seconds=L.get('max_seconds', 600), expected_width=L['width'], expected_height=L['height'], min_fps=29.5)
     preview = build.make_preview(out, 480)
+    set_stage('youtube_upload')
     script = {'title': d['title'], 'keywords': d.get('keywords', []), 'tags': d.get('tags', []), 'description': description}
     video_id = yt.upload(final, script, cfg, long_description=description, job_id=job.get('id'), receipt_path=out / 'upload_receipt.json', duration_seconds=verified_duration)
     asset_manifest = json.loads((out / 'asset_manifest.json').read_text(encoding='utf-8')) if (out / 'asset_manifest.json').exists() else []
