@@ -1,6 +1,10 @@
 name: SambaNova API smoke test
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sambanova-smoke.yml
 permissions:
   contents: read
 jobs:
@@ -15,6 +19,7 @@ jobs:
           python - <<'PY'
           import json
           import os
+          import re
           import sys
           import urllib.error
           import urllib.request
@@ -39,12 +44,34 @@ jobs:
               },
               method="POST"
           )
+
+          def safe_detail(raw):
+              text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else str(raw)
+              text = text.replace(key, "[REDACTED]")
+              text = re.sub(r"(?i)(bearer\\s+)[^\\s,\\\"]+", r"\\1[REDACTED]", text)
+              try:
+                  data = json.loads(text)
+                  if isinstance(data, dict):
+                      detail = data.get("error", data.get("message", data))
+                      if isinstance(detail, dict):
+                          detail = detail.get("message") or detail.get("detail") or detail
+                      text = str(detail)
+              except (ValueError, TypeError):
+                  pass
+              return text[:600].replace("\\n", " ")
+
           try:
               with urllib.request.urlopen(request, timeout=60) as response:
                   status = response.status
                   result = json.loads(response.read().decode("utf-8"))
           except urllib.error.HTTPError as error:
               print("FAIL: SambaNova returned HTTP", error.code)
+              print("DETAIL:", safe_detail(error.read()))
+              for header in ("Retry-After", "X-RateLimit-Limit", "X-RateLimit-Remaining",
+                             "X-RateLimit-Reset", "X-Request-Id"):
+                  value = error.headers.get(header)
+                  if value:
+                      print(header + ":", value[:120])
               sys.exit(1)
           except Exception as error:
               print("FAIL: request error:", type(error).__name__)
@@ -53,6 +80,10 @@ jobs:
           choices = result.get("choices") or []
           message = (choices[0].get("message") or {}) if choices else {}
           content = message.get("content") or ""
+          api_error = result.get("error")
+          if api_error:
+              print("FAIL: API returned an error envelope:", safe_detail(api_error))
+              sys.exit(1)
           if status != 200 or not str(content).strip():
               print("FAIL: HTTP", status, "- response contained no message.")
               sys.exit(1)
