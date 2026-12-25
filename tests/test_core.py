@@ -45,6 +45,38 @@ import yt
 
 
 class StateTests(unittest.TestCase):
+    def test_dispatch_worker_uses_exact_request_id_not_nearest_run(self):
+        job = {'id': 'job1', 'dispatch_request_id': 'request-123'}
+        runs = {'workflow_runs': [
+            {'id': 10, 'name': 'worker-other-request', 'head_branch': 'main', 'run_number': 99},
+            {'id': 11, 'name': 'worker-request-123', 'head_branch': 'main', 'run_number': 1},
+        ]}
+        def fake_gh(*args, **kwargs):
+            if args[:2] == ('workflow', 'run'):
+                return types.SimpleNamespace(returncode=0, stdout='', stderr='')
+            return types.SimpleNamespace(returncode=0, stdout=json.dumps(runs), stderr='')
+        with patch.object(common, 'gh', side_effect=fake_gh), patch.object(common.time, 'sleep'):
+            self.assertEqual(common.dispatch_worker('draft', job), 11)
+
+    def test_dispatch_worker_requires_request_id(self):
+        with self.assertRaises(ValueError):
+            common.dispatch_worker('draft', {'id': 'job1'})
+
+    def test_duplicate_telegram_callback_is_ignored(self):
+        state = common._default_state()
+        state['processed_callbacks'] = ['callback-1']
+        callback = {'id': 'callback-1', 'data': 'toggle:proposal:0',
+                    'message': {'chat': {'id': '123'}, 'message_id': 1}}
+        with patch.dict(os.environ, {'TELEGRAM_CHAT_ID': '123'}), \\
+             patch.object(poll.tg, 'answer_callback') as answer, \\
+             patch.object(poll, 'save_state') as save, \\
+             patch.object(poll.common, 'persist') as persist:
+            poll.on_callback(callback, {}, state)
+        answer.assert_called_once_with('callback-1')
+        save.assert_not_called()
+        persist.assert_not_called()
+
+
     def test_default_state_has_queue_and_control(self):
         state = common._default_state()
         self.assertEqual(state['queue'], [])
