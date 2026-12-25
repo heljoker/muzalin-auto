@@ -88,13 +88,20 @@ def _expand(s):
 def active_providers(cfg):
     out = []
     for p in cfg.get('llm_providers') or []:
+        if p.get('free_tier_only') is not True:
+            continue
         key = os.environ.get(p.get('key_env', ''))
         if not key:
             continue
         base = _expand(p.get('base_url', '')).rstrip('/')
         if '${' in base or not base:
             continue    # не хватает секрета для адреса (например, id аккаунта Cloudflare)
-        out.append(dict(p, key=key, base=base))
+        models = [m for m in (p.get('models') or []) if isinstance(m, str) and m]
+        if p['name'] == 'openrouter':
+            models = [m for m in models if m.endswith(':free')]
+        if not models:
+            continue
+        out.append(dict(p, models=models, key=key, base=base))
     return out
 
 def _headers(p):
@@ -178,25 +185,10 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
     raise _Skip('повторные лимиты 429')
 
 def _ask_provider(p, prompt, temperature, max_tokens, check):
-    configured = list(p.get('models') or [])
-    queue, tried, discovered = list(configured), set(), False
-    last = 'нет моделей'
-    while True:
-        if not queue:
-            if discovered:
-                break
-            discovered = True
-            try:
-                queue = [m for m in discover_models(p, set(configured)) if m not in tried]
-                log('ИИ: %s, найдены модели:' % p['name'], queue)
-            except Exception as e:
-                last = 'каталог моделей недоступен: ' + repr(e)[:120]
-            if not queue:
-                break
-        model = queue.pop(0)
-        if model in tried:
-            continue
-        tried.add(model)
+    # Только явно заданные модели бесплатного тарифа. Каталог моделей не опрашиваем:
+    # автоматический поиск мог бы выбрать платную модель и нарушить бюджет $0.
+    last = 'нет разрешённых бесплатных моделей'
+    for model in p.get('models') or []:
         try:
             return _try_model(p, model, prompt, temperature, max_tokens, check)
         except _Skip as e:
