@@ -214,7 +214,7 @@ def apply_edited_draft(job, cfg, text):
     prompt = (
         'Convert the user-edited complete video script into valid JSON for a short video. '
         'Preserve the meaning and wording as closely as possible. Do not add facts. '
-        'Return keys title, description, keywords (exactly 5 SEO keyphrases), tags (8-12 YouTube tags), scenes (objects with narration, visual_query, visual_type), fact_notes (array). '
+        'Return keys title, description, keywords (exactly 5 SEO keyphrases), tags (8-12 YouTube tags), scenes (objects with role, narration, visual_query, visual_type), fact_notes (array). '
         'There must be 7 to 10 scenes. Scene 1 is opening_hook and starts with a number; include one mid_hook at 28-32 seconds; the final two scenes are audience_question then final_cta. The question invites relevant comments; the CTA asks for like, subscribe and share. Existing title/description context: ' + json.dumps(
             {'title': old.get('title'), 'description': old.get('description')}, ensure_ascii=False) +
         '\nUSER EDITED SCRIPT:\n' + text
