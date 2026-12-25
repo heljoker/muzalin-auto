@@ -214,10 +214,10 @@ class MultiProviderFallbackTests(unittest.TestCase):
             },
             'choices': [{'message': {'content': '{"ok": true}'}, 'finish_reason': 'stop'}],
         }
-        with tempfile.TemporaryDirectory() as tmp, \\
-             patch.object(llm, 'USAGE_FILE', Path(tmp) / 'usage.json'), \\
-             patch.object(llm, '_spent', return_value=0), patch.object(llm, '_spend'), \\
-             patch.object(llm._session, 'post', return_value=response):
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.object(llm, 'USAGE_FILE', Path(tmp) / 'usage.json'),
+              patch.object(llm, '_spent', return_value=0), patch.object(llm, '_spend'),
+              patch.object(llm._session, 'post', return_value=response)):
             llm._try_model(provider, '@cf/openai/gpt-oss-120b', 'prompt', 0.2, 12000, None)
             usage = json.loads(llm.USAGE_FILE.read_text(encoding='utf-8'))
         item = usage['token_usage']['cloudflare/@cf/openai/gpt-oss-120b']
