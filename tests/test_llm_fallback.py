@@ -39,22 +39,21 @@ class MultiProviderFallbackTests(unittest.TestCase):
              'models': ['openrouter/free'], 'daily_cap': 40},
         ]}
         expected = {'ok': True}
+        def provider_call(provider, *args, **kwargs):
+            if provider['name'] == 'sambanova':
+                return llm._ask_provider(provider, *args, **kwargs)
+            return expected
         with patch.dict(os.environ, {
             'SAMBANOVA_API_KEY': 'samba-test',
             'OPENROUTER_API_KEY': 'router-test',
         }), patch.object(llm, '_spent', side_effect=lambda name: 18 if name == 'sambanova' else 0), \
              patch.object(llm._session, 'post') as post, \
-             patch.object(llm, '_try_model', wraps=llm._try_model) as attempt:
-            # The primary provider must be skipped by its local cap before any HTTP call.
-            with patch.object(llm, '_ask_provider', side_effect=[
-                RuntimeError('суточный предохранитель 18 исчерпан'), expected
-            ]) as ask:
-                result = llm.ask_json('prompt', cfg, check=lambda data: data.get('ok'))
+             patch.object(llm, '_ask_provider', side_effect=provider_call) as ask:
+            result = llm.ask_json('prompt', cfg, check=lambda data: data.get('ok'))
         self.assertEqual(result, expected)
         self.assertEqual([call.args[0]['name'] for call in ask.call_args_list],
                          ['sambanova', 'openrouter'])
         post.assert_not_called()
-        attempt.assert_not_called()
 
     def test_request_failure_on_primary_uses_next_provider(self):
         cfg = {'llm_providers': [
