@@ -92,6 +92,7 @@ def _mmss(x):
 
 def prepare_voice(job, cfg, output_dir):
     ensure_ffmpeg()
+    L = cfg['long']
     out = output_dir
     out.mkdir(parents=True, exist_ok=True)
     scenes = [p for ch in job['draft']['chapters'] for p in ch['paragraphs']]
