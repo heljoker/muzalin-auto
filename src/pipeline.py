@@ -196,6 +196,18 @@ def _script_ok(data):
     return not _script_validation_errors(data)
 
 
+def _edited_script_validation_errors(data, settings):
+    """Return actionable structure and narration-length errors for user edits."""
+    errors = _script_validation_errors(data)
+    words = _narration_words(data)
+    minimum = int(settings['words_min'])
+    maximum = int(settings['words_max'])
+    if not minimum <= words <= maximum:
+        errors.append('narration: требуется %d–%d слов, получено %d' %
+                      (minimum, maximum, words))
+    return errors
+
+
 def _narration_words(data):
     if isinstance(data, list):
         data = data[0] if data else {}
@@ -289,7 +301,7 @@ def apply_edited_draft(job, cfg, text):
         '\nUSER EDITED SCRIPT:\n' + text
     )
     s = cfg['short']
-    data = llm.ask_json(prompt, cfg, check=lambda d: _script_ok(d) and s['words_min'] <= _narration_words(d) <= s['words_max'])
+    data = llm.ask_json(prompt, cfg, check=lambda d: _edited_script_validation_errors(d, s))
     if isinstance(data, list):
         data = data[0]
     if not data.get('title'):
