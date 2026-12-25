@@ -176,6 +176,8 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
                 raise ValueError('ответ не прошёл проверку структуры')
             log('ИИ: %s / %s | символов %d' % (p['name'], model, len(content)))
             return data
+        except _Skip:
+            raise
         except Exception as e:
             raise _Skip('ответ не подошёл: ' + repr(e)[:150])
     raise _Skip('повторные лимиты 429')
