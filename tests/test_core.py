@@ -341,15 +341,45 @@ class QueueFlowTests(unittest.TestCase):
         self.assertEqual(state['worker']['run_id'], 77)
         self.assertEqual(state['current']['id'], 'job1')
 
-    def test_restart_with_worker_waits_for_actions_completion(self):
+    def test_restart_with_worker_does_not_cancel_or_clear_active_work(self):
         state = common._default_state()
         state['current'] = {'id': 'job1', 'status': 'worker_render', 'topic': {'title': 'Topic'}}
         state['worker'] = {'run_id': 78, 'job_id': 'job1', 'mode': 'render'}
-        poll._restart(state, {})
-        self.assertTrue(state['control']['stopped'])
-        self.assertTrue(state['control']['restart_pending'])
+        with patch.object(poll.common, 'cancel_worker') as cancel:
+            poll._restart(state, {})
+        self.assertFalse(state['control']['stopped'])
+        self.assertNotIn('restart_pending', state['control'])
         self.assertEqual(state['worker']['run_id'], 78)
         self.assertEqual(state['current']['id'], 'job1')
+        cancel.assert_not_called()
+
+    def test_restart_requeues_same_failed_stage_and_preserves_queue(self):
+        state = common._default_state()
+        state['current'] = {'id': 'job1', 'status': 'failed', 'worker_mode': 'draft',
+                            'last_worker_conclusion': 'failure', 'error': 'model error',
+                            'topic': {'title': 'Microwave turntables'}, 'kind': 'short'}
+        state['queue'] = [{'id': 'job2', 'status': 'queued_draft', 'topic': {'title': 'Next'}}]
+        with patch.object(poll, '_resume_current') as resume:
+            poll._restart(state, {})
+        self.assertEqual(state['current']['id'], 'job1')
+        self.assertEqual(state['current']['status'], 'queued_draft')
+        self.assertEqual(state['queue'][0]['id'], 'job2')
+        self.assertFalse(state['control']['stopped'])
+        resume.assert_called_once_with(state)
+
+    def test_restart_restores_job_archived_by_previous_destructive_restart(self):
+        state = common._default_state()
+        state['legacy_jobs'] = [{
+            'id': 'job-archived', 'status': 'archived_on_restart', 'archived_at': 10,
+            'worker_mode': 'draft', 'last_worker_conclusion': 'failure',
+            'topic': {'title': 'Microwave turntables'}, 'kind': 'short'
+        }]
+        with patch.object(poll, '_resume_current') as resume:
+            poll._restart(state, {})
+        self.assertEqual(state['current']['id'], 'job-archived')
+        self.assertEqual(state['current']['status'], 'queued_draft')
+        self.assertEqual(state['legacy_jobs'], [])
+        resume.assert_called_once_with(state)
 
     def test_restart_does_not_clear_uncertain_dispatch(self):
         state = common._default_state()
