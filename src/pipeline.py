@@ -60,6 +60,61 @@ def news_context(topic):
     return 'No source material: this is an evergreen topic.', FACT_EVERGREEN
 
 
+_NUMBER_WORD = (r"(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+                r"thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|"
+                r"twenty(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|"
+                r"thirty(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|"
+                r"forty(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|"
+                r"fifty(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|"
+                r"sixty(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|"
+                r"seventy(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|"
+                r"eighty(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|"
+                r"ninety(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|"
+                r"hundred|thousand|million|billion|dozen)")
+_SCRIPT_ROLES = ('opening_hook', 'body', 'mid_hook', 'audience_question', 'final_cta')
+
+
+def _starts_with_number(text):
+    pattern = r"^\\s*(?:\\d+(?:,\\d{3})*(?:\\.\\d+)?%?|%s)(?=$|[\\s,.:!?])" % _NUMBER_WORD
+    return bool(re.match(pattern, str(text or ''), flags=re.IGNORECASE))
+
+
+def _script_roles_ok(scenes):
+    if not isinstance(scenes, list) or len(scenes) < 5:
+        return False
+    roles = [scene.get('role') if isinstance(scene, dict) else None for scene in scenes]
+    if any(role not in _SCRIPT_ROLES for role in roles):
+        return False
+    if roles[0] != 'opening_hook' or not _starts_with_number(scenes[0].get('narration', '')):
+        return False
+    if roles.count('opening_hook') != 1 or roles.count('mid_hook') != 1:
+        return False
+    if roles[-2:] != ['audience_question', 'final_cta']:
+        return False
+    return all(role == 'body' for role in roles[1:-2] if role != 'mid_hook') and roles.count('audience_question') == 1 and roles.count('final_cta') == 1
+
+
+def _mid_hook_start(scenes, durations):
+    if len(scenes) != len(durations):
+        raise ValueError('Количество сцен не совпадает с количеством аудиофрагментов')
+    cursor = 0.0
+    for scene, duration in zip(scenes, durations):
+        if scene.get('role') == 'mid_hook':
+            return cursor
+        cursor += float(duration)
+    raise ValueError('В сценарии отсутствует mid_hook')
+
+
+def _coral_ranges(scenes, durations):
+    start = _mid_hook_start(scenes, durations)
+    cursor = 0.0
+    for scene, duration in zip(scenes, durations):
+        if scene.get('role') == 'audience_question':
+            return [(cursor, sum(float(x) for x in durations))]
+        cursor += float(duration)
+    return []
+
+
 def _script_ok(data):
     if isinstance(data, list) and data:
         data = data[0]
@@ -67,7 +122,8 @@ def _script_ok(data):
         return False
     scenes = data.get('scenes') or []
     keywords, tags = data.get('keywords'), data.get('tags')
-    return bool(7 <= len(scenes) <= 10 and data.get('title') and data.get('description')
+    return bool(7 <= len(scenes) <= 10 and _script_roles_ok(scenes)
+                and data.get('title') and data.get('description')
                 and isinstance(keywords, list) and len(keywords) == 5 and all(isinstance(x, str) and x.strip() for x in keywords)
                 and len({x.strip().casefold() for x in keywords}) == 5
                 and isinstance(tags, list) and 8 <= len(tags) <= 12
@@ -160,7 +216,7 @@ def apply_edited_draft(job, cfg, text):
         'Convert the user-edited complete video script into valid JSON for a short video. '
         'Preserve the meaning and wording as closely as possible. Do not add facts. '
         'Return keys title, description, keywords (exactly 5 SEO keyphrases), tags (8-12 YouTube tags), scenes (objects with narration, visual_query, visual_type), fact_notes (array). '
-        'There must be 7 to 10 scenes. Existing title/description context: ' + json.dumps(
+        'There must be 7 to 10 scenes. Preserve opening_hook, one mid_hook timed for 28-32 seconds, then final audience_question and final_cta roles. Existing title/description context: ' + json.dumps(
             {'title': old.get('title'), 'description': old.get('description')}, ensure_ascii=False) +
         '\nUSER EDITED SCRIPT:\n' + text
     )
@@ -185,6 +241,12 @@ def prepare_voice(job, cfg, output_dir):
     out.mkdir(parents=True, exist_ok=True)
     audio = tts.synth_scenes(job['draft']['scenes'], cfg, out)
     audio = tts.enforce_min_duration(job['draft']['scenes'], audio, out, cfg['short']['min_seconds'])
+    scenes = job['draft']['scenes']
+    if not _script_roles_ok(scenes):
+        raise RuntimeError('Сценарий не соответствует обязательной структуре хуков и финального CTA. Перегенерируйте или отредактируйте сценарий.')
+    mid_start = _mid_hook_start(scenes, audio['durs'])
+    if not 28.0 <= mid_start <= 32.0:
+        raise RuntimeError('Второй хук начинается на %.1f сек., а должен начинаться на 28–32 сек. Исправьте распределение сцен и повторите этап озвучки.' % mid_start)
     duration = sum(audio['durs'])
     if duration > int(cfg['short'].get('max_seconds', 90)):
         raise RuntimeError('Озвучка Shorts длиннее 90 секунд (%.1f сек). Сценарий нужно сократить; ускорение голоса запрещено.' % duration)
@@ -214,7 +276,7 @@ def render_draft(job, cfg, output_dir=None):
     s = cfg['short']
     script = job['draft']
     audio = _load_prepared_audio(out)
-    subs.build_ass(audio['words'], out / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'], keywords=script.get('keywords', []), palette=get_palette(cfg))
+    subs.build_ass(audio['words'], out / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'], keywords=script.get('keywords', []), palette=get_palette(cfg), coral_ranges=_coral_ranges(script['scenes'], audio['durs']))
     final = build.build_video(script['scenes'], audio['durs'], out, s, 'portrait', cfg)
     verified_duration = verify_video(final, min_seconds=s['min_seconds'], max_seconds=s.get('max_seconds'), expected_width=s['width'], expected_height=s['height'], min_fps=29.5)
     preview = final if final.stat().st_size < 48000000 else build.make_preview(out)
