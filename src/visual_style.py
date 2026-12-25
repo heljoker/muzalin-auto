@@ -25,12 +25,17 @@ def ffmpeg_colour(hex_color):
 def get_palette(cfg=None):
     palette = dict(PALETTE)
     custom = (cfg or {}).get('visual_style') or {}
+    if not isinstance(custom, dict):
+        raise ValueError('visual_style должен быть объектом конфигурации')
     for key in palette:
-        value = custom.get(key)
-        if isinstance(value, str) and len(value) == 7 and value.startswith('#'):
-            try:
-                int(value[1:], 16)
-                palette[key] = value.upper()
-            except ValueError:
-                raise ValueError('Некорректный HEX-цвет visual_style.%s' % key)
+        if key not in custom:
+            continue
+        value = custom[key]
+        if not isinstance(value, str) or len(value) != 7 or not value.startswith('#'):
+            raise ValueError('Некорректный HEX-цвет visual_style.%s' % key)
+        try:
+            int(value[1:], 16)
+        except ValueError as exc:
+            raise ValueError('Некорректный HEX-цвет visual_style.%s' % key) from exc
+        palette[key] = value.upper()
     return palette
