@@ -33,6 +33,6 @@ registry = ProviderRegistry()
 def validate_asset(asset):
     if not isinstance(asset, VideoAsset) or not asset.url.startswith(('https://', 'http://')):
         raise ValueError('Провайдер вернул некорректный видеоматериал')
-    if not asset.provider or not asset.asset_id:
+    if not asset.provider or not asset.asset_id or not asset.license_name:
         raise ValueError('У видеоматериала отсутствуют сведения об источнике')
     return asset
