@@ -210,7 +210,10 @@ class ScriptValidationTests(unittest.TestCase):
         script = {'title': 'Test', 'description': 'Desc',
                   'keywords': ['one', 'two', 'three', 'four', 'five'],
                   'tags': ['tag%d' % i for i in range(8)],
-                  'scenes': [{'narration': 'Line', 'visual_query': 'scene'} for _ in range(7)]}
+                  'scenes': ([{'role': 'opening_hook', 'narration': 'Ten ways this works.', 'visual_query': 'scene'}] +
+                             [{'role': 'body', 'narration': 'Line', 'visual_query': 'scene'} for _ in range(5)] +
+                             [{'role': 'audience_question', 'narration': 'What do you use?', 'visual_query': 'people'},
+                              {'role': 'final_cta', 'narration': 'Like, subscribe and share.', 'visual_query': 'social media'}])}
         self.assertTrue(pipeline._script_ok(script))
         script['scenes'] = script['scenes'][:6]
         self.assertFalse(pipeline._script_ok(script))
@@ -685,8 +688,12 @@ class ApprovedContentRuleTests(unittest.TestCase):
 
     def test_short_script_requires_five_seo_phrases_and_eight_to_twelve_tags(self):
         import pipeline
-        scenes = [{'narration': 'A short line.', 'visual_query': 'computer circuit',
-                   'visual_type': 'infographic'} for _ in range(7)]
+        scenes = ([{'role': 'opening_hook', 'narration': 'Ten surprising facts.', 'visual_query': 'computer circuit', 'visual_type': 'infographic'}] +
+                  [{'role': 'body', 'narration': 'A short line.', 'visual_query': 'computer circuit', 'visual_type': 'infographic'}] +
+                  [{'role': 'mid_hook', 'narration': 'But there is a twist.', 'visual_query': 'circuit board', 'visual_type': 'animated'}] +
+                  [{'role': 'body', 'narration': 'A short line.', 'visual_query': 'computer circuit', 'visual_type': 'infographic'} for _ in range(2)] +
+                  [{'role': 'audience_question', 'narration': 'What do you think?', 'visual_query': 'person thinking', 'visual_type': 'realistic'},
+                   {'role': 'final_cta', 'narration': 'Like, subscribe and share.', 'visual_query': 'social media', 'visual_type': 'animated'}])
         valid = {'title': 'Test', 'description': 'Description', 'keywords': ['one', 'two', 'three', 'four', 'five'],
                  'tags': ['t%d' % i for i in range(8)], 'scenes': scenes}
         self.assertTrue(pipeline._script_ok(valid))
@@ -734,6 +741,51 @@ class ApprovedContentRuleTests(unittest.TestCase):
         from visual_style import get_palette
         palette = get_palette({'visual_style': {'accent': '#FF00AA'}})
         self.assertEqual(palette['accent'], '#FF00AA')
+
+
+    def test_numbered_opening_and_mid_hook_timing_are_validated(self):
+        scenes = [
+            {'role': 'opening_hook', 'narration': 'Ten seconds can change everything.'},
+            {'role': 'body', 'narration': 'The explanation continues.'},
+            {'role': 'mid_hook', 'narration': 'But here is the surprising part.'},
+            {'role': 'body', 'narration': 'More detail.'},
+            {'role': 'audience_question', 'narration': 'What would you choose?'},
+            {'role': 'final_cta', 'narration': 'Like, subscribe and share.'},
+        ]
+        self.assertTrue(pipeline._script_roles_ok(scenes))
+        self.assertTrue(pipeline._starts_with_number('10 hours changed the result.'))
+        self.assertFalse(pipeline._starts_with_number('Imagine ten hours changed the result.'))
+        self.assertEqual(pipeline._mid_hook_start(scenes, [12, 18, 10, 10, 8, 5]), 30.0)
+        scenes[0]['narration'] = 'Imagine ten seconds.'
+        self.assertFalse(pipeline._script_roles_ok(scenes))
+
+    def test_long_chapters_enforce_opening_and_ending_roles(self):
+        import long_form
+        first = {'paragraphs': [
+            {'role': 'opening_hook', 'narration': 'Five devices changed this.', 'visual_query': 'device closeup'},
+            {'role': 'mid_hook', 'narration': 'But there is a catch.', 'visual_query': 'device circuit'},
+            {'role': 'body', 'narration': 'More detail.', 'visual_query': 'technology lab'},
+        ]}
+        last = {'paragraphs': [
+            {'role': 'body', 'narration': 'The result matters.', 'visual_query': 'screen closeup'},
+            {'role': 'audience_question', 'narration': 'Would you use it?', 'visual_query': 'person using device'},
+            {'role': 'final_cta', 'narration': 'Like, subscribe and share.', 'visual_query': 'social media'},
+        ]}
+        self.assertTrue(long_form._chapter_ok(first, 0))
+        self.assertTrue(long_form._chapter_ok(last, 5))
+        first['paragraphs'][0]['narration'] = 'Here are five devices.'
+        self.assertFalse(long_form._chapter_ok(first, 0))
+
+    def test_coral_colour_is_applied_to_closing_caption_segment(self):
+        import subs
+        from visual_style import get_palette, ass_colour
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / 'captions.ass'
+            palette = get_palette({})
+            self.assertEqual(ass_colour(palette['accent_secondary']), '&H00658AFF')
+            subs.build_ass([('Question', 0.0, 0.4), ('CTA', 1.0, 1.4)], path,
+                           1080, 1920, 72, 500, palette=palette, coral_ranges=[(0.8, 2.0)])
+            self.assertIn('&H00658AFF', path.read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':
