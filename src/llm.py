@@ -1,5 +1,5 @@
-# Нейросеть: бесплатный OpenRouter Free Models Router с JSON-валидацией и повтором невалидного ответа.
-# Router динамически выбирает доступную бесплатную модель; платные модели не используются.
+# Бесплатная цепочка LLM: Cloudflare Workers AI -> Requesty -> OpenRouter.
+# Все модели закреплены в allowlist; платные маршруты запрещены.
 import datetime
 import json
 import os
@@ -15,9 +15,18 @@ USAGE_FILE = ROOT / 'usage.json'
 FENCE = chr(96) * 3
 SUFFIX = ('Return ONLY the JSON object, starting with { and ending with }. '
           'No comments, no markdown fences, no explanations.')
+
+# Модели из конфигурации дополнительно сверяются с этим allowlist.
+# Requesty перед каждым запуском сверяет нулевую цену по live /models.
 FREE_MODEL_ALLOWLIST = {
-    # Explicit model IDs only: never query a provider's catalog or risk paid routing.
-    'sambanova': frozenset({'gpt-oss-120b'}),
+    'cloudflare': frozenset({
+        '@cf/openai/gpt-oss-120b',
+        '@cf/openai/gpt-oss-20b',
+    }),
+    'requesty': frozenset({
+        'nvidia/nemotron-3.5-lightning-30b-a3b',
+        'google/gemma-4-31b-it',
+    }),
     'openrouter': frozenset({'openrouter/free'}),
 }
 
@@ -25,11 +34,14 @@ _session = requests.Session()
 _blocked = {}      # провайдер -> время (unix), до которого его не трогаем
 _dead = set()      # провайдеры с неверным ключом: до конца запуска не трогаем
 
+
 class _Skip(Exception):
     pass
 
+
 class _Stop(Exception):
     pass
+
 
 def extract_json(text):
     text = re.sub(r'<think>.*?</think>', '', text or '', flags=re.S).strip()
@@ -50,16 +62,19 @@ def extract_json(text):
         raise ValueError('в ответе нет JSON')
     return json.loads(text[min(starts):max(ends) + 1])
 
+
 def _content(data):
     c = (data['choices'][0].get('message') or {}).get('content')
     if isinstance(c, list):
         c = ''.join(p.get('text', '') for p in c if isinstance(p, dict))
     return c or ''
 
+
 # ---------- суточные счётчики (usage.json) ----------
 
 def _today():
     return datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+
 
 def _load_usage():
     try:
@@ -70,64 +85,102 @@ def _load_usage():
         u = {'date': _today(), 'n': {}}
     return u
 
+
 def _spent(name):
     return _load_usage()['n'].get(name, 0)
+
 
 def _spend(name):
     u = _load_usage()
     u['n'][name] = u['n'].get(name, 0) + 1
     USAGE_FILE.write_text(json.dumps(u), encoding='utf-8')
 
+
 # ---------- провайдеры ----------
 
 def _expand(s):
-    # Подстановка переменных окружения в URL провайдера
     return string.Template(s or '').safe_substitute(os.environ)
+
 
 def active_providers(cfg):
     out = []
     for p in cfg.get('llm_providers') or []:
-        if p.get('free_tier_only') is not True or p.get('name') not in FREE_MODEL_ALLOWLIST:
+        name = p.get('name')
+        if p.get('free_tier_only') is not True or name not in FREE_MODEL_ALLOWLIST:
             continue
         key = os.environ.get(p.get('key_env', ''))
         if not key:
             continue
         base = _expand(p.get('base_url', '')).rstrip('/')
         if '${' in base or not base:
-            continue    # не хватает секрета для адреса (например, id аккаунта Cloudflare)
-        models = [m for m in (p.get('models') or []) if isinstance(m, str) and m in FREE_MODEL_ALLOWLIST[p['name']]]
+            continue
+        models = [m for m in (p.get('models') or [])
+                  if isinstance(m, str) and m in FREE_MODEL_ALLOWLIST[name]]
         if not models:
             continue
         out.append(dict(p, models=models, key=key, base=base))
     return out
 
+
 def _headers(p):
     h = {'Authorization': 'Bearer ' + p['key'], 'Content-Type': 'application/json'}
-    if p['name'] == 'openrouter':
+    if p['name'] in ('openrouter', 'requesty'):
         h.update({'HTTP-Referer': 'https://github.com', 'X-Title': 'muzalinAI'})
     return h
 
 
+def _price_is_zero(value):
+    try:
+        return float(value) == 0.0
+    except (TypeError, ValueError):
+        return False
+
+
+def _requesty_free_models(p):
+    """Fail closed: only use configured Requesty models whose live input/output prices are zero."""
+    try:
+        r = _session.get(p['base'] + '/models', headers=_headers(p), timeout=30)
+    except requests.RequestException as e:
+        raise RuntimeError('не удалось проверить каталог Requesty: ' + repr(e)[:120])
+    if r.status_code != 200:
+        raise RuntimeError('Requesty catalog HTTP %d: %s' % (r.status_code, r.text[:120]))
+    try:
+        catalog = r.json().get('data') or []
+    except (ValueError, AttributeError):
+        raise RuntimeError('Requesty вернул некорректный каталог моделей')
+    prices = {
+        item.get('id'): item
+        for item in catalog
+        if isinstance(item, dict) and isinstance(item.get('id'), str)
+    }
+    free = []
+    for model in p.get('models') or []:
+        item = prices.get(model) or {}
+        if (_price_is_zero(item.get('input_price'))
+                and _price_is_zero(item.get('output_price'))):
+            free.append(model)
+        else:
+            log('ИИ: Requesty модель пропущена — бесплатная цена не подтверждена:', model)
+    return free
+
+
 def _try_model(p, model, prompt, temperature, max_tokens, check):
-    # Возвращает JSON при успехе; бросает _Skip (следующая модель) или _Stop (провайдера пропустить)
     token_key = 'max_tokens'
     reasoning_effort = True
     for _ in range(3):
         cap = p.get('daily_cap')
         if cap and _spent(p['name']) >= cap:
-            raise _Stop('суточный предохранитель %d исчерпан' % cap)
+            raise _Stop('локальный суточный лимит %d запросов исчерпан' % cap)
         _spend(p['name'])
         body = {'model': model, 'temperature': temperature, token_key: max_tokens,
                 'messages': [{'role': 'user', 'content': prompt + NL + NL + SUFFIX}]}
-        # Free router may select a reasoning model; keep routine script generation on low effort
-        # so the entire output budget is not consumed by hidden reasoning.
         if p['name'] == 'openrouter' and reasoning_effort:
             body['reasoning'] = {'effort': 'low'}
         if p['name'] == 'openrouter' and model == 'openrouter/free':
-            # Router filters for models that support structured JSON output.
             body['response_format'] = {'type': 'json_object'}
         try:
-            r = _session.post(p['base'] + '/chat/completions', headers=_headers(p), json=body, timeout=180)
+            r = _session.post(p['base'] + '/chat/completions',
+                             headers=_headers(p), json=body, timeout=180)
         except requests.RequestException as e:
             raise _Skip('сеть: ' + repr(e)[:120])
         code = r.status_code
@@ -135,21 +188,20 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
             text = r.text.lower()
             try:
                 wait = int(float(r.headers.get('retry-after', '15')))
-            except ValueError:
+            except (TypeError, ValueError):
                 wait = 15
             if 'day' in text or 'daily' in text or wait > 45:
                 _blocked[p['name']] = time.time() + 3600 * 3
-                raise _Stop('лимит исчерпан: ' + r.text[:120])
+                raise _Stop('суточный лимит провайдера: ' + r.text[:120])
             time.sleep(min(max(wait, 3), 45))
             continue
         if code in (401, 403):
             _dead.add(p['name'])
-            raise _Stop('HTTP %d: проверьте ключ. %s' % (code, r.text[:120]))
+            raise _Stop('HTTP %d: проверьте ключ и разрешения. %s' % (code, r.text[:120]))
         if code == 400 and token_key == 'max_tokens' and 'max_completion_tokens' in r.text:
             token_key = 'max_completion_tokens'
             continue
         if code == 400 and reasoning_effort and 'reasoning' in r.text.lower():
-            # Some upstream free models do not implement the optional reasoning control.
             reasoning_effort = False
             continue
         if code != 200:
@@ -183,14 +235,15 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
             raise _Skip('ответ не подошёл: ' + repr(e)[:150])
     raise _Skip('повторные лимиты 429')
 
+
 def _ask_provider(p, prompt, temperature, max_tokens, check):
-    # Только явно заданные модели бесплатного тарифа. Каталог моделей не опрашиваем:
-    # автоматический поиск мог бы выбрать платную модель и нарушить бюджет $0.
+    models = p.get('models') or []
+    if p['name'] == 'requesty':
+        models = _requesty_free_models(p)
+        if not models:
+            raise RuntimeError('Requesty: среди закреплённых моделей нет подтверждённой бесплатной')
     last = 'нет разрешённых бесплатных моделей'
-    for model in p.get('models') or []:
-        # Re-roll malformed router completions; rate limits are handled inside _try_model.
-        # One retry is enough for a transient warm-up/empty response; repeated identical
-        # retries waste the daily free quota and can take several minutes each.
+    for model in models:
         attempts = 2 if p['name'] == 'openrouter' and model == 'openrouter/free' else 1
         for attempt in range(attempts):
             try:
@@ -205,8 +258,8 @@ def _ask_provider(p, prompt, temperature, max_tokens, check):
                 raise RuntimeError(str(e))
     raise RuntimeError(last)
 
+
 def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None):
-    # check(data) -> True/False: если структура не та, пробуем другую модель
     max_tokens = max_tokens or int(cfg.get('llm_max_tokens', 6000))
     providers = active_providers(cfg)
     if not providers:
