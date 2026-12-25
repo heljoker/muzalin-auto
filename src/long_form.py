@@ -37,7 +37,9 @@ def _chapter_ok(d, position=None):
     roles = [p['role'] for p in paragraphs]
     if position == 0:
         return (roles[0] == 'opening_hook' and _starts_with_number(paragraphs[0]['narration'])
-                and roles.count('mid_hook') == 1 and all(x in ('body', 'mid_hook') for x in roles[1:]))
+                and roles.count('mid_hook') == 0 and all(x == 'body' for x in roles[1:]))
+    if position == 3:
+        return roles[0] == 'mid_hook' and roles.count('mid_hook') == 1 and all(x in ('body', 'mid_hook') for x in roles)
     if position == 5:
         return roles[-2:] == ['audience_question', 'final_cta'] and all(x == 'body' for x in roles[:-2])
     if position is not None:
@@ -71,7 +73,8 @@ def create_draft(job, cfg):
             visual_type=topic.get('visual_type', 'realistic'),
             outline=outline_text, ch_title=ch['title'], ch_goal=ch['goal'],
             words=L['words_per_chapter'], summary=summary, source_block=source_block, fact_rule=fact_rule,
-            structure_rule=('Start with a numbered opening_hook paragraph; place exactly one mid_hook after it, aiming for a 28-32 second start in the full video.' if i == 0 else
+            structure_rule=('Start with a numbered opening_hook paragraph; all remaining paragraphs in this chapter use body.' if i == 0 else
+                            'Start this chapter with the single mid_hook paragraph; it should begin near the halfway point of the full video. Remaining paragraphs use body.' if i == 3 else
                             'End with audience_question then final_cta as the last two paragraphs.' if i == len(outline['chapters']) - 1 else
                             'All paragraphs are body; do not add a second opening or ending CTA.')),
             cfg, check=lambda d, pos=i: _chapter_ok(d, pos))
@@ -95,7 +98,7 @@ def apply_edited_draft(job, cfg, text):
         'Convert the user-edited complete long-form video script into JSON. Preserve wording and meaning. '
         'Do not add unsupported facts. Return title, description, keywords (exactly 5 SEO phrases), tags (8-12 YouTube tags), chapters. Each chapter must have title, '
         'paragraphs (3-5 objects with role, narration, visual_query and visual_type), and facts (array). Exactly six chapters. ' +
-        'Chapter 1 must start with numbered opening_hook and contain one mid_hook; chapter 6 must end with an audience_question inviting comments about their everyday lives, then a final_cta asking viewers to like, subscribe and share with friends; chapters 2-5 use body roles only. The second hook must begin at 28-32 seconds. '
+        'Chapter 1 must start with numbered opening_hook; chapter 4 must start with the only mid_hook, targeting the halfway point of the full video; chapters 2, 3 and 5 use body roles only; chapter 6 must end with an audience_question inviting comments about their everyday lives, then a final_cta asking viewers to like, subscribe and share with friends. '
         'Prior title: ' + str(old.get('title', '')) + '\nUSER EDITED SCRIPT:\n' + text
     )
     def valid(d):
@@ -132,8 +135,9 @@ def prepare_voice(job, cfg, output_dir):
     audio = tts.synth_scenes(scenes, cfg, out)
     duration = sum(audio['durs'])
     mid_start = _mid_hook_start(scenes, audio['durs'])
-    if not 28.0 <= mid_start <= 32.0:
-        raise RuntimeError('Второй хук длинного видео начинается на %.1f сек., а должен начинаться на 28–32 сек. Исправьте сценарий и повторите этап озвучки.' % mid_start)
+    mid_ratio = mid_start / duration if duration else 0.0
+    if not 0.45 <= mid_ratio <= 0.55:
+        raise RuntimeError('Второй хук длинного видео начинается на %.1f%% длительности (%.1f сек. из %.1f сек.); требуется середина видео — 45–55%%. Перераспределите главы/абзацы и повторите этап озвучки.' % (mid_ratio * 100, mid_start, duration))
     if not (int(L.get('min_seconds', 360)) <= duration <= int(L.get('max_seconds', 600))):
         raise RuntimeError('Длительность озвучки длинного видео вне диапазона 6–10 минут: %.1f сек. Исправьте сценарий до рендера.' % duration)
     tts.save_manifest(audio, out / 'audio_manifest.json')
