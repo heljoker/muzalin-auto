@@ -1,7 +1,9 @@
 # Поиск и скачивание видеоклипов на Pixabay (Pexels закрыл выдачу ключей).
+import os
 import requests
 
 from common import env, log
+from video_providers import VideoAsset, registry, validate_asset
 
 HEADERS = {'User-Agent': 'muzalinAI-bot/1.0'}
 _session = requests.Session()
@@ -12,6 +14,15 @@ def _is_vertical(hit):
     return v.get('height', 0) > v.get('width', 0)
 
 def find_clip(query, orientation, target_width, used):
+    provider_name = os.environ.get('VIDEO_PROVIDER', '').strip()
+    provider = registry.get(provider_name) if provider_name else None
+    if provider:
+        try:
+            asset = provider.search(query, orientation, target_width, used)
+            if asset:
+                return validate_asset(asset)
+        except Exception as e:
+            log('AI video provider %s недоступен; переключаюсь на Pixabay: %r' % (provider_name, e)[:180])
     key = env('PIXABAY_API_KEY')
     want_vertical = (orientation == 'portrait')
     # Если по точному запросу пусто, пробуем упрощённый и общий
@@ -38,7 +49,7 @@ def find_clip(query, orientation, target_width, used):
                 v = h['videos'].get(size) or {}
                 if v.get('url') and v.get('width', 0) >= 960:
                     used.add(h['id'])
-                    return v['url']
+                    return VideoAsset(v['url'], 'pixabay', str(h['id']), 'Pixabay Content License')
     return None
 
 def download(url, path):
