@@ -24,7 +24,7 @@ FREE_MODEL_ALLOWLIST = {
         '@cf/openai/gpt-oss-20b',
     }),
     'requesty': frozenset({
-        'nemotron-3.5-lightning-30b-a3b',
+        'nvidia/nemotron-3.5-lightning-30b-a3b',
     }),
     'openrouter': frozenset({'openrouter/free'}),
 }
