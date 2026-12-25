@@ -15,12 +15,17 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg):
     W, H = fmt['width'], fmt['height']
     used = set()
     # 1) Подбор клипов по порядку (поиск быстрый, но набор used должен быть общим)
-    urls = [find_clip(sc['visual_query'], orientation, W, used) for sc in scenes]
+    assets = [find_clip(sc['visual_query'], orientation, W, used) for sc in scenes]
+    (workdir / 'asset_manifest.json').write_text(__import__('json').dumps([
+        {'scene': i, 'visual_type': sc.get('visual_type', 'realistic'),
+         'provider': a.provider, 'asset_id': a.asset_id, 'license': a.license_name}
+        for i, (sc, a) in enumerate(zip(scenes, assets)) if a
+    ], ensure_ascii=False, indent=2), encoding='utf-8')
     # 2) Скачивание клипов параллельно: это самая долгая сетевая часть
     clips = {}
-    jobs = [(i, u) for i, u in enumerate(urls) if u]
+    jobs = [(i, asset) for i, asset in enumerate(assets) if asset]
     with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = [(i, pool.submit(download, u, workdir / ('c%02d.mp4' % i))) for i, u in jobs]
+        futures = [(i, pool.submit(download, asset.url, workdir / ('c%02d.mp4' % i))) for i, asset in jobs]
         for i, fut in futures:
             try:
                 fut.result()
