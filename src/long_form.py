@@ -70,7 +70,7 @@ def apply_edited_draft(job, cfg, text):
     prompt = (
         'Convert the user-edited complete long-form video script into JSON. Preserve wording and meaning. '
         'Do not add unsupported facts. Return title, description, keywords (exactly 5 SEO phrases), tags (8-12 YouTube tags), chapters. Each chapter must have title, '
-        'paragraphs (at least two objects with narration and visual_query), and facts (array). Exactly six chapters. '
+        'paragraphs (3-5 objects with narration, visual_query and visual_type), and facts (array). Exactly six chapters. '
         'Prior title: ' + str(old.get('title', '')) + '\nUSER EDITED SCRIPT:\n' + text
     )
     def valid(d):
