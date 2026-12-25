@@ -3,8 +3,10 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import types
 from pathlib import Path
+from cryptography.fernet import Fernet
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
@@ -39,6 +41,7 @@ import long_form
 import poll
 import send_topics
 import worker
+import yt
 
 
 class StateTests(unittest.TestCase):
@@ -48,6 +51,105 @@ class StateTests(unittest.TestCase):
         self.assertFalse(state['control']['stopped'])
         self.assertIsNone(state['proposal'])
         self.assertEqual(state['topic_registry'], [])
+
+
+    def test_corrupt_state_fails_closed_without_silent_reset(self):
+        old = common.STATE_FILE
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                common.STATE_FILE = Path(td) / 'state.json'
+                common.STATE_FILE.write_text('{broken json', encoding='utf-8')
+                with self.assertRaises(RuntimeError):
+                    common.load_state()
+                self.assertTrue(any(Path(td).glob('state.corrupt.*.json')))
+                self.assertTrue(common.STATE_FILE.exists())
+        finally:
+            common.STATE_FILE = old
+
+
+    def test_previous_state_version_migrates_forward(self):
+        old_state, old_enc = common.STATE_FILE, common.STATE_ENC_FILE
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                common.STATE_FILE = Path(td) / 'state.json'
+                common.STATE_ENC_FILE = Path(td) / 'state.enc'
+                common.STATE_FILE.write_text(json.dumps({'version': 3, 'tg_offset': 3}), encoding='utf-8')
+                loaded = common.load_state()
+                self.assertEqual(loaded['version'], common.STATE_VERSION)
+                self.assertEqual(loaded['tg_offset'], 3)
+        finally:
+            common.STATE_FILE, common.STATE_ENC_FILE = old_state, old_enc
+
+    def test_future_state_version_fails_closed(self):
+        old = common.STATE_FILE
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                common.STATE_FILE = Path(td) / 'state.json'
+                common.STATE_FILE.write_text(json.dumps({'version': common.STATE_VERSION + 1}), encoding='utf-8')
+                with self.assertRaises(RuntimeError):
+                    common.load_state()
+        finally:
+            common.STATE_FILE = old
+
+
+    def test_encrypted_state_file_loads_with_secret_key(self):
+        old_state, old_enc = common.STATE_FILE, common.STATE_ENC_FILE
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                common.STATE_FILE = Path(td) / 'state.json'
+                common.STATE_ENC_FILE = Path(td) / 'state.enc'
+                key = Fernet.generate_key()
+                payload = json.dumps({'version': common.STATE_VERSION, 'tg_offset': 7,
+                                      'queue': [{'id': 'encrypted-job'}]}).encode('utf-8')
+                common.STATE_ENC_FILE.write_bytes(Fernet(key).encrypt(payload))
+                with patch.object(common, 'env', return_value=key.decode('utf-8')):
+                    loaded = common.load_state()
+                self.assertEqual(loaded['tg_offset'], 7)
+                self.assertEqual(loaded['queue'][0]['id'], 'encrypted-job')
+                self.assertEqual(json.loads(common.STATE_FILE.read_text(encoding='utf-8'))['tg_offset'], 7)
+        finally:
+            common.STATE_FILE, common.STATE_ENC_FILE = old_state, old_enc
+
+    def test_wrong_encryption_key_fails_closed(self):
+        old_state, old_enc = common.STATE_FILE, common.STATE_ENC_FILE
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                common.STATE_FILE = Path(td) / 'state.json'
+                common.STATE_ENC_FILE = Path(td) / 'state.enc'
+                common.STATE_ENC_FILE.write_bytes(Fernet(Fernet.generate_key()).encrypt(b'{}'))
+                wrong_key = Fernet.generate_key().decode('utf-8')
+                with patch.object(common, 'env', return_value=wrong_key):
+                    with self.assertRaises(RuntimeError):
+                        common.load_state()
+                self.assertTrue(common.STATE_ENC_FILE.exists())
+        finally:
+            common.STATE_FILE, common.STATE_ENC_FILE = old_state, old_enc
+
+    def test_persist_commits_ciphertext_and_removes_plaintext_from_index(self):
+        old_state, old_enc, old_root = common.STATE_FILE, common.STATE_ENC_FILE, common.ROOT
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                common.ROOT = Path(td)
+                common.STATE_FILE = common.ROOT / 'state.json'
+                common.STATE_ENC_FILE = common.ROOT / 'state.enc'
+                key = Fernet.generate_key()
+                plaintext = json.dumps(common._default_state()).encode('utf-8')
+                common.STATE_FILE.write_bytes(plaintext)
+                calls = []
+                def fake_git(*args):
+                    calls.append(args)
+                    code = 1 if args == ('diff', '--cached', '--quiet') else 0
+                    return types.SimpleNamespace(returncode=code, stderr='', stdout='')
+                with patch.object(common, 'in_ci', return_value=True), \
+                     patch.object(common, 'env', return_value=key.decode('utf-8')), \
+                     patch.object(common, '_git', side_effect=fake_git):
+                    self.assertTrue(common.persist('encrypted test'))
+                self.assertEqual(Fernet(key).decrypt(common.STATE_ENC_FILE.read_bytes()), plaintext)
+                self.assertIn(('add', 'state.enc'), calls)
+                self.assertIn(('rm', '--cached', '--ignore-unmatch', 'state.json'), calls)
+                self.assertFalse(any(call == ('add', 'state.json') for call in calls))
+        finally:
+            common.STATE_FILE, common.STATE_ENC_FILE, common.ROOT = old_state, old_enc, old_root
 
     def test_atomic_save_and_load(self):
         old = common.STATE_FILE
@@ -88,6 +190,7 @@ class QueueFlowTests(unittest.TestCase):
             'cancel_worker': poll.common.cancel_worker,
             'answer': poll.tg.answer_callback,
             'publish': poll.yt.publish,
+            'ensure_private': poll.yt.ensure_private,
             'delete': poll.yt.delete,
             'call': poll.tg.call,
             'send': poll.tg.send,
@@ -102,6 +205,7 @@ class QueueFlowTests(unittest.TestCase):
         poll.common.cancel_worker = lambda run_id: True
         poll.tg.answer_callback = lambda *a, **k: None
         poll.yt.publish = lambda video_id: 'public'
+        poll.yt.ensure_private = lambda video_id: 'private'
         poll.yt.delete = lambda video_id: (_ for _ in ()).throw(AssertionError('delete must not be called'))
         poll.tg.call = lambda *a, **k: None
         poll.tg.send = lambda *a, **k: None
@@ -117,6 +221,7 @@ class QueueFlowTests(unittest.TestCase):
         poll.common.cancel_worker = self.original['cancel_worker']
         poll.tg.answer_callback = self.original['answer']
         poll.yt.publish = self.original['publish']
+        poll.yt.ensure_private = self.original['ensure_private']
         poll.yt.delete = self.original['delete']
         poll.tg.call = self.original['call']
         poll.tg.send = self.original['send']
@@ -155,6 +260,7 @@ class QueueFlowTests(unittest.TestCase):
         poll.on_callback(self.callback('keep_private:job1'), {}, state)
         self.assertIsNone(state['current'])
         self.assertEqual(state['completed'][0]['publication_decision'], 'kept_private')
+        self.assertEqual(poll.yt.ensure_private('video1'), 'private')
 
     def test_stop_archives_and_clears_active_work_without_deleting_video(self):
         state = common._default_state()
@@ -177,12 +283,95 @@ class QueueFlowTests(unittest.TestCase):
         poll.on_callback(self.callback('finish_edit:job1'), {}, state)
         self.assertEqual(state['current']['captured_edit'], 'First part\nSecond part')
 
+    def test_stop_keeps_worker_reference_until_actions_completion(self):
+        state = common._default_state()
+        state['current'] = {'id': 'job1', 'status': 'worker_render', 'topic': {'title': 'Topic'}}
+        state['worker'] = {'run_id': 77, 'job_id': 'job1', 'mode': 'render'}
+        poll._stop(state)
+        self.assertTrue(state['control']['stopped'])
+        self.assertTrue(state['control']['stop_pending'])
+        self.assertEqual(state['worker']['run_id'], 77)
+        self.assertEqual(state['current']['id'], 'job1')
+
+    def test_restart_with_worker_waits_for_actions_completion(self):
+        state = common._default_state()
+        state['current'] = {'id': 'job1', 'status': 'worker_render', 'topic': {'title': 'Topic'}}
+        state['worker'] = {'run_id': 78, 'job_id': 'job1', 'mode': 'render'}
+        poll._restart(state, {})
+        self.assertTrue(state['control']['stopped'])
+        self.assertTrue(state['control']['restart_pending'])
+        self.assertEqual(state['worker']['run_id'], 78)
+        self.assertEqual(state['current']['id'], 'job1')
+
+    def test_restart_does_not_clear_uncertain_dispatch(self):
+        state = common._default_state()
+        state['control']['dispatch_uncertain'] = True
+        state['current'] = {'id': 'job1', 'status': 'dispatch_uncertain',
+                            'worker_mode': 'draft', 'topic': {'title': 'Uncertain'}}
+        poll._restart(state, {})
+        self.assertTrue(state['control']['dispatch_uncertain'])
+        self.assertEqual(state['current']['id'], 'job1')
+
+
+    def test_worker_render_failure_recovers_video_from_receipt(self):
+        with tempfile.TemporaryDirectory() as td:
+            folder = Path(td)
+            (folder / 'upload_receipt.json').write_text(json.dumps({
+                'video_id': 'private-video-42', 'title': 'Recovered video',
+                'seconds': 67.5, 'privacy_status': 'private'
+            }), encoding='utf-8')
+            (folder / 'preview.mp4').write_bytes(b'preview')
+            state = common._default_state()
+            state['current'] = {'id': 'job42', 'kind': 'short', 'topic': {'title': 'Topic'},
+                                'status': 'worker_render', 'worker_mode': 'render'}
+            state['worker'] = {'run_id': 4242, 'job_id': 'job42', 'mode': 'render'}
+            with patch.object(poll.common, 'worker_status', return_value=('completed', 'failure')), \
+                 patch.object(poll.common, 'download_worker_artifact', return_value=({'ok': False}, folder)), \
+                 patch.object(poll.common, 'merge_worker_usage', return_value=True), \
+                 patch.object(poll.tg, 'send_video') as send_video:
+                poll._worker_finished(state)
+            self.assertEqual(state['current']['status'], 'await_ready')
+            self.assertEqual(state['current']['video_id'], 'private-video-42')
+            self.assertIsNone(state['worker'])
+            send_video.assert_called_once()
+
+    def test_stop_pending_keeps_worker_until_actions_reports_completed(self):
+        state = common._default_state()
+        state['current'] = {'id': 'job-stop', 'topic': {'title': 'Topic'}, 'status': 'worker_render'}
+        state['worker'] = {'run_id': 88, 'job_id': 'job-stop', 'mode': 'render'}
+        state['control']['stop_pending'] = True
+        with patch.object(poll.common, 'worker_status', return_value=('in_progress', None)):
+            poll._worker_finished(state)
+        self.assertEqual(state['worker']['run_id'], 88)
+        self.assertEqual(state['current']['id'], 'job-stop')
+
+    def test_stop_completion_archives_recovered_private_video(self):
+        with tempfile.TemporaryDirectory() as td:
+            folder = Path(td)
+            (folder / 'upload_receipt.json').write_text(json.dumps({
+                'video_id': 'private-video-88', 'title': 'Private title', 'seconds': 70
+            }), encoding='utf-8')
+            state = common._default_state()
+            state['current'] = {'id': 'job-stop', 'topic': {'title': 'Topic'}, 'status': 'worker_render'}
+            state['worker'] = {'run_id': 88, 'job_id': 'job-stop', 'mode': 'render'}
+            state['control']['stop_pending'] = True
+            with patch.object(poll.common, 'worker_status', return_value=('completed', 'cancelled')), \
+                 patch.object(poll.common, 'download_worker_artifact', return_value=({'ok': False}, folder)), \
+                 patch.object(poll.common, 'merge_worker_usage', return_value=True):
+                poll._worker_finished(state)
+            archived = state['legacy_jobs'][0]
+            self.assertEqual(archived['video_id'], 'private-video-88')
+            self.assertTrue(archived['private_video_preserved'])
+            self.assertIsNone(state['current'])
+            self.assertIsNone(state['worker'])
+            self.assertTrue(state['control']['stopped'])
+
     def test_stop_persists_block_flag(self):
         state = common._default_state()
         poll._stop(state)
         self.assertTrue(state['control']['stopped'])
 
-    def test_worker_usage_is_merged_without_losing_higher_counter(self):
+    def test_worker_usage_merges_only_delta_and_is_idempotent(self):
         old_root = common.ROOT
         try:
             with tempfile.TemporaryDirectory() as td:
@@ -190,14 +379,34 @@ class QueueFlowTests(unittest.TestCase):
                 common.ROOT.mkdir(exist_ok=True)
                 import datetime
                 today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
-                (common.ROOT / 'usage.json').write_text(json.dumps({'date': today, 'n': {'openrouter': 2}}))
+                baseline = {'date': today, 'n': {'openrouter': 2, 'cerebras': 3}}
+                (common.ROOT / 'usage.json').write_text(json.dumps({'date': today, 'n': {'openrouter': 4, 'cerebras': 3}}))
                 artifact = common.ROOT / 'artifact'
                 artifact.mkdir()
-                (artifact / 'usage.json').write_text(json.dumps({'date': today, 'n': {'openrouter': 5, 'mistral': 1}}))
-                self.assertTrue(common.merge_worker_usage(artifact))
+                (artifact / 'usage.json').write_text(json.dumps({'date': today, 'n': {'openrouter': 5, 'cerebras': 4, 'mistral': 1}}))
+                self.assertTrue(common.merge_worker_usage(artifact, baseline, 123))
                 merged = json.loads((common.ROOT / 'usage.json').read_text())
-                self.assertEqual(merged['n']['openrouter'], 5)
+                self.assertEqual(merged['n']['openrouter'], 7)
+                self.assertEqual(merged['n']['cerebras'], 4)
                 self.assertEqual(merged['n']['mistral'], 1)
+                self.assertFalse(common.merge_worker_usage(artifact, baseline, 123))
+                merged_again = json.loads((common.ROOT / 'usage.json').read_text())
+                self.assertEqual(merged_again['n'], merged['n'])
+        finally:
+            common.ROOT = old_root
+
+    def test_usage_baseline_is_installed_for_worker(self):
+        old_root = common.ROOT
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                common.ROOT = Path(td)
+                common.ROOT.mkdir(exist_ok=True)
+                import datetime
+                today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+                baseline = {'date': today, 'n': {'openrouter': 6}}
+                (common.ROOT / 'usage.json').write_text(json.dumps({'date': today, 'n': {'openrouter': 99}}))
+                self.assertTrue(common.apply_usage_baseline(baseline))
+                self.assertEqual(json.loads((common.ROOT / 'usage.json').read_text())['n']['openrouter'], 6)
         finally:
             common.ROOT = old_root
 
@@ -227,6 +436,146 @@ class QueueFlowTests(unittest.TestCase):
             self.assertFalse((out / 'a00.mp3').exists())
             self.assertFalse((out / 'narration.mp3').exists())
 
+
+    def test_short_video_duration_enforces_minimum_and_maximum(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / 'video.mp4'
+            path.write_bytes(b'x' * 100001)
+            good = types.SimpleNamespace(returncode=0, stderr='', stdout=json.dumps({
+                'format': {'duration': '74.9'},
+                'streams': [{'codec_type': 'video', 'width': 1080, 'height': 1920, 'r_frame_rate': '30/1'}, {'codec_type': 'audio', 'sample_rate': '44100', 'channels': 2}],
+            }))
+            with patch('pipeline.subprocess.run', return_value=good):
+                self.assertAlmostEqual(pipeline.verify_video(path, 62, 75), 74.9)
+            too_short = types.SimpleNamespace(returncode=0, stderr='', stdout=json.dumps({
+                'format': {'duration': '61.9'},
+                'streams': [{'codec_type': 'video', 'width': 1080, 'height': 1920, 'r_frame_rate': '30/1'}, {'codec_type': 'audio', 'sample_rate': '44100', 'channels': 2}],
+            }))
+            with patch('pipeline.subprocess.run', return_value=too_short):
+                with self.assertRaises(RuntimeError):
+                    pipeline.verify_video(path, 62, 75)
+            too_long = types.SimpleNamespace(returncode=0, stderr='', stdout=json.dumps({
+                'format': {'duration': '75.1'},
+                'streams': [{'codec_type': 'video'}, {'codec_type': 'audio'}],
+            }))
+            with patch('pipeline.subprocess.run', return_value=too_long):
+                with self.assertRaises(RuntimeError):
+                    pipeline.verify_video(path, 62, 75)
+
+
+
+    def test_ensure_private_restores_video_after_ambiguous_publish(self):
+        class FakeResponse:
+            def __init__(self, data):
+                self.data = data
+
+            def execute(self):
+                return self.data
+
+        class FakeVideos:
+            def __init__(self):
+                self.status = {'privacyStatus': 'public', 'embeddable': True}
+                self.updated = None
+
+            def list(self, **kwargs):
+                return FakeResponse({'items': [{'status': dict(self.status)}]})
+
+            def update(self, **kwargs):
+                self.updated = kwargs['body']['status']
+                self.status = dict(self.updated)
+                return FakeResponse({})
+
+        class FakeYoutube:
+            def __init__(self):
+                self.api = FakeVideos()
+
+            def videos(self):
+                return self.api
+
+        fake = FakeYoutube()
+        with patch.object(yt, 'ensure_private', self.original['ensure_private']), \
+             patch.object(yt, 'client', return_value=fake):
+            result = yt.ensure_private('video-public-after-timeout')
+        self.assertEqual(result, 'private')
+        self.assertEqual(fake.api.updated['privacyStatus'], 'private')
+        self.assertTrue(fake.api.updated['embeddable'])
+
+    def test_youtube_upload_writes_private_receipt_and_job_marker(self):
+        class FakeRequest:
+            def next_chunk(self):
+                return None, {'id': 'youtube-video-123'}
+
+        class FakeVideos:
+            def __init__(self):
+                self.body = None
+
+            def insert(self, **kwargs):
+                self.body = kwargs['body']
+                return FakeRequest()
+
+        class FakeYoutube:
+            def __init__(self):
+                self.video_api = FakeVideos()
+
+            def videos(self):
+                return self.video_api
+
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / 'final.mp4'
+            path.write_bytes(b'video')
+            receipt = Path(td) / 'upload_receipt.json'
+            fake = FakeYoutube()
+            with patch.object(yt, 'client', return_value=fake), patch.object(yt, 'MediaFileUpload', return_value=object()):
+                video_id = yt.upload(path, {'title': 'Test title', 'description': 'Description', 'tags': ['tech']},
+                                     {'synthetic_disclosure': True}, job_id='abc123',
+                                     receipt_path=receipt, duration_seconds=68.25)
+            self.assertEqual(video_id, 'youtube-video-123')
+            data = json.loads(receipt.read_text(encoding='utf-8'))
+            self.assertEqual(data['video_id'], video_id)
+            self.assertEqual(data['job_id'], 'abc123')
+            self.assertEqual(data['privacy_status'], 'private')
+            self.assertEqual(data['seconds'], 68.25)
+            self.assertIn('mza_job_abc123', fake.video_api.body['snippet']['tags'])
+            self.assertEqual(fake.video_api.body['status']['privacyStatus'], 'private')
+
+
+    def test_video_quality_rejects_wrong_resolution_and_low_fps(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / 'video.mp4'
+            path.write_bytes(b'x' * 100001)
+            wrong = types.SimpleNamespace(returncode=0, stderr='', stdout=json.dumps({
+                'format': {'duration': '68'},
+                'streams': [{'codec_type': 'video', 'width': 720, 'height': 1280, 'r_frame_rate': '24/1'},
+                            {'codec_type': 'audio', 'sample_rate': '44100', 'channels': 2}],
+            }))
+            with patch('pipeline.subprocess.run', return_value=wrong):
+                with self.assertRaises(RuntimeError):
+                    pipeline.verify_video(path, 62, 75, 1080, 1920, 29.5)
+
+
+    def test_video_quality_rejects_low_fps_when_resolution_is_correct(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / 'video.mp4'
+            path.write_bytes(b'x' * 100001)
+            low_fps = types.SimpleNamespace(returncode=0, stderr='', stdout=json.dumps({
+                'format': {'duration': '68'},
+                'streams': [{'codec_type': 'video', 'width': 1080, 'height': 1920, 'r_frame_rate': '24/1'},
+                            {'codec_type': 'audio', 'sample_rate': '44100', 'channels': 2}],
+            }))
+            with patch('pipeline.subprocess.run', return_value=low_fps):
+                with self.assertRaises(RuntimeError):
+                    pipeline.verify_video(path, 62, 75, 1080, 1920, 29.5)
+
+    def test_failed_worker_cleanup_preserves_upload_receipt_and_preview(self):
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td)
+            for name in ('upload_receipt.json', 'preview.mp4', 'result.json', 'usage.json', 'final.mp4'):
+                (out / name).write_text('x')
+            worker._remove_heavy_files(out, 'failed')
+            self.assertTrue((out / 'upload_receipt.json').exists())
+            self.assertTrue((out / 'preview.mp4').exists())
+            self.assertFalse((out / 'final.mp4').exists())
+
     def test_worker_does_not_write_shared_state(self):
         source = (ROOT / 'src' / 'worker.py').read_text(encoding='utf-8')
         self.assertNotIn('common.persist(', source)
@@ -249,6 +598,21 @@ class TopicRegistryTests(unittest.TestCase):
         candidate = {'title': 'What WiFi 7 Changes for Home Networks'}
         self.assertTrue(send_topics._is_fuzzy_duplicate(candidate, blocked))
 
+
+    def test_unstarted_current_intent_is_not_marked_used(self):
+        state = common._default_state()
+        state['current'] = {'id': 'job-unstarted', 'topic': {'title': 'Not Dispatched Yet'},
+                            'generation_started': False, 'status': 'queued_draft'}
+        registry = send_topics._registry(state)
+        self.assertFalse(any(x['title'] == 'Not Dispatched Yet' for x in registry))
+
+    def test_current_topic_with_confirmed_worker_is_marked_used(self):
+        state = common._default_state()
+        state['current'] = {'id': 'job-running', 'topic': {'title': 'Actually Running'},
+                            'generation_started': False, 'status': 'worker_draft'}
+        state['worker'] = {'job_id': 'job-running', 'run_id': 123, 'mode': 'draft'}
+        registry = send_topics._registry(state)
+        self.assertTrue(any(x['title'] == 'Actually Running' and x['status'] == 'used' for x in registry))
 
     def test_unstarted_queued_topic_is_not_marked_used(self):
         state = common._default_state()

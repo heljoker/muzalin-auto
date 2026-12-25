@@ -78,12 +78,24 @@ def _start_worker(state, job, mode):
         return False
     if state.get('worker'):
         return False
+    job['_usage_baseline'] = common.usage_snapshot()
     job['worker_mode'] = mode
+    job['dispatch_requested_at'] = time.time()
     job['status'] = {'draft': 'worker_draft', 'voice': 'worker_voice', 'render': 'worker_render'}[mode]
     job['updated'] = time.time()
     save_state(state)
     common.persist('job: worker queued')
-    run_id = common.dispatch_worker(mode, job)
+    try:
+        run_id = common.dispatch_worker(mode, job)
+    except Exception as dispatch_error:
+        # Any failure after dispatch was attempted is ambiguous: the workflow may exist.
+        # Keep the queue blocked until the user adopts the run or confirms it does not exist.
+        job['status'] = 'dispatch_uncertain'
+        job['error'] = repr(dispatch_error)
+        state.setdefault('control', {})['dispatch_uncertain'] = True
+        save_state(state)
+        common.persist('worker: dispatch outcome uncertain')
+        raise
     state['worker'] = {'run_id': int(run_id), 'job_id': job['id'], 'mode': mode, 'started': time.time()}
     save_state(state)
     common.persist('job: worker dispatched')
@@ -113,7 +125,8 @@ def _resume_current(state):
     try:
         _start_worker(state, job, mode)
     except Exception:
-        job['status'] = 'failed'
+        if not state.get('control', {}).get('dispatch_uncertain'):
+            job['status'] = 'failed'
         job['error'] = traceback.format_exc()[-5000:]
         save_state(state)
         common.persist('worker: resume dispatch failed')
@@ -129,26 +142,82 @@ def _notify_queue_finished(state):
 
 
 def _start_next(state):
+    if state.get('control', {}).get('dispatch_uncertain'):
+        return
     if state.get('control', {}).get('stopped') or state.get('worker') or state.get('current'):
         return
     if not state.get('queue'):
         _notify_queue_finished(state)
         return
     job = state['queue'].pop(0)
-    job['generation_started'] = True
-    send_topics.set_topic_status(state, job['topic'], 'used')
+    job['generation_started'] = False
     state['current'] = job
     save_state(state)
-    common.persist('queue: next job')
+    common.persist('queue: dispatch intent')
     try:
-        _start_worker(state, job, 'draft')
-    except Exception:
-        job['status'] = 'failed'
-        job['error'] = traceback.format_exc()[-5000:]
+        if not _start_worker(state, job, 'draft'):
+            raise RuntimeError('Worker не был запущен: coordinator занят или остановлен')
+        job['generation_started'] = True
+        send_topics.set_topic_status(state, job['topic'], 'used')
         save_state(state)
-        common.persist('queue: dispatch failed')
-        tg.send('Не удалось запустить генерацию сценария. Задание сохранено как ошибка:' + NL + job['error'][-1500:])
+        common.persist('queue: worker started; topic used')
+    except Exception:
+        job['error'] = traceback.format_exc()[-5000:]
+        # A run_id may already be saved when a later persistence/Telegram call fails.
+        # In that case dispatch is confirmed and the topic must be marked used.
+        active_worker = state.get('worker')
+        if active_worker and active_worker.get('job_id') == job.get('id') and active_worker.get('run_id'):
+            job['generation_started'] = True
+            send_topics.set_topic_status(state, job['topic'], 'used')
+            save_state(state)
+            try:
+                common.persist('queue: confirmed worker after post-dispatch error')
+            except Exception as persist_error:
+                log('Не удалось сохранить подтверждённый старт worker:', repr(persist_error))
+            tg.send('Worker запущен (run ID сохранён), но coordinator получил ошибку после запуска. Продолжаю отслеживание; повторный запуск не выполняется. ' + job['error'][-700:])
+            return
+        job['status'] = 'failed'
+        # Dispatch can time out after GitHub accepted workflow_dispatch. Keep a blocking
+        # uncertain state rather than risk starting a second worker or falsely marking topic used.
+        job['status'] = 'dispatch_uncertain'
+        job['generation_started'] = False
+        state.setdefault('control', {})['dispatch_uncertain'] = True
+        save_state(state)
+        common.persist('queue: dispatch outcome uncertain')
+        tg.send('GitHub не подтвердил ID запуска worker. Запуск мог быть принят, поэтому я не запускаю повторно и не помечаю тему использованной. Проверьте Actions → worker. До выяснения новый worker не будет запущен. ' + job['error'][-1000:])
 
+
+
+def _recover_upload_from_youtube(state, job, worker, reason):
+    """Best-effort orphan recovery; absence from search never authorizes another upload."""
+    if not job or job.get('video_id') or not worker or worker.get('mode') != 'render':
+        return False
+    try:
+        recovered = yt.find_upload_by_job(job.get('id'))
+    except Exception as e:
+        log('YouTube upload recovery lookup failed:', repr(e))
+        return False
+    if not recovered:
+        return False
+    job.update(recovered)
+    job['status'] = 'await_ready'
+    job['recovery_note'] = reason
+    state['worker'] = None
+    save_state(state)
+    try:
+        common.persist('video: recovered orphan upload from YouTube metadata')
+    except Exception as persist_error:
+        log('Не удалось сразу сохранить восстановленный YouTube ID:', repr(persist_error))
+    buttons = [[{'text': '🌐 Опубликовать', 'callback_data': 'publish:' + job['id']}],
+               [{'text': '🔒 Оставить приватным', 'callback_data': 'keep_private:' + job['id']}]]
+    try:
+        tg.send('Найдена приватная загрузка YouTube по маркеру задания. Превью artifact недоступен, но видео сохранено.' + NL +
+                'Название: ' + str(job.get('title', '')) + NL +
+                'YouTube Studio: ' + yt.studio_url(job['video_id']) + NL +
+                'Причина восстановления: ' + reason, buttons)
+    except Exception as send_error:
+        log('Не удалось отправить уведомление о восстановленном видео:', repr(send_error))
+    return True
 
 def _worker_finished(state):
     worker = state.get('worker')
@@ -163,6 +232,8 @@ def _worker_finished(state):
             if job:
                 job['status'] = 'failed'
                 job['error'] = 'GitHub Actions run не найден: ' + str(worker.get('run_id'))
+            if job and _recover_upload_from_youtube(state, job, worker, 'GitHub Actions run не найден'):
+                return
             state['worker'] = None
             save_state(state)
             common.persist('worker: missing run')
@@ -177,13 +248,94 @@ def _worker_finished(state):
         save_state(state)
         common.persist('worker: orphan cleared')
         return
+    control = state.setdefault('control', {})
+    if control.get('stop_pending') or control.get('restart_pending'):
+        # The old run is now confirmed completed; only now may we archive/reset it.
+        try:
+            control_result, control_folder = common.download_worker_artifact(worker['run_id'])
+            common.merge_worker_usage(control_folder, job.get('_usage_baseline'), worker.get('run_id'))
+            # Prefer the immediate upload receipt: it survives failures after YouTube accepted the video.
+            control_receipt = control_folder / 'upload_receipt.json'
+            if control_receipt.exists():
+                receipt = json.loads(control_receipt.read_text(encoding='utf-8'))
+                if receipt.get('video_id'):
+                    job.update({k: receipt[k] for k in ('video_id', 'title', 'seconds') if receipt.get(k) is not None})
+            if not job.get('video_id') and worker.get('mode') == 'render':
+                try:
+                    recovered = yt.find_upload_by_job(job.get('id'))
+                    if recovered:
+                        job.update(recovered)
+                except Exception as recovery_error:
+                    log('Не удалось выполнить поиск YouTube при Stop/Restart:', repr(recovery_error))
+            control_meta = control_result.get('meta') if isinstance(control_result, dict) else None
+            if isinstance(control_meta, dict) and control_meta.get('video_id'):
+                job.update({k: control_meta[k] for k in ('video_id', 'title', 'seconds') if k in control_meta})
+            shutil.rmtree(control_folder, ignore_errors=True)
+        except Exception as control_error:
+            log('Не удалось забрать artifact остановленного worker:', repr(control_error))
+        if job and not job.get('video_id'):
+            _recover_upload_from_youtube(state, job, worker, 'Stop/Restart при недоступном artifact')
+        restarting = bool(control.get('restart_pending'))
+        _archive_active_work(state, 'archived_on_restart' if restarting else 'stopped_by_user')
+        state['worker'] = None
+        control.pop('stop_pending', None)
+        control.pop('restart_pending', None)
+        control.pop('resume_pending', None)
+        control['queue_active'] = False
+        control['queue_finished_notified'] = False
+        if restarting:
+            control['stopped'] = False
+            control['restarted_at'] = time.time()
+        else:
+            control['stopped'] = True
+        save_state(state)
+        common.persist('control: worker completion confirmed')
+        if restarting:
+            checks = _health_check(load_config())
+            report = NL.join(('OK' if ok else 'FAIL') + ' ' + name + ': ' + detail for name, ok, detail in checks)
+            tg.send('Старый worker завершён. Новый чистый цикл готов. Старые незавершённые задания не восстанавливаются; приватные видео сохранены.' + NL + report +
+                    NL + 'Выберите «▶ Шортс сейчас» или «▶ Длинное видео сейчас».')
+        else:
+            tg.send('Worker завершён, остановка подтверждена. Текущая задача и очередь очищены; приватные видео сохранены. Нажмите «Рестарт» для нового цикла.')
+        return
     if conclusion != 'success':
         try:
-            _, failed_folder = common.download_worker_artifact(worker['run_id'])
-            common.merge_worker_usage(failed_folder)
+            failed_result, failed_folder = common.download_worker_artifact(worker['run_id'])
+            common.merge_worker_usage(failed_folder, job.get('_usage_baseline'), worker.get('run_id'))
+            receipt_path = failed_folder / 'upload_receipt.json'
+            receipt = None
+            if mode == 'render' and receipt_path.exists():
+                receipt = json.loads(receipt_path.read_text(encoding='utf-8'))
+            elif mode == 'render':
+                # Search is best-effort only. A missing result never authorizes a new upload.
+                receipt = yt.find_upload_by_job(job.get('id'))
+            if mode == 'render' and receipt:
+                if receipt.get('video_id'):
+                    job.update({k: receipt[k] for k in ('video_id', 'title', 'seconds') if receipt.get(k) is not None})
+                    job['status'] = 'await_ready'
+                    job['artifact_run_id'] = int(worker['run_id'])
+                    state['worker'] = None
+                    job['error'] = 'Worker завершился после загрузки видео; ID восстановлен из upload receipt.'
+                    save_state(state)
+                    common.persist('video: recovered upload receipt from failed worker')
+                    preview = failed_folder / 'preview.mp4'
+                    buttons = [[{'text': '🌐 Опубликовать', 'callback_data': 'publish:' + job['id']}],
+                               [{'text': '🔒 Оставить приватным', 'callback_data': 'keep_private:' + job['id']}]]
+                    caption = ('Видео загружено на YouTube приватным. Worker завершился с ошибкой после загрузки.' + NL +
+                               'Название: ' + str(job.get('title', '')) + NL +
+                               'Длительность: ' + str(job.get('seconds', '?')) + ' сек.' + NL +
+                               'YouTube Studio: ' + yt.studio_url(job['video_id']))
+                    if preview.exists():
+                        tg.send_video(preview, caption, buttons)
+                    else:
+                        tg.send(caption, buttons)
+                    shutil.rmtree(failed_folder, ignore_errors=True)
+                    return
             shutil.rmtree(failed_folder, ignore_errors=True)
         except Exception as usage_error:
             log('Не удалось забрать usage из failed worker:', repr(usage_error))
+        if _recover_upload_from_youtube(state, job, worker, 'worker завершился с ошибкой или artifact недоступен'):
+            return
         can_resume = state.get('control', {}).get('stopped') or state.get('control', {}).get('resume_pending')
         job['status'] = ({'draft': 'queued_draft', 'voice': 'queued_voice', 'render': 'queued_render'}[mode] if can_resume else 'failed')
         state.setdefault('control', {}).pop('resume_pending', None)
@@ -198,7 +350,7 @@ def _worker_finished(state):
     state.setdefault('control', {}).pop('resume_pending', None)
     try:
         result, folder = common.download_worker_artifact(worker['run_id'])
-        common.merge_worker_usage(folder)
+        common.merge_worker_usage(folder, job.get('_usage_baseline'), worker.get('run_id'))
         if not result.get('ok'):
             raise RuntimeError(result.get('traceback') or result.get('error') or 'Worker вернул ошибку')
         if mode == 'draft':
@@ -265,16 +417,18 @@ def _worker_finished(state):
             shutil.rmtree(folder, ignore_errors=True)
             if job.get('voice_artifact_run_id'):
                 common.delete_worker_artifact(job['voice_artifact_run_id'])
-            for temporary_key in ('voice_artifact_run_id', 'voice_seconds', 'worker_mode', 'updated', 'edit_started',
+            for temporary_key in ('voice_artifact_run_id', 'voice_seconds', 'worker_mode', '_usage_baseline', 'updated', 'edit_started',
                                   'edit_parts', 'error', 'last_worker_conclusion'):
                 job.pop(temporary_key, None)
             save_state(state)
             common.persist('video: delivery complete')
     except Exception:
         details = traceback.format_exc()[-8000:]
+        if _recover_upload_from_youtube(state, job, worker, 'не удалось получить или обработать artifact worker'):
+            return
         state['worker'] = None
         # После успешной загрузки видео не запускаем повторный рендер: он создал бы дубликат на YouTube.
-        if job.get('status') not in ('await_script_approval', 'await_ready'):
+        if job.get('status') not in ('await_script_approval', 'await_ready', 'dispatch_uncertain'):
             job['status'] = 'failed'
         job['error'] = details
         save_state(state)
@@ -428,10 +582,11 @@ def on_callback(cb, cfg, state):
         try:
             _start_worker(state, job, 'voice')
         except Exception:
-            job['status'] = 'failed'
+            if not state.get('control', {}).get('dispatch_uncertain'):
+                job['status'] = 'failed'
             job['error'] = traceback.format_exc()[-5000:]
             save_state(state)
-            common.persist('worker: render dispatch failed')
+            common.persist('worker: voice dispatch failed')
             tg.send('Не удалось запустить сборку:' + NL + job['error'][-1200:])
     elif act == 'edit_script' and job.get('status') == 'await_script_approval':
         _clear_inline_buttons(cb)
@@ -452,6 +607,13 @@ def on_callback(cb, cfg, state):
                 return
         _clear_inline_buttons(cb)
         if act == 'keep_private':
+            try:
+                privacy = yt.ensure_private(job['video_id'])
+                if privacy != 'private':
+                    raise RuntimeError('YouTube не подтвердил privacyStatus=private (получено: %s)' % privacy)
+            except Exception as e:
+                tg.send('Не удалось подтвердить приватность видео. Задание не завершено; проверьте YouTube Studio. Ошибка: ' + str(e)[:900])
+                return
             job['publication_decision'] = 'kept_private'
             job['private_decision_at'] = time.time()
             decision = 'Видео оставлено приватным. Публикация и удаление не выполнялись.'
@@ -460,7 +622,7 @@ def on_callback(cb, cfg, state):
         job['status'] = 'completed'
         job['completed_at'] = time.time()
         for temporary_key in ('worker_mode', 'updated', 'edit_started', 'edit_parts',
-                              'artifact_run_id', 'voice_artifact_run_id', 'voice_seconds', 'error', 'last_worker_conclusion'):
+                              'artifact_run_id', 'voice_artifact_run_id', 'voice_seconds', '_usage_baseline', 'error', 'last_worker_conclusion'):
             job.pop(temporary_key, None)
         state.setdefault('completed', []).append(job.copy())
         state.setdefault('history', []).append(job['topic']['title'])
@@ -549,37 +711,58 @@ def _archive_active_work(state, reason):
 
 
 def _stop(state):
-    worker = state.get('worker')
-    cancelled = common.cancel_worker(worker.get('run_id')) if worker else True
-    _archive_active_work(state, 'stopped_by_user')
     control = state.setdefault('control', {})
+    if control.get('dispatch_uncertain') and not state.get('worker'):
+        control['stopped'] = True
+        save_state(state)
+        common.persist('control: stopped while dispatch uncertain')
+        tg.send('Остановка зафиксирована, но задание с неопределённым запуском сохранено. Сначала проверьте GitHub Actions. Используйте /adopt_worker RUN_ID или /confirm_no_worker; иначе безопасно очистить состояние нельзя.')
+        return
     control['stopped'] = True
     control['stopped_at'] = time.time()
     control['queue_active'] = False
     control['queue_finished_notified'] = False
+    worker = state.get('worker')
+    if worker:
+        # API cancellation is asynchronous. Keep worker/current until Actions confirms completion.
+        control['stop_pending'] = True
+        cancelled = common.cancel_worker(worker.get('run_id'))
+        save_state(state)
+        common.persist('control: stop requested')
+        tg.send('Запрошена остановка worker. GitHub Actions ещё должен подтвердить завершение; до этого текущая задача и run_id сохраняются, новый worker не запускается. Уже загруженные видео не удаляются. После подтверждения остановки можно нажать «Рестарт». ' +
+                 ('Запрос отмены принят API.' if cancelled else 'Не удалось подтвердить запрос отмены; coordinator продолжит отслеживать worker.'))
+        return
+    _archive_active_work(state, 'stopped_by_user')
+    control.pop('stop_pending', None)
     save_state(state)
-    persisted = True
-    try:
-        common.persist('control: stopped and reset')
-    except Exception as e:
-        persisted = False
-        log('Не удалось подтвердить сохранение Stop:', repr(e))
-    message = 'Остановка выполнена: текущая задача, очередь и предложение тем сброшены в начало. '
-    message += 'Активный worker отменён. ' if worker and cancelled else ('Не удалось подтвердить отмену worker; проверьте Actions. ' if worker else '')
-    message += 'Все уже загруженные видео сохранены приватными; удаление не выполнялось. '
-    message += 'Флаги остановки сохранены.' if persisted else 'ВНИМАНИЕ: Git не подтвердил сохранение состояния.'
-    message += ' Нажмите «Рестарт», чтобы начать новый чистый цикл.'
-    tg.send(message)
+    common.persist('control: stopped and reset')
+    tg.send('Остановка выполнена. Текущая задача и очередь сброшены; загруженные видео сохранены приватными. Нажмите «Рестарт» для нового чистого цикла.')
+
 
 
 def _restart(state, cfg):
-    worker = state.get('worker')
-    if worker:
-        common.cancel_worker(worker.get('run_id'))
-    _archive_active_work(state, 'archived_on_restart')
     control = state.setdefault('control', {})
+    worker = state.get('worker')
+    if control.get('dispatch_uncertain') and not worker:
+        tg.send('Рестарт заблокирован: предыдущий запуск worker не подтверждён. Проверьте GitHub Actions → worker. Если запуск существует, отправьте /adopt_worker RUN_ID. Если запуска точно нет — /confirm_no_worker. Это предотвращает параллельную или повторную генерацию.')
+        return
+    if worker:
+        # Do not clear the run or dispatch a new one until cancellation is observed as completed.
+        control['stopped'] = True
+        control['restart_pending'] = True
+        control['stop_pending'] = False
+        control['restart_requested_at'] = time.time()
+        cancelled = common.cancel_worker(worker.get('run_id'))
+        save_state(state)
+        common.persist('control: restart requested; waiting for worker')
+        tg.send('Запрошен чистый рестарт. Сначала ожидаю фактического завершения старого worker в GitHub Actions; параллельная генерация не запускается. ' +
+                 ('Запрос отмены принят API.' if cancelled else 'Запрос отмены не подтверждён; продолжаю отслеживание старого worker.'))
+        return
+    _archive_active_work(state, 'archived_on_restart')
     control['stopped'] = False
     control.pop('resume_pending', None)
+    control.pop('stop_pending', None)
+    control.pop('restart_pending', None)
     control['queue_active'] = False
     control['queue_finished_notified'] = False
     control['restarted_at'] = time.time()
@@ -589,6 +772,7 @@ def _restart(state, cfg):
     report = NL.join(('OK' if ok else 'FAIL') + ' ' + name + ': ' + detail for name, ok, detail in checks)
     tg.send('Запущен новый чистый цикл. Старые незавершённые задания не восстанавливаются; приватные видео сохранены. Проверка сервисов:' + NL + report + NL +
             'Выберите «▶ Шортс сейчас» или «▶ Длинное видео сейчас».')
+
 
 
 def on_message(msg, cfg, state):
@@ -647,12 +831,52 @@ def on_message(msg, cfg, state):
             common.persist('video: preview resent')
         except Exception as e:
             tg.send('Не удалось повторно отправить превью: ' + str(e)[:1000])
+    elif text.startswith('/adopt_worker'):
+        parts = text.split()
+        uncertain = state.get('control', {}).get('dispatch_uncertain')
+        job = state.get('current')
+        if not uncertain or not job or job.get('status') != 'dispatch_uncertain' or len(parts) != 2 or not parts[1].isdigit():
+            tg.send('Команда: /adopt_worker RUN_ID. Используйте её только если проверили, что этот запуск относится к текущему заданию.')
+        else:
+            mode = job.get('worker_mode')
+            if mode not in ('draft', 'voice', 'render'):
+                tg.send('Не удалось определить этап задания. Автоматическое подключение запрещено; требуется ручная проверка.')
+            else:
+                run_id = int(parts[1])
+                try:
+                    status, conclusion = common.worker_status(run_id)
+                    if status == 'completed':
+                        tg.send('Этот worker уже завершён. Coordinator проверит его результат после снятия неопределённости.')
+                    state['worker'] = {'run_id': run_id, 'job_id': job['id'], 'mode': mode, 'started': time.time()}
+                    job['status'] = {'draft': 'worker_draft', 'voice': 'worker_voice', 'render': 'worker_render'}[mode]
+                    if mode == 'draft':
+                        job['generation_started'] = True
+                        send_topics.set_topic_status(state, job['topic'], 'used')
+                    state['control'].pop('dispatch_uncertain', None)
+                    save_state(state)
+                    common.persist('recovery: worker run adopted manually')
+                    tg.send('Запуск worker привязан к заданию. Дальше coordinator будет отслеживать его статус. Run ID: ' + str(run_id))
+                except Exception as e:
+                    tg.send('Не удалось проверить указанный run_id: ' + str(e)[:700])
+    elif text.startswith('/confirm_no_worker'):
+        uncertain = state.get('control', {}).get('dispatch_uncertain')
+        if not uncertain or not state.get('current') or state['current'].get('status') != 'dispatch_uncertain':
+            tg.send('Нет задания с неопределённым запуском.')
+        else:
+            # This is an explicit user assertion after checking Actions; only then may the queue unblock.
+            _archive_active_work(state, 'dispatch_confirmed_not_started')
+            state.setdefault('control', {}).pop('dispatch_uncertain', None)
+            state['control']['stopped'] = True
+            state['control']['queue_active'] = False
+            save_state(state)
+            common.persist('recovery: user confirmed no worker run')
+            tg.send('Подтверждение принято. Неопределённое задание архивировано без статуса «Использовано». Система остаётся остановленной; нажмите «Рестарт» для нового чистого цикла.')
     elif text.startswith('/status'):
         worker = state.get('worker')
         tg.send('Система: ' + ('ОСТАНОВЛЕНА' if state.get('control', {}).get('stopped') else 'работает') + NL +
                 'Текущий ролик: ' + (job.get('status') if job else 'нет') + NL +
                 'Очередь: ' + str(len(state.get('queue', []))) + NL +
-                'Worker: ' + (str(worker.get('run_id')) if worker else 'нет'))
+                'Worker: ' + (str(worker.get('run_id')) if worker else 'нет') + NL + 'Неопределённый запуск: ' + ('ДА' if state.get('control', {}).get('dispatch_uncertain') else 'нет'))
     elif text.startswith('/skip'):
         if job and job.get('status') in ('failed', 'rejected') and not state.get('worker'):
             state['history'].append(job['topic']['title'])
@@ -706,6 +930,8 @@ def main():
     deadline = time.time() + minutes * 60
     cfg = load_config()
     state = load_state()
+    if common.STATE_FILE.exists() and not common.STATE_ENC_FILE.exists():
+        common.persist('state: migrated to encrypted storage')
     fingerprint = common.code_fingerprint()
     last_pull = time.time()
     failures = 0
@@ -713,9 +939,14 @@ def main():
     # Миграция старого одиночного current: не удаляем данные и не публикуем автоматически.
     old = state.get('current')
     if old and not state.get('worker') and old.get('status') in ('worker_draft', 'worker_voice', 'worker_render'):
-        old['status'] = {'worker_draft': 'queued_draft', 'worker_voice': 'queued_voice', 'worker_render': 'queued_render'}[old.get('status')]
+        # The coordinator may have crashed after dispatch but before saving run_id.
+        # Never requeue this stage automatically: that could create duplicate work/uploads.
+        old['worker_mode'] = {'worker_draft': 'draft', 'worker_voice': 'voice', 'worker_render': 'render'}[old.get('status')]
+        old['status'] = 'dispatch_uncertain'
+        state.setdefault('control', {})['dispatch_uncertain'] = True
         save_state(state)
-        common.persist('recovery: orphaned worker state')
+        common.persist('recovery: ambiguous worker dispatch')
+        tg.send('Обнаружен этап worker без сохранённого run_id. Автоматический повтор заблокирован во избежание дубликата. Проверьте GitHub Actions → worker и используйте /adopt_worker RUN_ID, если запуск существует, либо /confirm_no_worker, если запуска нет.')
     if old and old.get('status') == 'cancelled':
         state.setdefault('legacy_jobs', []).append(old)
         state['current'] = None

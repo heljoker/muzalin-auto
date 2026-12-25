@@ -72,24 +72,44 @@ def write_short(topic, cfg, context, feedback=None):
     return data
 
 
-def verify_video(path, min_seconds=0):
-    """Проверяет контейнер, аудио/видео потоки и обязательную длительность."""
+def verify_video(path, min_seconds=0, max_seconds=None, expected_width=None,
+                 expected_height=None, min_fps=0):
+    """Проверяет контейнер, длительность, разрешение, частоту кадров и аудиопоток."""
     proc = subprocess.run(['ffprobe', '-v', 'error', '-show_entries',
-                           'format=duration:stream=codec_type', '-of', 'json', str(path)],
+                           'format=duration:stream=codec_type,width,height,r_frame_rate,sample_rate,channels,codec_name',
+                           '-of', 'json', str(path)],
                           capture_output=True, text=True, encoding='utf-8', errors='replace')
     if proc.returncode != 0:
         raise RuntimeError('ffprobe не смог прочитать готовое видео: ' + (proc.stderr or '')[-1000:])
     try:
         info = json.loads(proc.stdout)
         duration = float(info['format']['duration'])
-        types = {x.get('codec_type') for x in info.get('streams', [])}
-    except (ValueError, KeyError, TypeError) as exc:
-        raise RuntimeError('Некорректные метаданные готового видео') from exc
-    if (path.stat().st_size < 100000 or duration < float(min_seconds) or
-            'video' not in types or 'audio' not in types):
-        raise RuntimeError('Проверка готового видео не пройдена: размер=%d, длительность=%.2f сек. (минимум %.2f), потоки=%s' %
-                           (path.stat().st_size, duration, float(min_seconds), sorted(types)))
-    log('Проверка видео пройдена:', path.stat().st_size, 'bytes;', round(duration, 2), 'sec;', sorted(types))
+        streams = info.get('streams', [])
+        video = next(x for x in streams if x.get('codec_type') == 'video')
+        audio = next(x for x in streams if x.get('codec_type') == 'audio')
+        width, height = int(video['width']), int(video['height'])
+        fps_parts = str(video['r_frame_rate']).split('/')
+        fps = float(fps_parts[0]) / float(fps_parts[1]) if len(fps_parts) == 2 else float(fps_parts[0])
+        sample_rate = int(audio['sample_rate'])
+        channels = int(audio['channels'])
+    except (ValueError, KeyError, TypeError, StopIteration, ZeroDivisionError) as exc:
+        raise RuntimeError('Некорректные метаданные готового видео или отсутствует аудио/видео поток') from exc
+    too_long = max_seconds is not None and duration > float(max_seconds) + 0.001
+    wrong_size = ((expected_width is not None and width != int(expected_width)) or
+                  (expected_height is not None and height != int(expected_height)))
+    wrong_fps = fps < float(min_fps)
+    weak_audio = sample_rate < 32000 or channels < 1
+    if (path.stat().st_size < 100000 or duration < float(min_seconds) or too_long or
+            wrong_size or wrong_fps or weak_audio):
+        raise RuntimeError(
+            'Проверка видео не пройдена: size=%d, duration=%.3f, allowed=%s–%s, '
+            'resolution=%dx%d (expected=%sx%s), fps=%.3f (min=%.2f), audio=%dHz/%dch' %
+            (path.stat().st_size, duration, float(min_seconds),
+             str(max_seconds if max_seconds is not None else '∞'), width, height,
+             str(expected_width or 'any'), str(expected_height or 'any'), fps,
+             float(min_fps), sample_rate, channels))
+    log('Проверка видео пройдена:', path.stat().st_size, 'bytes;', round(duration, 2),
+        'sec;', '%dx%d' % (width, height), '%.2f fps' % fps, '%d Hz/%dch' % (sample_rate, channels))
     return duration
 
 
@@ -162,9 +182,9 @@ def render_draft(job, cfg, output_dir=None):
     audio = _load_prepared_audio(out)
     subs.build_ass(audio['words'], out / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'])
     final = build.build_video(script['scenes'], audio['durs'], out, s, 'portrait', cfg)
-    verified_duration = verify_video(final, min_seconds=s['min_seconds'])
+    verified_duration = verify_video(final, min_seconds=s['min_seconds'], max_seconds=s.get('max_seconds'), expected_width=s['width'], expected_height=s['height'], min_fps=29.5)
     preview = final if final.stat().st_size < 48000000 else build.make_preview(out)
-    video_id = yt.upload(final, script, cfg)
+    video_id = yt.upload(final, script, cfg, job_id=job.get('id'), receipt_path=out / 'upload_receipt.json', duration_seconds=verified_duration)
     return {
         'video_id': video_id, 'title': script['title'], 'description': script['description'],
         'seconds': round(verified_duration), 'kind': 'short', 'preview_path': str(preview),

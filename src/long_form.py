@@ -125,10 +125,10 @@ def render_draft(job, cfg, output_dir=None):
     subs.build_ass(audio['words'], out / 'subs.ass', L['width'], L['height'], L['font_size'], L['margin_v'], group=5)
     final = build.build_video(scenes, durs, out, L, 'landscape', cfg)
     from pipeline import verify_video
-    verified_duration = verify_video(final)
+    verified_duration = verify_video(final, expected_width=L['width'], expected_height=L['height'], min_fps=29.5)
     preview = build.make_preview(out, 480)
     script = {'title': d['title'], 'tags': d.get('tags', []), 'description': description}
-    video_id = yt.upload(final, script, cfg, long_description=description)
+    video_id = yt.upload(final, script, cfg, long_description=description, job_id=job.get('id'), receipt_path=out / 'upload_receipt.json', duration_seconds=verified_duration)
     return {'video_id': video_id, 'title': d['title'], 'description': description,
             'seconds': round(verified_duration), 'kind': 'long', 'preview_path': str(preview),
             'warning': '' if 330 <= total <= 720 else 'Длина вне диапазона 6–12 минут.',

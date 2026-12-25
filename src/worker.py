@@ -20,6 +20,8 @@ def main():
     if not isinstance(job, dict) or not job.get('id') or not job.get('topic'):
         raise SystemExit('Некорректное задание worker')
 
+    # Worker starts from the exact coordinator snapshot captured at dispatch.
+    common.apply_usage_baseline(job.get('_usage_baseline'))
     cfg = common.load_config()
     out = common.ROOT / 'worker-output'
     if out.exists():
@@ -88,10 +90,10 @@ def _copy_usage(out):
 
 def _remove_heavy_files(out, mode='render'):
     # В voice artifact сохраняем только аудио, тайминги и служебные метаданные.
-    keep = {'result.json', 'usage.json', 'script.txt'}
+    keep = {'result.json', 'usage.json', 'script.txt', 'upload_receipt.json'}
     if mode == 'voice':
         keep.update({'audio_manifest.json', 'narration.mp3'})
-    elif mode == 'render':
+    elif mode in ('render', 'failed'):
         keep.add('preview.mp4')
     for item in list(out.iterdir()):
         if item.name in keep or (mode == 'voice' and item.is_file() and item.name.startswith('a') and item.suffix == '.mp3'):

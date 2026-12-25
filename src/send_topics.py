@@ -70,7 +70,10 @@ def _registry(state):
     # Миграция старых завершённых тем: history — темы, по которым уже запускалась работа.
     legacy_used = list(state.get('history', []))
     current = state.get('current') or {}
-    if current.get('topic'):
+    worker = state.get('worker') or {}
+    current_started = current.get('generation_started') is not False or (
+        worker.get('job_id') and worker.get('job_id') == current.get('id') and worker.get('run_id'))
+    if current.get('topic') and current_started:
         legacy_used.append(current['topic'])
     for job in state.get('queue', []):
         if job.get('topic') and job.get('generation_started') is True:

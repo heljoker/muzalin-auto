@@ -1,5 +1,8 @@
 # YouTube: загрузка как приватное, публикация, удаление.
+import json
+import os
 import time
+from pathlib import Path
 
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -21,7 +24,7 @@ def studio_url(video_id):
 def _clean(text):
     return str(text).replace('<', '').replace('>', '')
 
-def upload(path, script, cfg, long_description=None):
+def upload(path, script, cfg, long_description=None, job_id=None, receipt_path=None, duration_seconds=None):
     youtube = client()
     title = _clean(script['title'])[:100]
     description = _clean(long_description or script['description']) + NL + NL + 'AI-assisted narration. Stock footage: Pixabay.'
@@ -32,6 +35,11 @@ def upload(path, script, cfg, long_description=None):
             break
         tags.append(t)
         total += len(t) + 1
+    if job_id:
+        marker = recovery_tag(job_id)
+        if marker not in tags and total + len(marker) <= 400:
+            tags.append(marker)
+            total += len(marker) + 1
     status = {'privacyStatus': 'private', 'selfDeclaredMadeForKids': False}
     if cfg.get('synthetic_disclosure', True):
         status['containsSyntheticMedia'] = True
@@ -56,14 +64,72 @@ def upload(path, script, cfg, long_description=None):
         return resp['id']
 
     try:
-        return attempt(body)
+        video_id = attempt(body)
     except HttpError as e:
         # Если API не знает поля про синтетический контент, повторяем без него
         if e.resp.status == 400 and 'containsSyntheticMedia' in str(e):
             log('API не принял containsSyntheticMedia, загружаю без него')
             body['status'].pop('containsSyntheticMedia')
-            return attempt(body)
-        raise
+            video_id = attempt(body)
+        else:
+            raise
+    if receipt_path:
+        receipt = {
+            'video_id': video_id,
+            'job_id': str(job_id or ''),
+            'title': title,
+            'seconds': round(float(duration_seconds), 2) if duration_seconds is not None else None,
+            'uploaded_at': time.time(),
+            'privacy_status': 'private',
+            'recovery_tag': marker if job_id else None,
+        }
+        target = Path(receipt_path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temp = target.with_name(target.name + '.tmp')
+        try:
+            temp.write_text(json.dumps(receipt, ensure_ascii=False), encoding='utf-8')
+            os.replace(temp, target)
+        except OSError as exc:
+            log('Не удалось сохранить upload receipt; ID видео:', video_id, repr(exc))
+            try:
+                temp.unlink()
+            except OSError:
+                pass
+    return video_id
+
+def recovery_tag(job_id):
+    return 'mza_job_' + ''.join(ch for ch in str(job_id).lower() if ch.isalnum())[:20]
+
+
+def find_upload_by_job(job_id):
+    """Best-effort lookup for a private upload when the worker artifact was lost.
+
+    A missing search result is NOT proof that no upload happened: YouTube indexing
+    can lag. Callers must fail closed and must not automatically upload again.
+    """
+    marker = recovery_tag(job_id)
+    youtube = client()
+    channels = youtube.channels().list(part='id', mine=True).execute().get('items', [])
+    if not channels:
+        raise RuntimeError('Не удалось определить YouTube channelId для восстановления загрузки')
+    channel_id = channels[0]['id']
+    response = youtube.search().list(part='id,snippet', channelId=channel_id,
+                                     q=marker, type='video', maxResults=10).execute()
+    ids = list(dict.fromkeys(item.get('id', {}).get('videoId') for item in response.get('items', [])
+                             if item.get('id', {}).get('videoId')))
+    if len(ids) > 1:
+        raise RuntimeError('Найдено несколько видео с маркером задания %s; автоматический выбор запрещён' % marker)
+    if not ids:
+        return None
+    items = youtube.videos().list(part='snippet,status,contentDetails', id=ids[0]).execute().get('items', [])
+    if not items:
+        return None
+    item = items[0]
+    if item.get('status', {}).get('privacyStatus') != 'private':
+        raise RuntimeError('Найденное видео задания не приватное; требуется ручная проверка')
+    return {'video_id': ids[0], 'title': item.get('snippet', {}).get('title', ''),
+            'privacy_status': item.get('status', {}).get('privacyStatus')}
+
 
 def publish(video_id):
     youtube = client()
@@ -78,6 +144,26 @@ def publish(video_id):
     youtube.videos().update(part='status', body={'id': video_id, 'status': st}).execute()
     after = youtube.videos().list(part='status', id=video_id).execute()['items'][0]['status']
     return after['privacyStatus']    # ожидаем 'public'; 'private' = проект API ограничен (раздел 14)
+
+
+def ensure_private(video_id):
+    """Confirm that a video is private; restore private status if an earlier publish response was lost."""
+    youtube = client()
+    items = youtube.videos().list(part='status', id=video_id).execute().get('items', [])
+    if not items:
+        raise RuntimeError('Видео не найдено на YouTube')
+    old = items[0]['status']
+    if old.get('privacyStatus') != 'private':
+        status = {k: old[k] for k in ('embeddable', 'license', 'publicStatsViewable',
+                                      'containsSyntheticMedia') if k in old}
+        status['privacyStatus'] = 'private'
+        status['selfDeclaredMadeForKids'] = False
+        youtube.videos().update(part='status', body={'id': video_id, 'status': status}).execute()
+    after = youtube.videos().list(part='status', id=video_id).execute().get('items', [])
+    if not after:
+        raise RuntimeError('Не удалось проверить приватность видео после изменения')
+    return after[0]['status'].get('privacyStatus')
+
 
 def delete(video_id):
     client().videos().delete(id=video_id).execute()

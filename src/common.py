@@ -10,14 +10,15 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-STATE_FILE = ROOT / 'state.json'
+STATE_FILE = ROOT / 'state.json'  # локальная расшифрованная копия, никогда не коммитится
+STATE_ENC_FILE = ROOT / 'state.enc'  # единственный публикуемый снимок состояния
 WORK = ROOT / 'work'
 NL = '\n'
 BTN_SHORT = '▶ Шортс сейчас'
 BTN_LONG = '▶ Длинное видео сейчас'
 BTN_STOP = '⏹ Стоп'
 BTN_RESTART = '🔄 Рестарт'
-STATE_VERSION = 3
+STATE_VERSION = 4
 
 
 def log(*args):
@@ -36,6 +37,29 @@ def env(name):
     return value
 
 
+def _state_cipher():
+    """Fernet cipher backed by a GitHub Actions secret; never store the key in the repository."""
+    try:
+        from cryptography.fernet import Fernet
+        return Fernet(env('STATE_ENCRYPTION_KEY').encode('utf-8'))
+    except Exception as exc:
+        raise RuntimeError('Не удалось открыть STATE_ENCRYPTION_KEY. Добавьте корректный Fernet key в GitHub Secrets.') from exc
+
+
+def _atomic_write_bytes(path, payload):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=path.name + '-', suffix='.tmp', dir=str(path.parent))
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            f.write(payload)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_name, path)
+    finally:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+
+
 def _default_state():
     return {
         'version': STATE_VERSION, 'tg_offset': 0, 'current': None, 'proposal': None, 'queue': [], 'completed': [],
@@ -46,39 +70,45 @@ def _default_state():
 
 def load_state():
     state = _default_state()
-    if STATE_FILE.exists():
+    if STATE_ENC_FILE.exists():
         try:
-            raw = json.loads(STATE_FILE.read_text(encoding='utf-8'))
-            if isinstance(raw, dict):
-                state.update(raw)
-        except (ValueError, OSError) as e:
-            # Не затираем повреждённый файл молча: сохраняем его для диагностики.
-            backup = STATE_FILE.with_name('state.corrupt.%d.json' % int(time.time()))
-            try:
-                STATE_FILE.replace(backup)
-            except OSError:
-                pass
-            log('state.json повреждён; резервная копия:', str(backup), repr(e))
-    state.setdefault('proposal', None)
-    if not isinstance(state.get('queue'), list):
-        state['queue'] = []
-    if not isinstance(state.get('completed'), list):
-        state['completed'] = []
-    if not isinstance(state.get('history'), list):
-        state['history'] = []
-    if not isinstance(state.get('offered'), list):
-        state['offered'] = []
-    if not isinstance(state.get('topic_registry'), list):
-        state['topic_registry'] = []
-    if not isinstance(state.get('control'), dict):
-        state['control'] = {'stopped': False}
-    state['control'].setdefault('stopped', False)
-    state.setdefault('worker', None)
-    state.setdefault('edit_buffer', None)
-    if not isinstance(state.get('legacy_jobs'), list):
-        state['legacy_jobs'] = []
-    state['version'] = STATE_VERSION
-    return state
+            plaintext = _state_cipher().decrypt(STATE_ENC_FILE.read_bytes())
+        except Exception as exc:
+            raise RuntimeError('Не удалось расшифровать state.enc. Проверьте STATE_ENCRYPTION_KEY; исходный файл сохранён без изменений.') from exc
+        _atomic_write_bytes(STATE_FILE, plaintext)
+    elif not STATE_FILE.exists():
+        return state
+    try:
+        raw = json.loads(STATE_FILE.read_text(encoding='utf-8'))
+        if not isinstance(raw, dict):
+            raise ValueError('корневое значение state.json должно быть объектом')
+        version = int(raw.get('version', 1))
+        if version > STATE_VERSION:
+            raise ValueError('версия state.json %d новее поддерживаемой %d' % (version, STATE_VERSION))
+        state.update(raw)
+        list_fields = ('queue', 'completed', 'history', 'offered', 'topic_registry', 'legacy_jobs')
+        for key in list_fields:
+            if not isinstance(state.get(key), list):
+                raise ValueError('поле %s должно быть списком' % key)
+        for key in ('current', 'proposal', 'worker', 'edit_buffer'):
+            if state.get(key) is not None and not isinstance(state.get(key), dict):
+                raise ValueError('поле %s должно быть объектом или null' % key)
+        if not isinstance(state.get('control'), dict):
+            raise ValueError('поле control должно быть объектом')
+        if not isinstance(state.get('tg_offset'), int) or state['tg_offset'] < 0:
+            raise ValueError('поле tg_offset должно быть неотрицательным целым числом')
+        state['control'].setdefault('stopped', False)
+        state['version'] = STATE_VERSION
+        return state
+    except (ValueError, OSError, TypeError) as exc:
+        # Fail closed: never replace an unreadable state with an empty default state.
+        backup = STATE_FILE.with_name('state.corrupt.%d.json' % int(time.time()))
+        try:
+            backup.write_bytes(STATE_FILE.read_bytes())
+        except OSError:
+            backup = STATE_FILE
+        log('state.json не прошёл проверку; работа остановлена, файл сохранён:', str(backup), repr(exc))
+        raise RuntimeError('state.json повреждён или несовместим. Автоматическое продолжение остановлено, чтобы не потерять очередь и историю. Восстановите корректную версию из Git и перезапустите coordinator.') from exc
 
 
 def save_state(state):
@@ -108,19 +138,34 @@ def in_ci():
 
 
 def persist(message='state'):
-    """Единственная точка записи state.json в Git. Вызывается только poll-процессом."""
+    """Единственная точка записи состояния в Git: state.enc шифруется, state.json остаётся локальным."""
     if not in_ci():
         return False
     for key, value in (('user.name', 'muzalinAI bot'), ('user.email', 'bot@users.noreply.github.com')):
         p = _git('config', key, value)
         if p.returncode:
             raise RuntimeError('git config error: ' + p.stderr[-500:])
-    paths = ['state.json']
-    if (ROOT / 'usage.json').exists():
-        paths.append('usage.json')
-    add = _git('add', *paths)
+    # Persist only encrypted state. The plaintext state.json remains local and is ignored.
+    plaintext = STATE_FILE.read_bytes()
+    cipher = _state_cipher()
+    needs_write = True
+    if STATE_ENC_FILE.exists():
+        try:
+            needs_write = cipher.decrypt(STATE_ENC_FILE.read_bytes()) != plaintext
+        except Exception as exc:
+            raise RuntimeError('Существующий state.enc не расшифровывается текущим ключом; перезапись запрещена.') from exc
+    if needs_write:
+        _atomic_write_bytes(STATE_ENC_FILE, cipher.encrypt(plaintext))
+    add = _git('add', 'state.enc')
     if add.returncode:
-        raise RuntimeError('git add state failed: ' + add.stderr[-700:])
+        raise RuntimeError('git add encrypted state failed: ' + add.stderr[-700:])
+    remove_plain = _git('rm', '--cached', '--ignore-unmatch', 'state.json')
+    if remove_plain.returncode:
+        raise RuntimeError('Не удалось убрать plaintext state.json из Git index: ' + remove_plain.stderr[-700:])
+    if (ROOT / 'usage.json').exists():
+        add_usage = _git('add', 'usage.json')
+        if add_usage.returncode:
+            raise RuntimeError('git add usage failed: ' + add_usage.stderr[-700:])
     diff = _git('diff', '--cached', '--quiet')
     if diff.returncode == 0:
         return False
@@ -260,8 +305,38 @@ def delete_worker_artifact(run_id, artifact_name='worker-output'):
     log('Удалён временный artifact', artifact_name, 'run', run_id)
     return True
 
-def merge_worker_usage(artifact_dir):
-    """Merge worker-side LLM counters into the coordinator's durable usage.json."""
+def usage_snapshot():
+    """Returns today's coordinator counters for an isolated worker baseline."""
+    import datetime
+    today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    try:
+        data = json.loads((ROOT / 'usage.json').read_text(encoding='utf-8'))
+    except (ValueError, OSError):
+        data = {}
+    counts = data.get('n', {}) if data.get('date') == today and isinstance(data.get('n'), dict) else {}
+    return {'date': today, 'n': {str(k): int(v) for k, v in counts.items() if str(v).lstrip('-').isdigit()}}
+
+
+def apply_usage_baseline(baseline):
+    """Starts a worker's usage file from the coordinator snapshot, not a stale checkout."""
+    if not isinstance(baseline, dict) or not isinstance(baseline.get('n'), dict):
+        return False
+    import datetime
+    today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    if baseline.get('date') != today:
+        return False
+    clean = {'date': today, 'n': {}}
+    for name, count in baseline['n'].items():
+        try:
+            clean['n'][str(name)] = max(0, int(count))
+        except (TypeError, ValueError):
+            continue
+    (ROOT / 'usage.json').write_text(json.dumps(clean, ensure_ascii=False), encoding='utf-8')
+    return True
+
+
+def merge_worker_usage(artifact_dir, baseline=None, run_id=None):
+    """Adds only this worker's delta; a run ID makes artifact processing idempotent."""
     incoming_path = Path(artifact_dir) / 'usage.json'
     if not incoming_path.exists():
         return False
@@ -273,25 +348,42 @@ def merge_worker_usage(artifact_dir):
         today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
         if incoming.get('date') != today:
             return False
-        current = {}
         usage_path = ROOT / 'usage.json'
         try:
             current = json.loads(usage_path.read_text(encoding='utf-8'))
         except (ValueError, OSError):
             current = {}
-        counts = current.get('n', {}) if current.get('date') == today and isinstance(current.get('n'), dict) else {}
-        merged = {'date': today, 'n': dict(counts)}
-        for name, count in incoming['n'].items():
+        current_counts = current.get('n', {}) if current.get('date') == today and isinstance(current.get('n'), dict) else {}
+        merged_runs = current.get('merged_runs', []) if current.get('date') == today else []
+        if not isinstance(merged_runs, list):
+            merged_runs = []
+        run_key = str(run_id) if run_id is not None else None
+        if run_key and run_key in merged_runs:
+            return False
+        base_counts = baseline.get('n', {}) if isinstance(baseline, dict) and baseline.get('date') == today else None
+        merged = {'date': today, 'n': {}, 'merged_runs': list(merged_runs)}
+        names = set(current_counts) | set(incoming['n']) | set(base_counts or {})
+        for name in names:
             try:
-                merged['n'][name] = max(int(merged['n'].get(name, 0)), int(count))
+                current_value = max(0, int(current_counts.get(name, 0)))
+                incoming_value = max(0, int(incoming['n'].get(name, 0)))
+                if base_counts is None:
+                    # Legacy artifacts lack a baseline; retain old non-additive behavior
+                    # rather than double-counting an unknown shared starting balance.
+                    value = max(current_value, incoming_value)
+                else:
+                    base_value = max(0, int(base_counts.get(name, 0)))
+                    value = current_value + max(0, incoming_value - base_value)
+                merged['n'][name] = value
             except (TypeError, ValueError):
                 continue
+        if run_key:
+            merged['merged_runs'].append(run_key)
         usage_path.write_text(json.dumps(merged, ensure_ascii=False), encoding='utf-8')
         return True
     except (ValueError, OSError) as exc:
         log('Не удалось объединить worker usage.json:', repr(exc))
         return False
-
 def download_worker_artifact(run_id):
     WORK.mkdir(exist_ok=True)
     target = WORK / 'worker-output'
