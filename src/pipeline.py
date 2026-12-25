@@ -91,7 +91,13 @@ def _script_roles_ok(scenes):
         return False
     if roles[-2:] != ['audience_question', 'final_cta']:
         return False
-    return all(role == 'body' for role in roles[1:-2] if role != 'mid_hook') and roles.count('audience_question') == 1 and roles.count('final_cta') == 1
+    question = str(scenes[-2].get('narration', '')).casefold()
+    cta = str(scenes[-1].get('narration', '')).casefold()
+    if not re.search(r'\\bcomments?\\b', question):
+        return False
+    if not all(re.search(r'\\b%s\\b' % word, cta) for word in ('like', 'subscribe', 'share')):
+        return False
+    return all(role in ('body', 'mid_hook') for role in roles[1:-2]) and roles.count('audience_question') == 1 and roles.count('final_cta') == 1
 
 
 def _mid_hook_start(scenes, durations):
@@ -120,6 +126,8 @@ def _script_ok(data):
     if not isinstance(data, dict):
         return False
     scenes = data.get('scenes') or []
+    if not isinstance(scenes, list):
+        return False
     keywords, tags = data.get('keywords'), data.get('tags')
     return bool(7 <= len(scenes) <= 10 and _script_roles_ok(scenes)
                 and data.get('title') and data.get('description')
