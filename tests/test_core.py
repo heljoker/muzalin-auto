@@ -37,11 +37,91 @@ sys.modules.setdefault('googleapiclient.errors', errors)
 sys.modules.setdefault('googleapiclient.http', http)
 
 import pipeline
+import build
 import long_form
 import poll
 import send_topics
 import worker
 import yt
+
+
+class VideoPipelineUsageTests(unittest.TestCase):
+    def test_final_video_audio_is_normalized_to_48khz_stereo(self):
+        calls = []
+        palette = {'background': '#101827', 'surface': '#24344B',
+                   'accent': '#38BDF8', 'text': '#F3F6FB'}
+        with tempfile.TemporaryDirectory() as td, \
+             patch.object(build, 'run', side_effect=lambda cmd, cwd: calls.append(cmd)), \
+             patch.object(build, 'get_palette', return_value=palette), \
+             patch.object(build, 'ffmpeg_colour', return_value='0x101827'), \
+             patch.object(build, 'set_stage'), \
+             patch.object(build, 'increment_usage'):
+            build.build_video([{'visual_type': 'infographic', 'narration': 'Test scene'}],
+                              [70.0], Path(td), {'width': 1080, 'height': 1920},
+                              'portrait', {})
+        final_mux = calls[-1]
+        self.assertIn('-ar', final_mux)
+        self.assertEqual(final_mux[final_mux.index('-ar') + 1], '48000')
+        self.assertIn('-ac', final_mux)
+        self.assertEqual(final_mux[final_mux.index('-ac') + 1], '2')
+
+    def test_worker_usage_merge_keeps_stage_tokens_and_video_counters(self):
+        old_root = common.ROOT
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                common.ROOT = Path(td)
+                artifact = Path(td) / 'artifact'
+                artifact.mkdir()
+                today = __import__('datetime').datetime.now(
+                    __import__('datetime').timezone.utc).date().isoformat()
+                current = {
+                    'date': today, 'n': {'cloudflare': 3},
+                    'token_usage_by_stage': {
+                        'script_generation': {'cloudflare/model-a': {'total_tokens': 100}}
+                    },
+                    'video_usage': {'videos_rendered': 1}
+                }
+                incoming = {
+                    'date': today, 'n': {'cloudflare': 5},
+                    'token_usage_by_stage': {
+                        'video_generation': {'openrouter/model-b': {'total_tokens': 50}}
+                    },
+                    'video_usage': {'pixabay_api_requests': 8}
+                }
+                (common.ROOT / 'usage.json').write_text(json.dumps(current), encoding='utf-8')
+                (artifact / 'usage.json').write_text(json.dumps(incoming), encoding='utf-8')
+                baseline = {'date': today, 'n': {'cloudflare': 3}}
+                self.assertTrue(common.merge_worker_usage(artifact, baseline, 42))
+                merged = json.loads((common.ROOT / 'usage.json').read_text(encoding='utf-8'))
+                self.assertEqual(merged['n']['cloudflare'], 5)
+                self.assertEqual(merged['token_usage_by_stage']['script_generation']['cloudflare/model-a']['total_tokens'], 100)
+                self.assertEqual(merged['token_usage_by_stage']['video_generation']['openrouter/model-b']['total_tokens'], 50)
+                self.assertEqual(merged['video_usage']['videos_rendered'], 1)
+                self.assertEqual(merged['video_usage']['pixabay_api_requests'], 8)
+                self.assertFalse(common.merge_worker_usage(artifact, baseline, 42))
+        finally:
+            common.ROOT = old_root
+
+    def test_llm_token_usage_is_attributed_to_worker_stage(self):
+        import llm
+        old_usage = llm.USAGE_FILE
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                llm.USAGE_FILE = Path(td) / 'usage.json'
+                response = {
+                    'id': 'usage-test', 'usage': {
+                        'prompt_tokens': 10, 'completion_tokens': 5, 'total_tokens': 15,
+                        'completion_tokens_details': {'reasoning_tokens': 2}
+                    }
+                }
+                with patch.dict(os.environ, {'MUZALIN_STAGE': 'video_generation'}):
+                    llm._record_token_usage('cloudflare', 'model-a', response)
+                usage = json.loads(llm.USAGE_FILE.read_text(encoding='utf-8'))
+                stage = usage['token_usage_by_stage']['video_generation']['cloudflare/model-a']
+                self.assertEqual(stage['total_tokens'], 15)
+                self.assertEqual(stage['requests'], 1)
+        finally:
+            llm.USAGE_FILE = old_usage
 
 
 class StateTests(unittest.TestCase):
