@@ -29,7 +29,7 @@ jobs:
           payload = {
               "model": "@cf/openai/gpt-oss-120b",
               "messages": [{"role": "user", "content": "Reply with the single word OK."}],
-              "max_tokens": 12,
+              "max_tokens": 256,
               "temperature": 0
           }
           req = urllib.request.Request(url, data=json.dumps(payload).encode(),
@@ -51,6 +51,12 @@ jobs:
               detail = data.get("errors") or data.get("error") or data.get("message") or data.get("result")
               print("FAIL: Cloudflare returned no usable completion.")
               print("DETAIL:", str(detail if detail is not None else {"keys": sorted(data.keys())})[:600])
+              print("CHOICE_DIAGNOSTICS:", {
+                  "choice_count": len(choices),
+                  "finish_reason": choices[0].get("finish_reason") if choices else None,
+                  "message_keys": sorted(message.keys()),
+                  "usage": data.get("usage", {}),
+              })
               sys.exit(1)
           print("PASS: Cloudflare accepted the key and returned a non-empty completion.")
           print("Model:", data.get("model", "@cf/openai/gpt-oss-120b"))
@@ -98,7 +104,7 @@ jobs:
               sys.exit(1)
           payload = {"model": model_id,
               "messages": [{"role": "user", "content": "Reply with the single word OK."}],
-              "max_tokens": 12, "temperature": 0}
+              "max_tokens": 256, "temperature": 0}
           try:
               result = call("https://router.requesty.ai/v1/chat/completions", payload)
           except SystemExit:
@@ -110,6 +116,12 @@ jobs:
           message = (choices[0].get("message") or {}) if choices else {}
           if result.get("error") or not str(message.get("content") or "").strip():
               print("FAIL: Requesty returned no usable completion.")
+              print("CHOICE_DIAGNOSTICS:", {
+                  "choice_count": len(choices),
+                  "finish_reason": choices[0].get("finish_reason") if choices else None,
+                  "message_keys": sorted(message.keys()),
+                  "usage": result.get("usage", {}),
+              })
               sys.exit(1)
           print("PASS: Requesty model is currently $0 input/$0 output and returned a non-empty completion.")
           print("Model:", result.get("model", model_id))
