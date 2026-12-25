@@ -287,6 +287,17 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
                 finish, completion.get('reasoning_tokens', 'unknown'),
                 response_data.get('id', 'unknown'))
             if finish == 'length':
+                if not content.strip():
+                    can_disable_reasoning = (reasoning_effort or
+                                             (p['name'] == 'requesty' and thinking_enabled))
+                    if can_disable_reasoning and not reasoning_fallback_used:
+                        reasoning_effort = False
+                        thinking_enabled = False
+                        reasoning_fallback_used = True
+                        log('ИИ: %s / %s исчерпал лимит reasoning до текстового ответа; повторяю без внутреннего мышления.' %
+                            (p['name'], model))
+                        continue
+                    raise _Skip('модель исчерпала лимит токенов до текстового ответа; ' + details)
                 raise _InvalidOutput('ответ обрезан лимитом генерации; ' + details)
             if not content.strip():
                 raise _InvalidOutput('пустой текстовый ответ; ' + details)
