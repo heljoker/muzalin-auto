@@ -43,9 +43,12 @@ def _cached_hits(query, key):
         log('Pixabay недоступен:', repr(exc)[:120])
         return []
 
-def find_clip(query, orientation, target_width, used):
-    provider_name = os.environ.get('VIDEO_PROVIDER', '').strip()
-    provider = registry.get(provider_name) if provider_name else None
+def find_clip(query, orientation, target_width, used, cfg=None):
+    video_cfg = (cfg or {}).get('video_sources') or {}
+    provider_name = str(video_cfg.get('ai_provider') or os.environ.get('VIDEO_PROVIDER', '')).strip()
+    provider = registry.get(provider_name) if video_cfg.get('ai_provider_enabled') is True and provider_name else None
+    if video_cfg.get('ai_provider_enabled') is True and provider_name and provider is None:
+        log('AI video provider %s не зарегистрирован; использую Pixabay.' % provider_name)
     if provider:
         try:
             asset = provider.search(query, orientation, target_width, used)
