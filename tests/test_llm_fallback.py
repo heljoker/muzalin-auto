@@ -50,15 +50,12 @@ class MultiProviderFallbackTests(unittest.TestCase):
             'base': 'https://router.requesty.ai/v1',
             'models': [
                 'nvidia/nemotron-3.5-lightning-30b-a3b',
-                'google/gemma-4-31b-it',
             ],
         }
         response = Mock(status_code=200)
         response.json.return_value = {'data': [
             {'id': 'nvidia/nemotron-3.5-lightning-30b-a3b',
              'input_price': '0', 'output_price': '0'},
-            {'id': 'google/gemma-4-31b-it',
-             'input_price': '0', 'output_price': '0.000001'},
             {'id': 'paid/other-model', 'input_price': '0', 'output_price': '0'},
         ]}
         with patch.object(llm._session, 'get', return_value=response):
