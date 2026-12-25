@@ -160,11 +160,11 @@ def _script_validation_errors(data):
 
     if len(scenes) >= 2:
         question = scenes[-2].get('narration', '') if isinstance(scenes[-2], dict) else ''
-        if not re.search(r'\\bcomments?\\b', str(question).casefold()):
+        if not re.search(r'\bcomments?\b', str(question).casefold()):
             errors.append('audience_question: вопрос должен явно приглашать отвечать в comments')
         cta = scenes[-1].get('narration', '') if isinstance(scenes[-1], dict) else ''
         cta = str(cta).casefold()
-        if not all(re.search(r'\\b%s\\b' % word, cta) for word in ('like', 'subscribe', 'share')) or not re.search(r'\\bfriends?\\b', cta):
+        if not all(re.search(r'\b%s\b' % word, cta) for word in ('like', 'subscribe', 'share')) or not re.search(r'\bfriends?\b', cta):
             errors.append('final_cta: нужны просьбы like, subscribe, share и упоминание friends')
 
     for index, scene in enumerate(scenes):
