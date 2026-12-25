@@ -666,5 +666,51 @@ class TopicRegistryTests(unittest.TestCase):
         self.assertEqual(registry[0]['status'], 'used')
 
 
+
+class ApprovedContentRuleTests(unittest.TestCase):
+    def test_topic_proposal_requires_exactly_five_visualized_topics(self):
+        topics = [{'title': 'Topic %d' % i, 'angle': 'Angle', 'visual_idea': 'microchip closeup',
+                   'visual_type': 'realistic'} for i in range(5)]
+        self.assertTrue(send_topics._topics_ok({'topics': topics}))
+        self.assertFalse(send_topics._topics_ok({'topics': topics[:4]}))
+
+    def test_invalid_news_source_id_is_rejected_not_converted_to_evergreen(self):
+        self.assertIsNone(send_topics._attach_source({'title': 'Bad source', 'source_id': 99}, []))
+        evergreen = send_topics._attach_source({'title': 'Evergreen', 'source_id': None}, [])
+        self.assertEqual(evergreen['kind'], 'evergreen')
+
+    def test_short_script_requires_five_seo_phrases_and_eight_to_twelve_tags(self):
+        import pipeline
+        scenes = [{'narration': 'A short line.', 'visual_query': 'computer circuit',
+                   'visual_type': 'infographic'} for _ in range(7)]
+        valid = {'title': 'Test', 'description': 'Description', 'keywords': ['one', 'two', 'three', 'four', 'five'],
+                 'tags': ['t%d' % i for i in range(8)], 'scenes': scenes}
+        self.assertTrue(pipeline._script_ok(valid))
+        valid['keywords'] = ['one']
+        self.assertFalse(pipeline._script_ok(valid))
+
+    def test_long_outline_requires_exactly_six_chapters(self):
+        import long_form
+        outline = {'title': 'Test', 'description': 'Description',
+                   'keywords': ['one', 'two', 'three', 'four', 'five'],
+                   'tags': ['t%d' % i for i in range(8)],
+                   'chapters': [{'title': 'Chapter %d' % i, 'goal': 'Explain'} for i in range(6)]}
+        self.assertTrue(long_form._outline_ok(outline))
+        outline['chapters'].pop()
+        self.assertFalse(long_form._outline_ok(outline))
+
+    def test_video_provider_registry_rejects_unverified_paid_provider(self):
+        from video_providers import ProviderRegistry
+        class PaidProvider:
+            name = 'paid'
+            free_only = False
+        with self.assertRaises(ValueError):
+            ProviderRegistry().register(PaidProvider())
+
+    def test_brand_palette_has_valid_ass_colour(self):
+        from visual_style import PALETTE, ass_colour
+        self.assertEqual(ass_colour(PALETTE['accent']), '&H00F8BD38')
+
+
 if __name__ == '__main__':
     unittest.main()
