@@ -22,6 +22,13 @@ def main():
 
     # Worker starts from the exact coordinator snapshot captured at dispatch.
     common.apply_usage_baseline(job.get('_usage_baseline'))
+    stage_label = {'draft': 'script_generation', 'voice': 'voice_generation', 'render': 'video_generation'}[mode]
+    os.environ['MUZALIN_STAGE'] = stage_label
+    common.set_stage(stage_label)
+    if mode == 'render':
+        common.increment_usage('video_generation_attempts')
+    elif mode == 'voice':
+        common.increment_usage('voice_generation_attempts')
     cfg = common.load_config()
     out = common.ROOT / 'worker-output'
     if out.exists():
@@ -52,6 +59,7 @@ def main():
             voice_run_id = job.get('voice_artifact_run_id')
             if not voice_run_id:
                 raise ValueError('Не указан voice_artifact_run_id для отдельного этапа озвучки')
+            common.set_stage('restore_voice_artifact')
             voice_dir = out / 'voice-source'
             common.gh('run', 'download', str(voice_run_id), '-n', 'worker-output', '-D', str(voice_dir), timeout=300)
             for item in voice_dir.iterdir():
@@ -74,8 +82,13 @@ def main():
         _copy_usage(out)
         _remove_heavy_files(out, mode)
     except Exception as exc:
+        if mode == 'render':
+            common.increment_usage('video_generation_failures')
+        elif mode == 'voice':
+            common.increment_usage('voice_generation_failures')
         failure = {'ok': False, 'mode': mode, 'job_id': job.get('id'),
-                   'error': repr(exc), 'traceback': traceback.format_exc()[-12000:]}
+                   'failed_stage': common.current_stage(), 'error': repr(exc),
+                   'traceback': traceback.format_exc()[-12000:]}
         (out / 'result.json').write_text(json.dumps(failure, ensure_ascii=False, indent=2), encoding='utf-8')
         _copy_usage(out)
         _remove_heavy_files(out, 'failed')
