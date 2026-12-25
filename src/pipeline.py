@@ -75,7 +75,7 @@ _SCRIPT_ROLES = ('opening_hook', 'body', 'mid_hook', 'audience_question', 'final
 
 
 def _starts_with_number(text):
-    pattern = r"^\s*(?:\d+(?:,\d{3})*(?:\.\d+)?%?|%s)(?=$|[\s,.:!?])" % _NUMBER_WORD
+    pattern = r"^\s*(?:\d+(?:,\d{3})*(?:\.\d+)?%%?|%s)(?=$|[\s,.:!?])" % _NUMBER_WORD
     return bool(re.match(pattern, str(text or ''), flags=re.IGNORECASE))
 
 
