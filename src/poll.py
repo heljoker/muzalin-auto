@@ -367,6 +367,7 @@ def _worker_finished(state):
         if not result.get('ok'):
             raise RuntimeError(result.get('traceback') or result.get('error') or 'Worker вернул ошибку')
         if mode == 'draft':
+            common.increment_usage('drafts_generated')
             job.update(result['job'])
             job['status'] = 'await_script_approval'
             job['script_revision'] = int(job.get('script_revision', 0)) + 1
@@ -377,6 +378,7 @@ def _worker_finished(state):
             _send_script(job)
             shutil.rmtree(folder, ignore_errors=True)
         elif mode == 'voice':
+            common.increment_usage('voice_tracks_generated')
             if not (folder / 'audio_manifest.json').exists():
                 raise RuntimeError('Voice worker завершился без audio_manifest.json')
             job['voice_artifact_run_id'] = int(worker['run_id'])
@@ -911,6 +913,11 @@ def _usage_report():
         lines.append('Видеоресурсы:')
         for key in sorted(video):
             lines.append('- %s: %s' % (key, format(int(video[key]), ',')))
+        rendered = int(video.get('videos_rendered', 0))
+        if rendered:
+            lines.append('Среднее на готовое видео: %s поисковых запросов, %s Pixabay API-запросов, %s скачанных клипов, %s FFmpeg-команд.' % tuple(
+                format(int(video.get(key, 0)) / rendered, '.1f') for key in
+                ('video_search_queries', 'pixabay_api_requests', 'video_assets_downloaded', 'ffmpeg_commands')))
     else:
         lines.append('Видеоресурсы: пока нет данных')
     lines.append('Важно: рендер FFmpeg сам по себе не расходует LLM-токены. Число роликов по бесплатной квоте нельзя точно вывести из токенов: Cloudflare учитывает Neurons, а видеопоиск — API-запросы. Статистика покажет фактический расход и среднее на ролик.')
