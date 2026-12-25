@@ -1,4 +1,5 @@
 # Сборка ролика: клипы -> нарезка под озвучку -> склейка -> голос + субтитры (+ музыка).
+import json
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 
@@ -16,7 +17,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg):
     used = set()
     # 1) Подбор клипов по порядку (поиск быстрый, но набор used должен быть общим)
     assets = [find_clip(sc['visual_query'], orientation, W, used) for sc in scenes]
-    (workdir / 'asset_manifest.json').write_text(__import__('json').dumps([
+    (workdir / 'asset_manifest.json').write_text(json.dumps([
         {'scene': i, 'visual_type': sc.get('visual_type', 'realistic'),
          'provider': a.provider, 'asset_id': a.asset_id, 'license': a.license_name}
         for i, (sc, a) in enumerate(zip(scenes, assets)) if a
