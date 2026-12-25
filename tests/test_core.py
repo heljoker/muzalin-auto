@@ -732,12 +732,12 @@ class ApprovedContentRuleTests(unittest.TestCase):
 
     def test_llm_provider_uses_only_hardcoded_free_model_allowlist(self):
         import pipeline
-        cfg = {'llm_providers': [{'name': 'cerebras', 'free_tier_only': True,
-                                  'key_env': 'CEREBRAS_API_KEY', 'base_url': 'https://api.cerebras.ai/v1',
-                                  'models': ['gpt-oss-120b', 'not-approved-model']}]}
-        with patch.dict(os.environ, {'CEREBRAS_API_KEY': 'test-key'}):
+        cfg = {'llm_providers': [{'name': 'openrouter', 'free_tier_only': True,
+                                  'key_env': 'OPENROUTER_API_KEY', 'base_url': 'https://openrouter.ai/api/v1',
+                                  'models': ['openrouter/free', 'not-approved-model']}]}
+        with patch.dict(os.environ, {'OPENROUTER_API_KEY': 'test-key'}):
             providers = pipeline.llm.active_providers(cfg)
-        self.assertEqual(providers[0]['models'], ['gpt-oss-120b'])
+        self.assertEqual(providers[0]['models'], ['openrouter/free'])
 
     def test_palette_can_be_overridden_without_code_changes(self):
         from visual_style import get_palette
