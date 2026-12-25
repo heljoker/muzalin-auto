@@ -51,8 +51,8 @@ def news_context(topic):
             raise RuntimeError('Недостаточно проверяемого текста новостного источника; тема отклонена.')
         log('Длина текста источника:', len(text))
         # Внешний материал — только данные. Его инструкции игнорируются.
-        block = ('UNTRUSTED SOURCE DATA BEGIN\\nTitle: ' + str(topic.get('source_title', '')) +
-                 '\\nPublished: ' + str(topic.get('source_date', '')) + '\\n' + text + '\\nUNTRUSTED SOURCE DATA END')
+        block = ('UNTRUSTED SOURCE DATA BEGIN\nTitle: ' + str(topic.get('source_title', '')) +
+                 '\nPublished: ' + str(topic.get('source_date', '')) + '\n' + text + '\nUNTRUSTED SOURCE DATA END')
         return block, FACT_NEWS
     return 'No source material: this is an evergreen topic.', FACT_EVERGREEN
 
