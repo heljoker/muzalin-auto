@@ -163,9 +163,49 @@ def _requesty_free_models(p):
     return free
 
 
+
+def _record_token_usage(provider, model, response_data):
+    """Persist provider-reported token usage for this worker run."""
+    usage = response_data.get('usage') or {}
+    if not isinstance(usage, dict):
+        return
+    details = usage.get('completion_tokens_details') or {}
+    prompt = usage.get('prompt_tokens')
+    completion = usage.get('completion_tokens')
+    total = usage.get('total_tokens')
+    reasoning = details.get('reasoning_tokens', usage.get('reasoning_tokens'))
+    values = {'prompt_tokens': prompt, 'completion_tokens': completion,
+              'total_tokens': total, 'reasoning_tokens': reasoning}
+    if not any(isinstance(v, (int, float)) for v in values.values()):
+        log('ИИ usage unavailable: provider=%s model=%s id=%s' %
+            (provider, model, response_data.get('id', 'unknown')))
+        return
+    u = _load_usage()
+    records = u.setdefault('token_usage', {})
+    key = provider + '/' + model
+    item = records.setdefault(key, {
+        'requests': 0, 'prompt_tokens': 0, 'completion_tokens': 0,
+        'total_tokens': 0, 'reasoning_tokens': 0, 'missing_fields': 0,
+    })
+    item['requests'] += 1
+    for field, value in values.items():
+        if isinstance(value, (int, float)):
+            item[field] += int(value)
+        else:
+            item['missing_fields'] += 1
+    log('ИИ TOKENS: provider=%s model=%s prompt=%s completion=%s total=%s reasoning=%s id=%s' %
+        (provider, model, prompt if prompt is not None else 'unknown',
+         completion if completion is not None else 'unknown',
+         total if total is not None else 'unknown',
+         reasoning if reasoning is not None else 'unknown',
+         response_data.get('id', 'unknown')))
+    USAGE_FILE.write_text(json.dumps(u, ensure_ascii=False), encoding='utf-8')
+
+
 def _try_model(p, model, prompt, temperature, max_tokens, check):
     token_key = 'max_tokens'
     reasoning_effort = True
+    thinking_enabled = True
     json_mode = True
     for _ in range(3):
         cap = p.get('daily_cap')
@@ -176,11 +216,13 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
                 'messages': [{'role': 'user', 'content': prompt + NL + NL + SUFFIX}]}
         # Reasoning models otherwise spend the entire completion budget thinking and return no JSON.
         # Cloudflare GPT-OSS supports the OpenAI reasoning_effort control.
-        if p['name'] == 'cloudflare':
-            body['reasoning_effort'] = 'low'
+        if p['name'] == 'cloudflare' and reasoning_effort:
+            body['reasoning_effort'] = 'high'
         # Nemotron 3.5 defaults to thinking=True; its model card documents this
         # chat-template switch for direct-answer workloads.
-        if p['name'] in ('requesty', 'openrouter'):
+        if p['name'] == 'requesty' and thinking_enabled:
+            body['chat_template_kwargs'] = {'enable_thinking': True}
+        if p['name'] == 'openrouter':
             body['chat_template_kwargs'] = {'enable_thinking': False}
         if p['name'] == 'openrouter' and reasoning_effort:
             body['reasoning'] = {'effort': 'low'}
@@ -215,11 +257,15 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
         if code == 400 and reasoning_effort and 'reasoning' in r.text.lower():
             reasoning_effort = False
             continue
+        if code == 400 and thinking_enabled and ('chat_template_kwargs' in r.text.lower() or 'enable_thinking' in r.text.lower()):
+            thinking_enabled = False
+            continue
         if code != 200:
             raise _Skip('HTTP %d: %s' % (code, r.text[:150]))
         try:
             response_data = r.json()
             choice = (response_data.get('choices') or [{}])[0]
+            _record_token_usage(p['name'], model, response_data)
             api_error = response_data.get('error') or choice.get('error')
             if api_error:
                 raise ValueError('ошибка API: ' + str(api_error)[:180])
