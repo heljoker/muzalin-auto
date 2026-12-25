@@ -18,7 +18,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg):
     palette = get_palette(cfg)
     used = set()
     # 1) Подбор клипов по порядку (поиск быстрый, но набор used должен быть общим)
-    assets = [None if sc.get('visual_type') == 'infographic' else find_clip(sc['visual_query'], orientation, W, used) for sc in scenes]
+    assets = [None if sc.get('visual_type') == 'infographic' else find_clip(sc['visual_query'], orientation, W, used, cfg) for sc in scenes]
     (workdir / 'asset_manifest.json').write_text(json.dumps([
         {'scene': i, 'visual_type': sc.get('visual_type', 'realistic'),
          'provider': a.provider if a else 'generated_graphic',
