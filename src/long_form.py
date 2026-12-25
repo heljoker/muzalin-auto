@@ -18,7 +18,9 @@ def _outline_ok(d):
             and len(d['chapters']) == 6 and isinstance(d.get('keywords'), list) and len(d['keywords']) == 5
             and all(isinstance(x, str) and x.strip() for x in d['keywords'])
             and len({x.strip().casefold() for x in d['keywords']}) == 5
-            and isinstance(d.get('tags'), list) and 8 <= len(d['tags']) <= 12 and len({str(x).strip().casefold() for x in d['tags']}) == len(d['tags'])
+            and isinstance(d.get('tags'), list) and 8 <= len(d['tags']) <= 12
+            and all(isinstance(x, str) and x.strip() for x in d['tags'])
+            and len({x.strip().casefold() for x in d['tags']}) == len(d['tags'])
             and all(isinstance(c, dict) and c.get('title') and c.get('goal') for c in d['chapters']))
 
 
