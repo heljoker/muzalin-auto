@@ -215,11 +215,12 @@ def render_draft(job, cfg, output_dir=None):
     verified_duration = verify_video(final, min_seconds=s['min_seconds'], max_seconds=s.get('max_seconds'), expected_width=s['width'], expected_height=s['height'], min_fps=29.5)
     preview = final if final.stat().st_size < 48000000 else build.make_preview(out)
     video_id = yt.upload(final, script, cfg, job_id=job.get('id'), receipt_path=out / 'upload_receipt.json', duration_seconds=verified_duration)
+    asset_manifest = json.loads((out / 'asset_manifest.json').read_text(encoding='utf-8')) if (out / 'asset_manifest.json').exists() else []
     return {
         'video_id': video_id, 'title': script['title'], 'description': script['description'],
         'seconds': round(verified_duration), 'kind': 'short', 'preview_path': str(preview),
         'warning': '', 'fact_notes': script.get('fact_notes', []),
-        'source_url': job['topic'].get('source_url', ''),
+        'source_url': job['topic'].get('source_url', ''), 'assets': asset_manifest,
     }
 
 
