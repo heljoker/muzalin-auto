@@ -366,7 +366,24 @@ def merge_worker_usage(artifact_dir, baseline=None, run_id=None):
         if run_key and run_key in merged_runs:
             return False
         base_counts = baseline.get('n', {}) if isinstance(baseline, dict) and baseline.get('date') == today else None
-        merged = {'date': today, 'n': {}, 'merged_runs': list(merged_runs)}
+        current_tokens = current.get('token_usage', {}) if current.get('date') == today else {}
+        incoming_tokens = incoming.get('token_usage', {})
+        merged_tokens = {}
+        if isinstance(current_tokens, dict):
+            for key, values in current_tokens.items():
+                if isinstance(values, dict):
+                    merged_tokens[key] = {field: max(0, int(value)) for field, value in values.items()
+                                          if isinstance(value, (int, float))}
+        if isinstance(incoming_tokens, dict):
+            for key, values in incoming_tokens.items():
+                if not isinstance(values, dict):
+                    continue
+                target = merged_tokens.setdefault(key, {})
+                for field, value in values.items():
+                    if isinstance(value, (int, float)):
+                        target[field] = target.get(field, 0) + max(0, int(value))
+        merged = {'date': today, 'n': {}, 'token_usage': merged_tokens,
+                  'merged_runs': list(merged_runs)}
         names = set(current_counts) | set(incoming['n']) | set(base_counts or {})
         for name in names:
             try:
