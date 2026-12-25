@@ -31,6 +31,7 @@ jobs:
       WORKER_JOB_JSON: ${{ inputs.job_json }}
       WORKER_REQUEST_ID: ${{ inputs.request_id }}
       GH_TOKEN: ${{ github.token }}
+      SAMBANOVA_API_KEY: ${{ secrets.SAMBANOVA_API_KEY }}
       CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
       YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
