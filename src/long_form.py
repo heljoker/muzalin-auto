@@ -95,7 +95,7 @@ def apply_edited_draft(job, cfg, text):
         'Convert the user-edited complete long-form video script into JSON. Preserve wording and meaning. '
         'Do not add unsupported facts. Return title, description, keywords (exactly 5 SEO phrases), tags (8-12 YouTube tags), chapters. Each chapter must have title, '
         'paragraphs (3-5 objects with role, narration, visual_query and visual_type), and facts (array). Exactly six chapters. ' +
-        'Chapter 1 must start with numbered opening_hook and contain one mid_hook; chapter 6 must end with an audience_question inviting comments about viewers' lives, then a final_cta asking viewers to like, subscribe and share with friends; chapters 2-5 use body roles only. The second hook must begin at 28-32 seconds. '
+        'Chapter 1 must start with numbered opening_hook and contain one mid_hook; chapter 6 must end with an audience_question inviting comments about their everyday lives, then a final_cta asking viewers to like, subscribe and share with friends; chapters 2-5 use body roles only. The second hook must begin at 28-32 seconds. '
         'Prior title: ' + str(old.get('title', '')) + '\nUSER EDITED SCRIPT:\n' + text
     )
     def valid(d):
