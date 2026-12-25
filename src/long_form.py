@@ -132,7 +132,9 @@ def prepare_voice(job, cfg, output_dir):
     scenes = [p for ch in job['draft']['chapters'] for p in ch['paragraphs']]
     if not _script_roles_ok(scenes):
         raise RuntimeError('Длинный сценарий не соответствует обязательной структуре хуков и финального CTA.')
+    set_stage('synthesize_voice')
     audio = tts.synth_scenes(scenes, cfg, out)
+    set_stage('validate_voice_duration')
     duration = sum(audio['durs'])
     mid_start = _mid_hook_start(scenes, audio['durs'])
     mid_ratio = mid_start / duration if duration else 0.0
