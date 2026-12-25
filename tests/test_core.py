@@ -442,7 +442,7 @@ class QueueFlowTests(unittest.TestCase):
             self.assertTrue(archived['private_video_preserved'])
             self.assertIsNone(state['current'])
             self.assertIsNone(state['worker'])
-            self.assertTrue(state['control']['stopped'])
+            self.assertFalse(state['control']['stopped'])
 
     def test_stop_without_worker_resets_and_allows_immediate_new_topic(self):
         state = common._default_state()
