@@ -19,7 +19,7 @@ class MultiProviderFallbackTests(unittest.TestCase):
              'models': ['@cf/openai/gpt-oss-120b', 'unapproved-model']},
             {'name': 'requesty', 'free_tier_only': True,
              'key_env': 'REQUESTY_API_KEY', 'base_url': 'https://router.requesty.ai/v1',
-             'models': ['nvidia/nemotron-3.5-lightning-30b-a3b']},
+             'models': ['nemotron-3.5-lightning-30b-a3b']},
             {'name': 'openrouter', 'free_tier_only': True,
              'key_env': 'OPENROUTER_API_KEY', 'base_url': 'https://openrouter.ai/api/v1',
              'models': ['openrouter/free']},
@@ -49,25 +49,25 @@ class MultiProviderFallbackTests(unittest.TestCase):
             'key': 'requesty-test',
             'base': 'https://router.requesty.ai/v1',
             'models': [
-                'nvidia/nemotron-3.5-lightning-30b-a3b',
+                'nemotron-3.5-lightning-30b-a3b',
             ],
         }
         response = Mock(status_code=200)
         response.json.return_value = {'data': [
-            {'id': 'nvidia/nemotron-3.5-lightning-30b-a3b',
+            {'id': 'nemotron-3.5-lightning-30b-a3b',
              'input_price': '0', 'output_price': '0'},
             {'id': 'paid/other-model', 'input_price': '0', 'output_price': '0'},
         ]}
         with patch.object(llm._session, 'get', return_value=response):
             models = llm._requesty_free_models(provider)
-        self.assertEqual(models, ['nvidia/nemotron-3.5-lightning-30b-a3b'])
+        self.assertEqual(models, ['nemotron-3.5-lightning-30b-a3b'])
 
     def test_requesty_catalog_failure_fails_closed(self):
         provider = {
             'name': 'requesty',
             'key': 'requesty-test',
             'base': 'https://router.requesty.ai/v1',
-            'models': ['nvidia/nemotron-3.5-lightning-30b-a3b'],
+            'models': ['nemotron-3.5-lightning-30b-a3b'],
         }
         response = Mock(status_code=503, text='temporarily unavailable')
         with patch.object(llm._session, 'get', return_value=response):
@@ -104,7 +104,7 @@ class MultiProviderFallbackTests(unittest.TestCase):
              'models': ['@cf/openai/gpt-oss-120b'], 'daily_cap': 40},
             {'name': 'requesty', 'free_tier_only': True,
              'key_env': 'REQUESTY_API_KEY', 'base_url': 'https://router.requesty.ai/v1',
-             'models': ['nvidia/nemotron-3.5-lightning-30b-a3b'], 'daily_cap': 150},
+             'models': ['nemotron-3.5-lightning-30b-a3b'], 'daily_cap': 150},
         ]}
         expected = {'ok': True}
         original_ask_provider = llm._ask_provider
@@ -135,7 +135,7 @@ class MultiProviderFallbackTests(unittest.TestCase):
              'models': ['@cf/openai/gpt-oss-120b']},
             {'name': 'requesty', 'free_tier_only': True,
              'key_env': 'REQUESTY_API_KEY', 'base_url': 'https://router.requesty.ai/v1',
-             'models': ['nvidia/nemotron-3.5-lightning-30b-a3b']},
+             'models': ['nemotron-3.5-lightning-30b-a3b']},
             {'name': 'openrouter', 'free_tier_only': True,
              'key_env': 'OPENROUTER_API_KEY', 'base_url': 'https://openrouter.ai/api/v1',
              'models': ['openrouter/free']},
