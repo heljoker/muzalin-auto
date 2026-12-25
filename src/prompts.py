@@ -52,10 +52,10 @@ Requirements:
 - Short sentences, written for the ear. No lists, no parentheses, no emojis. Write small numbers as words, digits are fine for years.
 - {fact_rule}
 - Tech niche: do not state exact prices, benchmark numbers or release dates unless the source material above gives them; prefer how it works and why it matters. Never present rumors or leaks as facts.
-- Split the narration into 7-10 scenes. Each scene has narration and visual_query: 2-4 English words for a stock footage search (concrete visible things, for example ocean waves aerial, never abstract ideas).
+- Split the narration into 7-10 scenes. Each scene has narration, visual_type (realistic, animated, or infographic), and visual_query: 2-4 English words for a visual search (concrete visible things, for example ocean waves aerial, never abstract ideas).
 - Do not mention inside the narration that the video is AI generated.
 
-Return JSON with keys: title (max 90 chars, curiosity but honest), description (2-3 sentences, then an empty line, then 3-5 hashtags, the last one must be #Shorts), keywords (exactly 5 SEO keyword phrases), tags (list of 8-12 YouTube tags), scenes (list of objects with keys narration, visual_query and visual_type), fact_notes (list of strings: each factual claim used and how a human can verify it).
+Return JSON with keys: title (max 90 chars, curiosity but honest), description (2-3 sentences that naturally use the 5 SEO phrases, then an empty line, then 3-5 hashtags, the last one must be #Shorts), keywords (exactly 5 SEO keyword phrases), tags (list of 8-12 YouTube tags), scenes (list of objects with keys narration, visual_query and visual_type), fact_notes (list of strings: each factual claim used and how a human can verify it).
 '''
 
 # 3) Добавка, если ролик вышел не той длины
@@ -71,7 +71,7 @@ Topic: {title}
 Angle: {angle}
 {source_block}
 Design exactly {chapters} chapters. The first chapter is a hook that promises a payoff within the first 20 seconds. The last chapter delivers the payoff and a takeaway. Every chapter must add a new fact or a new step, with no repetition.
-Return JSON with keys: title (max 90 chars, honest curiosity), description (3-4 sentences), keywords (exactly 5 SEO keyword phrases), tags (8-12 YouTube tags), chapters (list of objects with keys title and goal; title is 2-5 words, goal is one sentence).
+Return JSON with keys: title (max 90 chars, honest curiosity), description (3-4 sentences that naturally use the 5 SEO phrases), keywords (exactly 5 SEO keyword phrases), tags (8-12 YouTube tags), chapters (list of objects with keys title and goal; title is 2-5 words, goal is one sentence).
 '''
 
 # 5) Длинный ролик: текст одной главы
@@ -84,6 +84,6 @@ Length: about {words} words.
 What the previous chapters already said (do not repeat it): {summary}
 {source_block}
 Rules: {fact_rule} In this tech niche never state exact prices, benchmark numbers or release dates unless the source material above gives them, and never present rumors as facts. Do not say that the video is AI generated. No filler like 'in this chapter'. Do not greet or sign off unless this is the first or the last chapter.
-Split the text into 3-5 paragraphs. Each paragraph has narration (30-70 words) and visual_query (2-4 English words for a stock footage search, concrete visible things).
+Split the text into 3-5 paragraphs. Each paragraph has narration (30-70 words), visual_type (realistic, animated, or infographic), and visual_query (2-4 English words for concrete visible things).
 Return JSON with keys: paragraphs (list of objects with keys narration, visual_query and visual_type), facts (list of strings: the factual claims used and how a human can verify each), summary (one sentence about what this chapter covered).
 '''
