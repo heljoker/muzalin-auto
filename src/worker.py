@@ -113,13 +113,13 @@ def _script_text(job):
         for ch in d.get('chapters', []):
             lines += ['', '## ' + str(ch.get('title', ''))]
             for paragraph in ch.get('paragraphs', []):
-                lines += [str(paragraph.get('narration', '')), 'VISUAL TYPE: ' + str(paragraph.get('visual_type', 'realistic')),
+                lines += ['ROLE: ' + str(paragraph.get('role', 'body')), str(paragraph.get('narration', '')), 'VISUAL TYPE: ' + str(paragraph.get('visual_type', 'realistic')),
                           'VISUAL: ' + str(paragraph.get('visual_query', ''))]
             if ch.get('facts'):
                 lines += ['FACTS TO VERIFY:'] + ['- ' + str(x) for x in ch['facts']]
     else:
         for i, scene in enumerate(d.get('scenes', []), 1):
-            lines += ['', 'SCENE %d' % i, str(scene.get('narration', '')),
+            lines += ['', 'SCENE %d — %s' % (i, str(scene.get('role', 'body'))), str(scene.get('narration', '')),
                       'VISUAL TYPE: ' + str(scene.get('visual_type', 'realistic')),
                       'VISUAL: ' + str(scene.get('visual_query', ''))]
     return '\n'.join(lines)
