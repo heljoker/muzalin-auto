@@ -17,12 +17,13 @@ def _outline_ok(d):
     return (isinstance(d, dict) and d.get('title') and d.get('description') and isinstance(d.get('chapters'), list)
             and len(d['chapters']) == 6 and isinstance(d.get('keywords'), list) and len(d['keywords']) == 5
             and all(isinstance(x, str) and x.strip() for x in d['keywords'])
-            and isinstance(d.get('tags'), list) and 8 <= len(d['tags']) <= 12
+            and len({x.strip().casefold() for x in d['keywords']}) == 5
+            and isinstance(d.get('tags'), list) and 8 <= len(d['tags']) <= 12 and len({str(x).strip().casefold() for x in d['tags']}) == len(d['tags'])
             and all(isinstance(c, dict) and c.get('title') and c.get('goal') for c in d['chapters']))
 
 
 def _chapter_ok(d):
-    return (isinstance(d, dict) and isinstance(d.get('paragraphs'), list) and len(d['paragraphs']) >= 2
+    return (isinstance(d, dict) and isinstance(d.get('paragraphs'), list) and 3 <= len(d['paragraphs']) <= 5
             and all(isinstance(p, dict) and p.get('narration') and p.get('visual_query')
                         and p.get('visual_type', 'realistic') in ('realistic', 'animated', 'infographic') for p in d['paragraphs']))
 
