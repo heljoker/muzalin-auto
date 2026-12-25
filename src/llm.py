@@ -16,9 +16,6 @@ USAGE_FILE = ROOT / 'usage.json'
 FENCE = chr(96) * 3
 SUFFIX = ('Return ONLY the JSON object, starting with { and ending with }. '
           'No comments, no markdown fences, no explanations.')
-# Какие модели предпочитать при автопоиске (раньше в списке = лучше)
-PREFER = ('gpt-oss-120b', 'llama-3.3-70b', 'llama3.3-70b', 'qwen3', 'qwen-3', 'mistral-large', 'gemma',
-          'mistral-small', 'deepseek', 'llama')
 FREE_MODEL_ALLOWLIST = {
     'cerebras': frozenset({'gpt-oss-120b', 'qwen-3-235b-a22b-instruct-2507', 'llama-3.3-70b'}),
     'openrouter': frozenset({'openai/gpt-oss-120b:free', 'google/gemma-4-31b-it:free',
@@ -85,7 +82,7 @@ def _spend(name):
 # ---------- провайдеры ----------
 
 def _expand(s):
-    # ${CLOUDFLARE_ACCOUNT_ID} в адресе заменяется значением секрета
+    # Подстановка переменных окружения в URL провайдера
     return string.Template(s or '').safe_substitute(os.environ)
 
 def active_providers(cfg):
