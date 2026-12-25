@@ -106,7 +106,9 @@ def _remove_heavy_files(out, mode='render'):
 
 def _script_text(job):
     d = job.get('draft') or {}
-    lines = ['TITLE: ' + str(d.get('title', ''))]
+    lines = ['TITLE: ' + str(d.get('title', '')), 'DESCRIPTION: ' + str(d.get('description', '')),
+             'SEO KEYWORDS: ' + ', '.join(str(x) for x in d.get('keywords', [])),
+             'YOUTUBE TAGS: ' + ', '.join(str(x) for x in d.get('tags', []))]
     if job.get('kind') == 'long':
         for ch in d.get('chapters', []):
             lines += ['', '## ' + str(ch.get('title', ''))]
@@ -115,7 +117,6 @@ def _script_text(job):
             if ch.get('facts'):
                 lines += ['FACTS TO VERIFY:'] + ['- ' + str(x) for x in ch['facts']]
     else:
-        lines += ['', str(d.get('description', '')), '']
         for i, scene in enumerate(d.get('scenes', []), 1):
             lines += ['', 'SCENE %d' % i, str(scene.get('narration', '')),
                       'VISUAL: ' + str(scene.get('visual_query', ''))]
