@@ -835,5 +835,39 @@ class ApprovedContentRuleTests(unittest.TestCase):
         self.assertFalse(0.45 <= bad_start / sum(off_center) <= 0.55)
 
 
+class LLMFallbackTests(unittest.TestCase):
+    def test_only_openrouter_free_router_is_enabled(self):
+        import llm
+        cfg = {'llm_providers': [
+            {'name': 'cerebras', 'free_tier_only': True, 'key_env': 'CEREBRAS_API_KEY',
+             'base_url': 'https://api.cerebras.ai/v1', 'models': ['gpt-oss-120b']},
+            {'name': 'openrouter', 'free_tier_only': True, 'key_env': 'OPENROUTER_API_KEY',
+             'base_url': 'https://openrouter.ai/api/v1', 'models': ['openrouter/free']},
+        ]}
+        with patch.dict(os.environ, {'CEREBRAS_API_KEY': 'c-key', 'OPENROUTER_API_KEY': 'or-key'}):
+            providers = llm.active_providers(cfg)
+        self.assertEqual(len(providers), 1)
+        self.assertEqual(providers[0]['name'], 'openrouter')
+        self.assertEqual(providers[0]['models'], ['openrouter/free'])
+
+    def test_router_retries_invalid_completion_and_accepts_valid_json(self):
+        import llm
+        provider = {'name': 'openrouter', 'models': ['openrouter/free']}
+        expected = {'ok': True}
+        with patch.object(llm, '_try_model',
+                          side_effect=[llm._Skip("ответ не подошёл: ValueError('пустой ответ')"), expected]) as attempt:
+            result = llm._ask_provider(provider, 'prompt', 0.2, 100, lambda data: data.get('ok'))
+        self.assertEqual(result, expected)
+        self.assertEqual(attempt.call_count, 2)
+
+    def test_router_does_not_retry_rate_limit_as_invalid_json(self):
+        import llm
+        provider = {'name': 'openrouter', 'models': ['openrouter/free']}
+        with patch.object(llm, '_try_model', side_effect=llm._Skip('повторные лимиты 429')) as attempt:
+            with self.assertRaises(RuntimeError):
+                llm._ask_provider(provider, 'prompt', 0.2, 100, None)
+        self.assertEqual(attempt.call_count, 1)
+
+
 if __name__ == '__main__':
     unittest.main()
