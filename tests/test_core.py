@@ -215,7 +215,7 @@ class ScriptValidationTests(unittest.TestCase):
                               {'role': 'mid_hook', 'narration': 'But there is a twist.', 'visual_query': 'scene'}] +
                              [{'role': 'body', 'narration': 'Line', 'visual_query': 'scene'} for _ in range(3)] +
                              [{'role': 'audience_question', 'narration': 'What do you use? Tell us in the comments.', 'visual_query': 'people'},
-                              {'role': 'final_cta', 'narration': 'Like, subscribe and share.', 'visual_query': 'social media'}])}
+                              {'role': 'final_cta', 'narration': 'Like, subscribe and share with friends.', 'visual_query': 'social media'}])}
         self.assertTrue(pipeline._script_ok(script))
         script['scenes'] = script['scenes'][:6]
         self.assertFalse(pipeline._script_ok(script))
@@ -695,7 +695,7 @@ class ApprovedContentRuleTests(unittest.TestCase):
                   [{'role': 'mid_hook', 'narration': 'But there is a twist.', 'visual_query': 'circuit board', 'visual_type': 'animated'}] +
                   [{'role': 'body', 'narration': 'A short line.', 'visual_query': 'computer circuit', 'visual_type': 'infographic'} for _ in range(2)] +
                   [{'role': 'audience_question', 'narration': 'What do you think? Tell us in the comments.', 'visual_query': 'person thinking', 'visual_type': 'realistic'},
-                   {'role': 'final_cta', 'narration': 'Like, subscribe and share.', 'visual_query': 'social media', 'visual_type': 'animated'}])
+                   {'role': 'final_cta', 'narration': 'Like, subscribe and share with friends.', 'visual_query': 'social media', 'visual_type': 'animated'}])
         valid = {'title': 'Test', 'description': 'Description', 'keywords': ['one', 'two', 'three', 'four', 'five'],
                  'tags': ['t%d' % i for i in range(8)], 'scenes': scenes}
         self.assertTrue(pipeline._script_ok(valid))
@@ -752,12 +752,12 @@ class ApprovedContentRuleTests(unittest.TestCase):
             {'role': 'mid_hook', 'narration': 'But here is the surprising part.'},
             {'role': 'body', 'narration': 'More detail.'},
             {'role': 'audience_question', 'narration': 'What would you choose? Tell us in the comments.'},
-            {'role': 'final_cta', 'narration': 'Like, subscribe and share.'},
+            {'role': 'final_cta', 'narration': 'Like, subscribe and share with friends.'},
         ]
         self.assertTrue(pipeline._script_roles_ok(scenes))
         scenes[-1]['narration'] = 'Please like and subscribe.'
         self.assertFalse(pipeline._script_roles_ok(scenes))
-        scenes[-1]['narration'] = 'Like, subscribe and share.'
+        scenes[-1]['narration'] = 'Like, subscribe and share with friends.'
         self.assertTrue(pipeline._starts_with_number('10 hours changed the result.'))
         self.assertFalse(pipeline._starts_with_number('Imagine ten hours changed the result.'))
         self.assertEqual(pipeline._mid_hook_start(scenes, [12, 18, 10, 10, 8, 5]), 30.0)
@@ -774,7 +774,7 @@ class ApprovedContentRuleTests(unittest.TestCase):
         last = {'paragraphs': [
             {'role': 'body', 'narration': 'The result matters.', 'visual_query': 'screen closeup'},
             {'role': 'audience_question', 'narration': 'Would you use it? Share your answer in the comments.', 'visual_query': 'person using device'},
-            {'role': 'final_cta', 'narration': 'Like, subscribe and share.', 'visual_query': 'social media'},
+            {'role': 'final_cta', 'narration': 'Like, subscribe and share with friends.', 'visual_query': 'social media'},
         ]}
         self.assertTrue(long_form._chapter_ok(first, 0))
         self.assertTrue(long_form._chapter_ok(last, 5))
