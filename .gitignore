@@ -11,3 +11,5 @@ state.corrupt.*.json
 niche_report.md
 .DS_Store
 state.json
+
+.cache/
