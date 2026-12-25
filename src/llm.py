@@ -19,8 +19,11 @@ SUFFIX = ('Return ONLY the JSON object, starting with { and ending with }. '
 # Какие модели предпочитать при автопоиске (раньше в списке = лучше)
 PREFER = ('gpt-oss-120b', 'llama-3.3-70b', 'llama3.3-70b', 'qwen3', 'qwen-3', 'mistral-large', 'gemma',
           'mistral-small', 'deepseek', 'llama')
-SKIP_WORDS = ('embed', 'whisper', 'tts', 'guard', 'moderation', 'vision', 'image', 'ocr', 'rerank',
-              'transcribe', 'audio', 'safeguard', 'code')
+FREE_MODEL_ALLOWLIST = {
+    'cerebras': frozenset({'gpt-oss-120b', 'qwen-3-235b-a22b-instruct-2507', 'llama-3.3-70b'}),
+    'openrouter': frozenset({'openai/gpt-oss-120b:free', 'google/gemma-4-31b-it:free',
+                             'nvidia/nemotron-3.5-lightning:free'}),
+}
 
 _session = requests.Session()
 _blocked = {}      # провайдер -> время (unix), до которого его не трогаем
@@ -88,7 +91,7 @@ def _expand(s):
 def active_providers(cfg):
     out = []
     for p in cfg.get('llm_providers') or []:
-        if p.get('free_tier_only') is not True:
+        if p.get('free_tier_only') is not True or p.get('name') not in FREE_MODEL_ALLOWLIST:
             continue
         key = os.environ.get(p.get('key_env', ''))
         if not key:
@@ -96,9 +99,7 @@ def active_providers(cfg):
         base = _expand(p.get('base_url', '')).rstrip('/')
         if '${' in base or not base:
             continue    # не хватает секрета для адреса (например, id аккаунта Cloudflare)
-        models = [m for m in (p.get('models') or []) if isinstance(m, str) and m]
-        if p['name'] == 'openrouter':
-            models = [m for m in models if m.endswith(':free')]
+        models = [m for m in (p.get('models') or []) if isinstance(m, str) and m in FREE_MODEL_ALLOWLIST[p['name']]]
         if not models:
             continue
         out.append(dict(p, models=models, key=key, base=base))
@@ -110,32 +111,6 @@ def _headers(p):
         h.update({'HTTP-Referer': 'https://github.com', 'X-Title': 'muzalinAI'})
     return h
 
-def discover_models(p, exclude, limit=4):
-    # Запасной вариант: спросить у провайдера список моделей и выбрать подходящие текстовые
-    r = _session.get(p['base'] + '/models', headers=_headers(p), timeout=30)
-    r.raise_for_status()
-    data = r.json()
-    items = data.get('data') if isinstance(data, dict) else data
-    ids = []
-    for m in items or []:
-        mid = m.get('id') if isinstance(m, dict) else str(m)
-        if not mid or mid in exclude:
-            continue
-        low = mid.lower()
-        if any(w in low for w in SKIP_WORDS):
-            continue
-        if p['name'] == 'openrouter' and not mid.endswith(':free'):
-            continue
-        ids.append(mid)
-
-    def rank(mid):
-        low = mid.lower()
-        for i, w in enumerate(PREFER):
-            if w in low:
-                return i
-        return len(PREFER)
-    ids.sort(key=rank)
-    return ids[:limit]
 
 def _try_model(p, model, prompt, temperature, max_tokens, check):
     # Возвращает JSON при успехе; бросает _Skip (следующая модель) или _Stop (провайдера пропустить)
