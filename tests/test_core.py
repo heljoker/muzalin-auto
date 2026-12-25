@@ -235,6 +235,28 @@ class ScriptValidationTests(unittest.TestCase):
         self.assertTrue(any('keywords' in error and 'ровно 5' in error for error in errors))
         self.assertFalse(pipeline._script_ok(script))
 
+    def test_edited_script_validator_reports_word_count(self):
+        script = {'title': 'Test', 'description': 'Desc',
+                  'keywords': ['one', 'two', 'three', 'four', 'five'],
+                  'tags': ['tag%d' % i for i in range(8)],
+                  'scenes': ([{'role': 'opening_hook', 'narration': 'Ten ways this works.', 'visual_query': 'scene'}] +
+                             [{'role': 'body', 'narration': 'Short line.', 'visual_query': 'scene'} for _ in range(4)] +
+                             [{'role': 'mid_hook', 'narration': 'But there is a twist.', 'visual_query': 'scene'},
+                              {'role': 'audience_question', 'narration': 'What do you use? Tell us in the comments.', 'visual_query': 'people'},
+                              {'role': 'final_cta', 'narration': 'Like, subscribe and share with friends.', 'visual_query': 'social media'}])}
+        errors = pipeline._edited_script_validation_errors(
+            script, {'words_min': 155, 'words_max': 195})
+        self.assertTrue(any('narration:' in error and 'получено' in error for error in errors))
+
+    def test_edited_script_validator_reports_structure_and_word_count(self):
+        script = {'title': 'Test', 'description': 'Desc', 'keywords': ['one'],
+                  'tags': [], 'scenes': []}
+        errors = pipeline._edited_script_validation_errors(
+            script, {'words_min': 155, 'words_max': 195})
+        self.assertTrue(any('keywords:' in error for error in errors))
+        self.assertTrue(any('scenes:' in error for error in errors))
+        self.assertTrue(any('narration:' in error and 'получено 0' in error for error in errors))
+
     def test_long_outline_validation(self):
         outline = {'title': 'Test', 'description': 'Desc',
                    'keywords': ['one', 'two', 'three', 'four', 'five'],
