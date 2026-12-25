@@ -2,7 +2,7 @@ import os
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
@@ -28,6 +28,28 @@ class MultiProviderFallbackTests(unittest.TestCase):
         self.assertEqual([p['name'] for p in providers], ['sambanova', 'openrouter'])
         self.assertEqual(providers[0]['models'], ['gpt-oss-120b'])
         self.assertEqual(providers[0]['base'], 'https://api.sambanova.ai/v1')
+
+    def test_successful_completion_is_parsed_before_validation(self):
+        provider = {
+            'name': 'sambanova',
+            'key': 'samba-test',
+            'base': 'https://api.sambanova.ai/v1',
+        }
+        response = Mock(status_code=200)
+        response.json.return_value = {
+            'choices': [{
+                'message': {'content': '{"ok": true, "value": 7}'},
+                'finish_reason': 'stop',
+            }]
+        }
+        with patch.object(llm, '_spent', return_value=0), \
+             patch.object(llm, '_spend'), \
+             patch.object(llm._session, 'post', return_value=response):
+            result = llm._try_model(
+                provider, 'gpt-oss-120b', 'prompt', 0.2, 200,
+                check=lambda data: data.get('ok') is True,
+            )
+        self.assertEqual(result, {'ok': True, 'value': 7})
 
     def test_exhausted_primary_daily_cap_falls_through_to_reserve(self):
         cfg = {'llm_providers': [
