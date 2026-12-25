@@ -110,6 +110,7 @@ def _headers(p):
 def _try_model(p, model, prompt, temperature, max_tokens, check):
     # Возвращает JSON при успехе; бросает _Skip (следующая модель) или _Stop (провайдера пропустить)
     token_key = 'max_tokens'
+    reasoning_effort = True
     for _ in range(3):
         cap = p.get('daily_cap')
         if cap and _spent(p['name']) >= cap:
@@ -117,6 +118,10 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
         _spend(p['name'])
         body = {'model': model, 'temperature': temperature, token_key: max_tokens,
                 'messages': [{'role': 'user', 'content': prompt + NL + NL + SUFFIX}]}
+        # Free router may select a reasoning model; keep routine script generation on low effort
+        # so the entire output budget is not consumed by hidden reasoning.
+        if p['name'] == 'openrouter' and reasoning_effort:
+            body['reasoning'] = {'effort': 'low'}
         if p['name'] == 'openrouter' and model == 'openrouter/free':
             # Router filters for models that support structured JSON output.
             body['response_format'] = {'type': 'json_object'}
@@ -142,17 +147,37 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
         if code == 400 and token_key == 'max_tokens' and 'max_completion_tokens' in r.text:
             token_key = 'max_completion_tokens'
             continue
+        if code == 400 and reasoning_effort and 'reasoning' in r.text.lower():
+            # Some upstream free models do not implement the optional reasoning control.
+            reasoning_effort = False
+            continue
         if code != 200:
             raise _Skip('HTTP %d: %s' % (code, r.text[:150]))
         try:
-            content = _content(r.json())
+            response_data = r.json()
+            choice = (response_data.get('choices') or [{}])[0]
+            message = choice.get('message') or {}
+            api_error = response_data.get('error') or choice.get('error')
+            if api_error:
+                raise ValueError('ошибка API: ' + str(api_error)[:180])
+            content = _content(response_data)
             if not content.strip():
-                raise ValueError('пустой ответ')
-            data = extract_json(content)
+                finish = choice.get('finish_reason') or 'unknown'
+                usage = response_data.get('usage') or {}
+                completion = usage.get('completion_tokens_details') or {}
+                details = 'model=%s provider=%s finish_reason=%s reasoning_tokens=%s generation_id=%s' % (
+                    response_data.get('model', 'unknown'), response_data.get('provider', 'unknown'),
+                    finish, completion.get('reasoning_tokens', 'unknown'),
+                    response_data.get('id', 'unknown'))
+                if finish == 'length':
+                    raise _Skip('модель исчерпала лимит токенов до текстового ответа; ' + details)
+                raise ValueError('пустой ответ; ' + details)
             if check and not check(data):
                 raise ValueError('ответ не прошёл проверку структуры')
             log('ИИ: %s / %s | символов %d' % (p['name'], model, len(content)))
             return data
+        except _Skip:
+            raise
         except Exception as e:
             raise _Skip('ответ не подошёл: ' + repr(e)[:150])
     raise _Skip('повторные лимиты 429')
@@ -163,7 +188,9 @@ def _ask_provider(p, prompt, temperature, max_tokens, check):
     last = 'нет разрешённых бесплатных моделей'
     for model in p.get('models') or []:
         # Re-roll malformed router completions; rate limits are handled inside _try_model.
-        attempts = 3 if p['name'] == 'openrouter' and model == 'openrouter/free' else 1
+        # One retry is enough for a transient warm-up/empty response; repeated identical
+        # retries waste the daily free quota and can take several minutes each.
+        attempts = 2 if p['name'] == 'openrouter' and model == 'openrouter/free' else 1
         for attempt in range(attempts):
             try:
                 return _try_model(p, model, prompt, temperature, max_tokens, check)

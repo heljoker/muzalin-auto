@@ -890,6 +890,36 @@ class LLMFallbackTests(unittest.TestCase):
         self.assertEqual(result, expected)
         self.assertEqual(attempt.call_count, 2)
 
+    def test_router_requests_low_reasoning_effort_and_reports_token_exhaustion(self):
+        import llm
+        response = type('Response', (), {
+            'status_code': 200,
+            'json': lambda self: {
+                'id': 'gen-test-123',
+                'model': 'example/free',
+                'provider': 'example-provider',
+                'choices': [{'finish_reason': 'length', 'message': {'content': None}}],
+                'usage': {'completion_tokens_details': {'reasoning_tokens': 6000}},
+            },
+        })()
+        with patch.object(llm, '_spend'), patch.object(llm._session, 'post', return_value=response) as post:
+            with self.assertRaises(llm._Skip) as raised:
+                llm._try_model({'name': 'openrouter', 'key': 'test', 'base': 'https://example.test'},
+                               'openrouter/free', 'prompt', 0.2, 6000, None)
+        self.assertIn('лимит токенов', str(raised.exception))
+        self.assertIn('reasoning_tokens=6000', str(raised.exception))
+        self.assertIn('generation_id=gen-test-123', str(raised.exception))
+        self.assertEqual(post.call_args.kwargs['json']['reasoning'], {'effort': 'low'})
+
+    def test_router_retries_empty_warmup_only_once(self):
+        import llm
+        provider = {'name': 'openrouter', 'models': ['openrouter/free']}
+        with patch.object(llm, '_try_model',
+                          side_effect=[llm._Skip("ответ не подошёл: пустой ответ"), llm._Skip("ответ не подошёл: пустой ответ")]) as attempt:
+            with self.assertRaises(RuntimeError):
+                llm._ask_provider(provider, 'prompt', 0.2, 100, None)
+        self.assertEqual(attempt.call_count, 2)
+
     def test_router_does_not_retry_rate_limit_as_invalid_json(self):
         import llm
         provider = {'name': 'openrouter', 'models': ['openrouter/free']}
