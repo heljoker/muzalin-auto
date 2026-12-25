@@ -210,9 +210,9 @@ class ScriptValidationTests(unittest.TestCase):
         script = {'title': 'Test', 'description': 'Desc',
                   'keywords': ['one', 'two', 'three', 'four', 'five'],
                   'tags': ['tag%d' % i for i in range(8)],
-                  'scenes': [{'narration': 'Line', 'visual_query': 'scene'} for _ in range(5)]}
+                  'scenes': [{'narration': 'Line', 'visual_query': 'scene'} for _ in range(7)]}
         self.assertTrue(pipeline._script_ok(script))
-        script['scenes'] = script['scenes'][:4]
+        script['scenes'] = script['scenes'][:6]
         self.assertFalse(pipeline._script_ok(script))
 
     def test_long_outline_validation(self):
