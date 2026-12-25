@@ -65,9 +65,10 @@ def _script_ok(data):
         return False
     scenes = data.get('scenes') or []
     keywords, tags = data.get('keywords'), data.get('tags')
-    return bool(5 <= len(scenes) <= 12 and data.get('title') and data.get('description')
+    return bool(7 <= len(scenes) <= 10 and data.get('title') and data.get('description')
                 and isinstance(keywords, list) and len(keywords) == 5 and all(isinstance(x, str) and x.strip() for x in keywords)
-                and isinstance(tags, list) and 8 <= len(tags) <= 12
+                and len({x.strip().casefold() for x in keywords}) == 5
+                and isinstance(tags, list) and 8 <= len(tags) <= 12 and len({str(x).strip().casefold() for x in tags}) == len(tags)
                 and all(isinstance(x, dict) and x.get('narration') and x.get('visual_query')
                         and x.get('visual_type', 'realistic') in ('realistic', 'animated', 'infographic') for x in scenes))
 
@@ -155,7 +156,7 @@ def apply_edited_draft(job, cfg, text):
         'Convert the user-edited complete video script into valid JSON for a short video. '
         'Preserve the meaning and wording as closely as possible. Do not add facts. '
         'Return keys title, description, keywords (exactly 5 SEO keyphrases), tags (8-12 YouTube tags), scenes (objects with narration, visual_query, visual_type), fact_notes (array). '
-        'There must be 5 to 12 scenes. Existing title/description context: ' + json.dumps(
+        'There must be 7 to 10 scenes. Existing title/description context: ' + json.dumps(
             {'title': old.get('title'), 'description': old.get('description')}, ensure_ascii=False) +
         '\nUSER EDITED SCRIPT:\n' + text
     )
