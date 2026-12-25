@@ -751,10 +751,13 @@ class ApprovedContentRuleTests(unittest.TestCase):
             {'role': 'body', 'narration': 'The explanation continues.'},
             {'role': 'mid_hook', 'narration': 'But here is the surprising part.'},
             {'role': 'body', 'narration': 'More detail.'},
-            {'role': 'audience_question', 'narration': 'What would you choose?'},
+            {'role': 'audience_question', 'narration': 'What would you choose? Tell us in the comments.'},
             {'role': 'final_cta', 'narration': 'Like, subscribe and share.'},
         ]
         self.assertTrue(pipeline._script_roles_ok(scenes))
+        scenes[-1]['narration'] = 'Please like and subscribe.'
+        self.assertFalse(pipeline._script_roles_ok(scenes))
+        scenes[-1]['narration'] = 'Like, subscribe and share.'
         self.assertTrue(pipeline._starts_with_number('10 hours changed the result.'))
         self.assertFalse(pipeline._starts_with_number('Imagine ten hours changed the result.'))
         self.assertEqual(pipeline._mid_hook_start(scenes, [12, 18, 10, 10, 8, 5]), 30.0)
