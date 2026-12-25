@@ -197,8 +197,19 @@ def _record_token_usage(provider, model, response_data):
             item[field] += int(value)
         else:
             item['missing_fields'] += 1
-    log('ИИ TOKENS: provider=%s model=%s prompt=%s completion=%s total=%s reasoning=%s id=%s' %
-        (provider, model, prompt if prompt is not None else 'unknown',
+    stage = os.environ.get('MUZALIN_STAGE', 'unspecified')
+    stage_item = u.setdefault('token_usage_by_stage', {}).setdefault(stage, {}).setdefault(key, {
+        'requests': 0, 'prompt_tokens': 0, 'completion_tokens': 0,
+        'total_tokens': 0, 'reasoning_tokens': 0, 'missing_fields': 0,
+    })
+    stage_item['requests'] += 1
+    for field, value in values.items():
+        if isinstance(value, (int, float)):
+            stage_item[field] += int(value)
+        else:
+            stage_item['missing_fields'] += 1
+    log('ИИ TOKENS: stage=%s provider=%s model=%s prompt=%s completion=%s total=%s reasoning=%s id=%s' %
+        (stage, provider, model, prompt if prompt is not None else 'unknown',
          completion if completion is not None else 'unknown',
          total if total is not None else 'unknown',
          reasoning if reasoning is not None else 'unknown',
