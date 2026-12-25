@@ -67,7 +67,7 @@ def apply_edited_draft(job, cfg, text):
     old = job.get('draft') or {}
     prompt = (
         'Convert the user-edited complete long-form video script into JSON. Preserve wording and meaning. '
-        'Do not add unsupported facts. Return title, description, tags, chapters. Each chapter must have title, '
+        'Do not add unsupported facts. Return title, description, keywords (exactly 5 SEO phrases), tags (8-12 YouTube tags), chapters. Each chapter must have title, '
         'paragraphs (at least two objects with narration and visual_query), and facts (array). Exactly six chapters. '
         'Prior title: ' + str(old.get('title', '')) + '\nUSER EDITED SCRIPT:\n' + text
     )
@@ -76,8 +76,9 @@ def apply_edited_draft(job, cfg, text):
         if not isinstance(chapters, list):
             return False
         return _outline_ok({'title': d.get('title'), 'description': d.get('description'),
+                            'keywords': d.get('keywords'), 'tags': d.get('tags'),
                             'chapters': [{'title': c.get('title'), 'goal': 'ok'} for c in chapters if isinstance(c, dict)]}) and \
-            len(chapters) >= 3 and all(isinstance(c, dict) and _chapter_ok({'paragraphs': c.get('paragraphs')})
+            len(chapters) == 6 and all(isinstance(c, dict) and _chapter_ok({'paragraphs': c.get('paragraphs')})
                                        for c in chapters)
     data = llm.ask_json(prompt, cfg, check=valid)
     job['draft'] = data
