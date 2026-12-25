@@ -25,6 +25,7 @@ Rules:
 - Avoid medical, financial and legal advice, politics, tragedies, accusations against real people, and anything that needs a face on screen.
 - It must be possible to illustrate the topic with generic stock footage.
 - Each topic needs a concrete, surprising angle, not a broad subject.
+- The visual_idea must fit the selected visual_type; do not label ordinary stock footage as infographic.
 
 Every topic must include visual_type (realistic, animated, or infographic). Return JSON: an object with key topics, a list of exactly 5 objects with keys: title (working title, max 70 chars), angle (one sentence), why_now (one short sentence), visual_idea (what kind of stock footage fits), source_id (number of the news item or null).
 '''
