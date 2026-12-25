@@ -716,5 +716,25 @@ class ApprovedContentRuleTests(unittest.TestCase):
         self.assertEqual(ass_colour(PALETTE['accent']), '&H00F8BD38')
 
 
+    def test_narration_word_counter_handles_scene_list_and_bounds(self):
+        import pipeline
+        data = {'scenes': [{'narration': 'One two three.'}, {'narration': 'Four five.'}]}
+        self.assertEqual(pipeline._narration_words(data), 5)
+
+    def test_llm_provider_uses_only_hardcoded_free_model_allowlist(self):
+        import pipeline
+        cfg = {'llm_providers': [{'name': 'cerebras', 'free_tier_only': True,
+                                  'key_env': 'CEREBRAS_API_KEY', 'base_url': 'https://api.cerebras.ai/v1',
+                                  'models': ['gpt-oss-120b', 'not-approved-model']}]}
+        with patch.dict(os.environ, {'CEREBRAS_API_KEY': 'test-key'}):
+            providers = pipeline.llm.active_providers(cfg)
+        self.assertEqual(providers[0]['models'], ['gpt-oss-120b'])
+
+    def test_palette_can_be_overridden_without_code_changes(self):
+        from visual_style import get_palette
+        palette = get_palette({'visual_style': {'accent': '#FF00AA'}})
+        self.assertEqual(palette['accent'], '#FF00AA')
+
+
 if __name__ == '__main__':
     unittest.main()
