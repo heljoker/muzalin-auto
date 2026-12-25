@@ -23,7 +23,8 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg):
         {'scene': i, 'visual_type': sc.get('visual_type', 'realistic'),
          'provider': a.provider if a else 'generated_graphic',
          'asset_id': a.asset_id if a else 'scene-%02d' % i,
-         'license': a.license_name if a else 'Original muzalinAI graphic'}
+         'license': a.license_name if a else 'Original muzalinAI graphic',
+         'source_url': a.url if a else ''}
         for i, (sc, a) in enumerate(zip(scenes, assets))
     ], ensure_ascii=False, indent=2), encoding='utf-8')
     # 2) Скачивание клипов параллельно: это самая долгая сетевая часть
@@ -56,7 +57,8 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg):
             (workdir / text_file).write_text('\n'.join(textwrap.wrap(visual_text, width=26)), encoding='utf-8')
             font_size = max(32, int(W * 0.045))
             overlay = 'drawbox=x=iw*0.08:y=ih*0.25:w=iw*0.84:h=ih*0.5:color=%s@0.65:t=fill,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:textfile=%s:fontcolor=%s:fontsize=%d:x=(w-text_w)/2:y=(h-text_h)/2:line_spacing=16' % (grid, text_file, ffmpeg_colour(palette['text']), font_size)
-            cmd = ['ffmpeg', '-y', '-f', 'lavfi', '-i', source, '-vf', overlay, '-t', '%.2f' % (d + 0.05)]
+            motion = ",zoompan=z='min(zoom+0.0003,1.02)':d=1:s=%dx%d:fps=30" % (W, H)
+            cmd = ['ffmpeg', '-y', '-f', 'lavfi', '-i', source, '-vf', overlay + motion, '-t', '%.2f' % (d + 0.05)]
         cmd += ['-an', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-pix_fmt', 'yuv420p', out]
         run(cmd, workdir)
         parts.append(out)
