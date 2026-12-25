@@ -64,7 +64,7 @@ def _default_state():
     return {
         'version': STATE_VERSION, 'tg_offset': 0, 'current': None, 'proposal': None, 'queue': [], 'completed': [],
         'history': [], 'offered': [], 'topic_registry': [], 'control': {'stopped': False},
-        'worker': None, 'sched_done': None, 'edit_buffer': None, 'legacy_jobs': [],
+        'worker': None, 'sched_done': None, 'edit_buffer': None, 'legacy_jobs': [], 'processed_callbacks': [],
     }
 
 
@@ -86,7 +86,7 @@ def load_state():
         if version > STATE_VERSION:
             raise ValueError('версия state.json %d новее поддерживаемой %d' % (version, STATE_VERSION))
         state.update(raw)
-        list_fields = ('queue', 'completed', 'history', 'offered', 'topic_registry', 'legacy_jobs')
+        list_fields = ('queue', 'completed', 'history', 'offered', 'topic_registry', 'legacy_jobs', 'processed_callbacks')
         for key in list_fields:
             if not isinstance(state.get(key), list):
                 raise ValueError('поле %s должно быть списком' % key)
@@ -236,22 +236,27 @@ def dispatch_worker(mode, job):
     if len(payload.encode('utf-8')) > 60000:
         raise ValueError('Данные задания слишком велики для workflow_dispatch (>60 KB)')
     branch = os.environ.get('GITHUB_REF_NAME') or 'main'
-    before = time.time()
-    gh('workflow', 'run', 'worker.yml', '--ref', branch, '-f', 'mode=' + mode, '-f', 'job_json=' + payload)
+    request_id = str(job.get('dispatch_request_id') or '')
+    if not request_id:
+        raise ValueError('Для worker не задан уникальный dispatch_request_id')
+    gh('workflow', 'run', 'worker.yml', '--ref', branch, '-f', 'mode=' + mode,
+       '-f', 'job_json=' + payload, '-f', 'request_id=' + request_id)
     deadline = time.time() + 90
+    expected_name = 'worker-' + request_id
     while time.time() < deadline:
-        p = gh('api', 'repos/{owner}/{repo}/actions/workflows/worker.yml/runs?event=workflow_dispatch&per_page=10', check=False)
+        p = gh('api', 'repos/{owner}/{repo}/actions/workflows/worker.yml/runs?event=workflow_dispatch&per_page=100', check=False)
         if p.returncode == 0:
             try:
                 runs = json.loads(p.stdout).get('workflow_runs', [])
-                matches = [r for r in runs if r.get('head_branch') == branch and
-                           _iso_epoch(r.get('created_at')) >= before - 5]
-                if matches:
-                    return max(matches, key=lambda r: r.get('run_number', 0))['id']
+                matches = [r for r in runs if r.get('head_branch') == branch and r.get('name') == expected_name]
+                if len(matches) == 1:
+                    return matches[0]['id']
+                if len(matches) > 1:
+                    raise RuntimeError('Найдено несколько worker runs с одним request_id; автоматическая привязка запрещена.')
             except (ValueError, TypeError, KeyError):
                 pass
         time.sleep(2)
-    raise RuntimeError('Worker был отправлен, но его run_id не удалось получить за 90 секунд. Проверьте Actions → worker.')
+    raise RuntimeError('Worker был отправлен, но запуск с точным request_id не найден за 90 секунд. Повторная отправка запрещена; проверьте Actions → worker.')
 
 
 def _iso_epoch(value):
