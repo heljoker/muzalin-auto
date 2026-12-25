@@ -73,7 +73,7 @@ def _script_ok(data):
 def _narration_words(data):
     scenes = data.get('scenes', []) if isinstance(data, dict) else []
     text = ' '.join(str(scene.get('narration', '')) for scene in scenes if isinstance(scene, dict))
-    return len(re.findall(r\"\\b[\\w’'-]+\\b\", text, flags=re.UNICODE))
+    return len(re.findall(r"\b[\w’'-]+\b", text, flags=re.UNICODE))
 
 
 def write_short(topic, cfg, context, feedback=None):
