@@ -10,23 +10,16 @@ news_feeds:
   - https://newatlas.com/index.rss
 news_max_age_hours: 96
 
-# --- Нейросеть: цепочка бесплатных провайдеров (OpenAI-совместимый API) ---
-# Работают только те, чей ключ добавлен в GitHub Secrets (key_env). Порядок = приоритет.
-# Используются только модели из жёсткого бесплатного allowlist в src/llm.py; автопоиск отключён.
-# daily_cap: свой предохранитель запросов в сутки (у OpenRouter лимит бесплатных моделей 50).
+# --- Нейросеть: только бесплатный OpenRouter Free Models Router ---
+# Router выбирает актуальную доступную бесплатную модель; платные варианты не запрашиваются.
+# Локальный предохранитель 40 запросов ниже лимита бесплатного тарифа OpenRouter.
 llm_providers:
-  - name: cerebras
-    base_url: https://api.cerebras.ai/v1
-    key_env: CEREBRAS_API_KEY
-    free_tier_only: true
-    daily_cap: 80
-    models: [gpt-oss-120b, qwen-3-235b-a22b-instruct-2507, llama-3.3-70b]
   - name: openrouter
     base_url: https://openrouter.ai/api/v1
     key_env: OPENROUTER_API_KEY
     daily_cap: 40
     free_tier_only: true
-    models: [openai/gpt-oss-120b:free, google/gemma-4-31b-it:free, nvidia/nemotron-3.5-lightning:free]
+    models: [openrouter/free]
 # Максимум токенов в ответе (моделям с рассуждением нужен запас)
 llm_max_tokens: 6000
 

@@ -1,6 +1,5 @@
-# Нейросеть: цепочка бесплатных провайдеров с OpenAI-совместимым API.
-# Порядок и модели задаются в config.yaml (llm_providers). Провайдер без ключа в секретах пропускается.
-# При сбое (лимит, снятая модель, мусор вместо JSON) код сам переходит к следующей модели и провайдеру.
+# Нейросеть: бесплатный OpenRouter Free Models Router с JSON-валидацией и повтором невалидного ответа.
+# Router динамически выбирает доступную бесплатную модель; платные модели не используются.
 import datetime
 import json
 import os
@@ -17,9 +16,8 @@ FENCE = chr(96) * 3
 SUFFIX = ('Return ONLY the JSON object, starting with { and ending with }. '
           'No comments, no markdown fences, no explanations.')
 FREE_MODEL_ALLOWLIST = {
-    'cerebras': frozenset({'gpt-oss-120b', 'qwen-3-235b-a22b-instruct-2507', 'llama-3.3-70b'}),
-    'openrouter': frozenset({'openai/gpt-oss-120b:free', 'google/gemma-4-31b-it:free',
-                             'nvidia/nemotron-3.5-lightning:free'}),
+    # The router selects from currently available free models; no stale pinned IDs.
+    'openrouter': frozenset({'openrouter/free'}),
 }
 
 _session = requests.Session()
@@ -119,6 +117,9 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
         _spend(p['name'])
         body = {'model': model, 'temperature': temperature, token_key: max_tokens,
                 'messages': [{'role': 'user', 'content': prompt + NL + NL + SUFFIX}]}
+        if p['name'] == 'openrouter' and model == 'openrouter/free':
+            # Router filters for models that support structured JSON output.
+            body['response_format'] = {'type': 'json_object'}
         try:
             r = _session.post(p['base'] + '/chat/completions', headers=_headers(p), json=body, timeout=180)
         except requests.RequestException as e:
@@ -161,13 +162,19 @@ def _ask_provider(p, prompt, temperature, max_tokens, check):
     # автоматический поиск мог бы выбрать платную модель и нарушить бюджет $0.
     last = 'нет разрешённых бесплатных моделей'
     for model in p.get('models') or []:
-        try:
-            return _try_model(p, model, prompt, temperature, max_tokens, check)
-        except _Skip as e:
-            last = str(e)
-            log('ИИ: %s / %s пропущена: %s' % (p['name'], model, last))
-        except _Stop as e:
-            raise RuntimeError(str(e))
+        # Re-roll malformed router completions; rate limits are handled inside _try_model.
+        attempts = 3 if p['name'] == 'openrouter' and model == 'openrouter/free' else 1
+        for attempt in range(attempts):
+            try:
+                return _try_model(p, model, prompt, temperature, max_tokens, check)
+            except _Skip as e:
+                last = str(e)
+                log('ИИ: %s / %s попытка %d/%d: %s' %
+                    (p['name'], model, attempt + 1, attempts, last))
+                if 'ответ не подошёл' not in last or attempt + 1 >= attempts:
+                    break
+            except _Stop as e:
+                raise RuntimeError(str(e))
     raise RuntimeError(last)
 
 def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None):
