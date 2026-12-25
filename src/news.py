@@ -74,7 +74,10 @@ def fetch_news(feeds, max_age_hours=96, per_feed=10):
             if not e.get('title') or not e.get('link') or e['link'] in seen:
                 continue
             d = _parse_date(e.get('date'))
-            if d and (now - d).total_seconds() > max_age_hours * 3600:
+            # Недатированные и датированные из будущего материалы не считаются свежими.
+            if d is None or d > now + datetime.timedelta(minutes=10):
+                continue
+            if (now - d).total_seconds() > max_age_hours * 3600:
                 continue
             seen.add(e['link'])
             out.append({'title': e['title'], 'link': e['link'],
