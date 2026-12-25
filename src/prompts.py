@@ -50,15 +50,20 @@ Preferred visual treatment: {visual_type}
 
 Requirements:
 - Total narration: {words_min}-{words_max} words. It will be read aloud at a normal pace and must last {min_seconds}-{max_seconds} seconds.
-- Structure: a hook in the first sentence (a surprising fact or a question, max 12 words), then 4-6 short beats that develop it, then a closing line with a payoff or a thought, then a soft invitation to follow. No clickbait lies, no filler like 'in this video'.
-- Short sentences, written for the ear. No lists, no parentheses, no emojis. Write small numbers as words, digits are fine for years.
+- The FIRST spoken word must be a compelling, topic-relevant number, written as digits or an English number word. The opening hook must begin with that number and immediately make a specific, truthful promise or reveal. The number must be verifiable or an honest count inherent to the explanation; never invent statistics for impact.
+- Use exactly one opening_hook scene, and it must be scene 1. Its first sentence starts with the number.
+- Use exactly one mid_hook scene. Its narration starts with a fresh curiosity gap, surprising consequence, challenging question or meaningful reveal. Place the start of this scene around 28-32 seconds into the spoken video; aim for roughly 70-80 spoken words before it, then let actual voice timing determine the final position.
+- Finish with exactly two scenes: audience_question followed by final_cta. The audience_question asks viewers a specific, thoughtful question connected to the topic and their everyday lives, explicitly inviting replies in the comments. The final_cta is the final spoken scene and explicitly asks viewers to like the video, subscribe to the channel, and share it with friends.
+- All other scenes use role body. Do not merge the audience question and final CTA into one scene. Do not add a sign-off after the CTA.
+- No clickbait lies, unsupported claims, filler, or generic engagement bait. The question must genuinely relate to the topic.
+- Short sentences, written for the ear. No lists, no parentheses, no emojis. Write small numbers as words except the mandatory first number, which may be digits or words.
 - {fact_rule}
 - Tech niche: do not state exact prices, benchmark numbers or release dates unless the source material above gives them; prefer how it works and why it matters. Never present rumors or leaks as facts.
 - Across the video, deliberately blend realistic footage, animated explanations and infographic-style scenes when they clarify the topic; do not force a style where it does not fit.
-- Split the narration into 7-10 scenes. Each scene has narration, visual_type (realistic, animated, or infographic), and visual_query: 2-4 English words for a visual search (concrete visible things, for example ocean waves aerial, never abstract ideas).
+- Split the narration into 7-10 scenes. Each scene has role (opening_hook, body, mid_hook, audience_question, or final_cta), narration, visual_type (realistic, animated, or infographic), and visual_query: 2-4 English words for a visual search (concrete visible things).
 - Do not mention inside the narration that the video is AI generated.
 
-Return JSON with keys: title (max 90 chars, curiosity but honest), description (2-3 sentences that naturally use the 5 SEO phrases, then an empty line, then 3-5 hashtags, the last one must be #Shorts), keywords (exactly 5 SEO keyword phrases), tags (list of 8-12 YouTube tags), scenes (list of objects with keys narration, visual_query and visual_type), fact_notes (list of strings: each factual claim used and how a human can verify it).
+Return JSON with keys: title (max 90 chars, curiosity but honest), description (2-3 sentences that naturally use the 5 SEO phrases, then an empty line, then 3-5 hashtags, the last one must be #Shorts), keywords (exactly 5 SEO keyword phrases), tags (list of 8-12 YouTube tags), scenes (list of objects with keys role, narration, visual_query and visual_type), fact_notes (list of strings: each factual claim used and how a human can verify it).
 '''
 
 # 3) Добавка, если ролик вышел не той длины
@@ -74,7 +79,7 @@ Topic: {title}
 Angle: {angle}
 Preferred visual treatment: {visual_type}
 {source_block}
-Design exactly {chapters} chapters. The first chapter is a hook that promises a payoff within the first 20 seconds. The last chapter delivers the payoff and a takeaway. Every chapter must add a new fact or a new step, with no repetition.
+Design exactly {chapters} chapters. The first spoken word of the first chapter must be a compelling, topic-relevant number (digits or an English number word), followed by a truthful hook and a concrete payoff promised within the first 20 seconds. A second distinct mid-hook must begin around 28-32 seconds of actual narration. The final chapter ends with an audience question that invites comments, followed by a separate final CTA asking viewers to like, subscribe and share with friends. Every chapter must add a new fact or step, without repetition.
 Return JSON with keys: title (max 90 chars, honest curiosity), description (3-4 sentences that naturally use the 5 SEO phrases), keywords (exactly 5 SEO keyword phrases), tags (8-12 YouTube tags), chapters (list of objects with keys title and goal; title is 2-5 words, goal is one sentence).
 '''
 
@@ -86,9 +91,10 @@ Overall visual direction: {visual_type}
 Full outline: {outline}
 This chapter: {ch_title}. Goal: {ch_goal}
 Length: about {words} words.
+Required structural roles for this chapter: {structure_rule}
 What the previous chapters already said (do not repeat it): {summary}
 {source_block}
 Across the full video, blend realistic footage, animated explanations and infographic-style scenes where they improve understanding; do not force irrelevant visuals. Rules: {fact_rule} In this tech niche never state exact prices, benchmark numbers or release dates unless the source material above gives them, and never present rumors as facts. Do not say that the video is AI generated. No filler like 'in this chapter'. Do not greet or sign off unless this is the first or the last chapter.
-Split the text into 3-5 paragraphs. Each paragraph has narration (30-70 words), visual_type (realistic, animated, or infographic), and visual_query (2-4 English words for concrete visible things).
-Return JSON with keys: paragraphs (list of objects with keys narration, visual_query and visual_type), facts (list of strings: the factual claims used and how a human can verify each), summary (one sentence about what this chapter covered).
+Split the text into 3-5 paragraphs. Each paragraph has role (opening_hook, body, mid_hook, audience_question, or final_cta), narration (30-70 words), visual_type (realistic, animated, or infographic), and visual_query (2-4 English words for concrete visible things). Use the required roles exactly once and all other paragraphs as body. The first spoken token of opening_hook must be a truthful, topic-relevant number. Position mid_hook so its actual spoken start is 28-32 seconds from the beginning of the full video; for chapter 1, make the opening paragraph about 65-70 words and begin mid_hook in the next paragraph. End the final chapter with audience_question then final_cta; the CTA must be the last spoken words.
+Return JSON with keys: paragraphs (list of objects with keys role, narration, visual_query and visual_type), facts (list of strings: the factual claims used and how a human can verify each), summary (one sentence about what this chapter covered).
 '''
