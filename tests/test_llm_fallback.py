@@ -165,7 +165,7 @@ class MultiProviderFallbackTests(unittest.TestCase):
             ({'name': 'openrouter', 'key': 'or-test', 'base': 'https://example.test/v1'},
              'openrouter/free',
              {'chat_template_kwargs': {'enable_thinking': False},
-              'reasoning': {'effort': 'low'}}),
+              'reasoning': {'effort': 'none'}}),
         ]
         for provider, model, expected_params in cases:
             with self.subTest(provider=provider['name']):
@@ -195,6 +195,30 @@ class MultiProviderFallbackTests(unittest.TestCase):
             result = llm._try_model(provider, '@cf/openai/gpt-oss-120b', 'prompt', 0.2, 12000, None)
         self.assertEqual(result, {'ok': True})
         self.assertEqual(post.call_args_list[0].kwargs['json']['response_format'], {'type': 'json_object'})
+        self.assertNotIn('response_format', post.call_args_list[1].kwargs['json'])
+
+
+    def test_invalid_reasoning_json_retries_same_model_without_reasoning(self):
+        provider = {'name': 'cloudflare', 'key': 'cf-test', 'base': 'https://example.test/v1'}
+        invalid = Mock(status_code=200)
+        invalid.json.return_value = {
+            'choices': [{'message': {'content': '{"wrong": true}'}, 'finish_reason': 'stop'}]
+        }
+        accepted = Mock(status_code=200)
+        accepted.json.return_value = {
+            'choices': [{'message': {'content': '{\"ok\": true}'}, 'finish_reason': 'stop'}]
+        }
+        with patch.object(llm, '_spent', return_value=0), patch.object(llm, '_spend'), \
+             patch.object(llm, '_record_token_usage'), \
+             patch.object(llm._session, 'post', side_effect=[invalid, accepted]) as post:
+            result = llm._try_model(
+                provider, '@cf/openai/gpt-oss-120b', 'prompt', 0.2, 12000,
+                check=lambda data: data.get('ok') is True,
+            )
+        self.assertEqual(result, {'ok': True})
+        self.assertEqual(post.call_count, 2)
+        self.assertEqual(post.call_args_list[0].kwargs['json']['reasoning_effort'], 'high')
+        self.assertNotIn('reasoning_effort', post.call_args_list[1].kwargs['json'])
         self.assertNotIn('response_format', post.call_args_list[1].kwargs['json'])
 
 
