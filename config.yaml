@@ -28,7 +28,7 @@ llm_providers:
     daily_cap: 150
     free_tier_only: true
     verify_free_models: true
-    models: [nvidia/nemotron-3.5-lightning-30b-a3b]
+    models: [nemotron-3.5-lightning-30b-a3b]
   - name: openrouter
     base_url: https://openrouter.ai/api/v1
     key_env: OPENROUTER_API_KEY
