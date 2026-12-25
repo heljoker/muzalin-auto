@@ -205,6 +205,7 @@ def _record_token_usage(provider, model, response_data):
 def _try_model(p, model, prompt, temperature, max_tokens, check):
     token_key = 'max_tokens'
     reasoning_effort = True
+    thinking_enabled = True
     json_mode = True
     for _ in range(3):
         cap = p.get('daily_cap')
@@ -215,11 +216,11 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
                 'messages': [{'role': 'user', 'content': prompt + NL + NL + SUFFIX}]}
         # Reasoning models otherwise spend the entire completion budget thinking and return no JSON.
         # Cloudflare GPT-OSS supports the OpenAI reasoning_effort control.
-        if p['name'] == 'cloudflare':
+        if p['name'] == 'cloudflare' and reasoning_effort:
             body['reasoning_effort'] = 'high'
         # Nemotron 3.5 defaults to thinking=True; its model card documents this
         # chat-template switch for direct-answer workloads.
-        if p['name'] == 'requesty':
+        if p['name'] == 'requesty' and thinking_enabled:
             body['chat_template_kwargs'] = {'enable_thinking': True}
         if p['name'] == 'openrouter':
             body['chat_template_kwargs'] = {'enable_thinking': False}
@@ -255,6 +256,9 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
             continue
         if code == 400 and reasoning_effort and 'reasoning' in r.text.lower():
             reasoning_effort = False
+            continue
+        if code == 400 and thinking_enabled and ('chat_template_kwargs' in r.text.lower() or 'enable_thinking' in r.text.lower()):
+            thinking_enabled = False
             continue
         if code != 200:
             raise _Skip('HTTP %d: %s' % (code, r.text[:150]))
