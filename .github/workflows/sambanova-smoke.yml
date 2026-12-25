@@ -48,7 +48,7 @@ jobs:
           def safe_detail(raw):
               text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else str(raw)
               text = text.replace(key, "[REDACTED]")
-              text = re.sub(r"(?i)(bearer\\s+)[^\\s,\\\"]+", r"\\1[REDACTED]", text)
+              text = re.sub(r"(?i)(bearer\s+)[^\s,\\"]+", r"\1[REDACTED]", text)
               try:
                   data = json.loads(text)
                   if isinstance(data, dict):
@@ -58,7 +58,7 @@ jobs:
                       text = str(detail)
               except (ValueError, TypeError):
                   pass
-              return text[:600].replace("\\n", " ")
+              return text[:600].replace("\n", " ")
 
           try:
               with urllib.request.urlopen(request, timeout=60) as response:
