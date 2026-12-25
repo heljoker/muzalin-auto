@@ -54,6 +54,7 @@ Requirements:
 - Short sentences, written for the ear. No lists, no parentheses, no emojis. Write small numbers as words, digits are fine for years.
 - {fact_rule}
 - Tech niche: do not state exact prices, benchmark numbers or release dates unless the source material above gives them; prefer how it works and why it matters. Never present rumors or leaks as facts.
+- Across the video, deliberately blend realistic footage, animated explanations and infographic-style scenes when they clarify the topic; do not force a style where it does not fit.
 - Split the narration into 7-10 scenes. Each scene has narration, visual_type (realistic, animated, or infographic), and visual_query: 2-4 English words for a visual search (concrete visible things, for example ocean waves aerial, never abstract ideas).
 - Do not mention inside the narration that the video is AI generated.
 
@@ -87,7 +88,7 @@ This chapter: {ch_title}. Goal: {ch_goal}
 Length: about {words} words.
 What the previous chapters already said (do not repeat it): {summary}
 {source_block}
-Rules: {fact_rule} In this tech niche never state exact prices, benchmark numbers or release dates unless the source material above gives them, and never present rumors as facts. Do not say that the video is AI generated. No filler like 'in this chapter'. Do not greet or sign off unless this is the first or the last chapter.
+Across the full video, blend realistic footage, animated explanations and infographic-style scenes where they improve understanding; do not force irrelevant visuals. Rules: {fact_rule} In this tech niche never state exact prices, benchmark numbers or release dates unless the source material above gives them, and never present rumors as facts. Do not say that the video is AI generated. No filler like 'in this chapter'. Do not greet or sign off unless this is the first or the last chapter.
 Split the text into 3-5 paragraphs. Each paragraph has narration (30-70 words), visual_type (realistic, animated, or infographic), and visual_query (2-4 English words for concrete visible things).
 Return JSON with keys: paragraphs (list of objects with keys narration, visual_query and visual_type), facts (list of strings: the factual claims used and how a human can verify each), summary (one sentence about what this chapter covered).
 '''
