@@ -417,17 +417,17 @@ def merge_worker_usage(artifact_dir, baseline=None, run_id=None):
                         target[field] = target.get(field, 0) + max(0, int(value))
         def merge_numeric_map(field):
             merged_map = {}
+            def add_nested(target, source):
+                for key, value in source.items():
+                    if isinstance(value, dict):
+                        child = target.setdefault(key, {})
+                        if isinstance(child, dict):
+                            add_nested(child, value)
+                    elif isinstance(value, (int, float)):
+                        target[key] = target.get(key, 0) + max(0, int(value))
             for source in (current.get(field, {}), incoming.get(field, {})):
-                if not isinstance(source, dict):
-                    continue
-                for key, values in source.items():
-                    if isinstance(values, dict):
-                        target = merged_map.setdefault(key, {})
-                        for subkey, value in values.items():
-                            if isinstance(value, (int, float)):
-                                target[subkey] = target.get(subkey, 0) + max(0, int(value))
-                    elif isinstance(values, (int, float)):
-                        merged_map[key] = merged_map.get(key, 0) + max(0, int(values))
+                if isinstance(source, dict):
+                    add_nested(merged_map, source)
             return merged_map
         merged = {'date': today, 'n': {}, 'token_usage': merged_tokens,
                   'token_usage_by_stage': merge_numeric_map('token_usage_by_stage'),
