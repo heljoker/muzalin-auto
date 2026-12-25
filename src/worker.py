@@ -79,7 +79,8 @@ def main():
         _remove_heavy_files(out, mode)
     except Exception as exc:
         failure = {'ok': False, 'mode': mode, 'job_id': job.get('id'),
-                   'error': repr(exc), 'traceback': traceback.format_exc()[-12000:]}
+                   'failed_stage': common.current_stage(), 'error': repr(exc),
+                   'traceback': traceback.format_exc()[-12000:]}
         (out / 'result.json').write_text(json.dumps(failure, ensure_ascii=False, indent=2), encoding='utf-8')
         _copy_usage(out)
         _remove_heavy_files(out, 'failed')
