@@ -16,11 +16,11 @@ USAGE_FILE = ROOT / 'usage.json'
 FENCE = chr(96) * 3
 SUFFIX = ('Return ONLY the JSON object, starting with { and ending with }. '
           'No comments, no markdown fences, no explanations.')
-# Какие модели предпочитать при автопоиске (раньше в списке = лучше)
-PREFER = ('gpt-oss-120b', 'llama-3.3-70b', 'llama3.3-70b', 'qwen3', 'qwen-3', 'mistral-large', 'gemma',
-          'mistral-small', 'deepseek', 'llama')
-SKIP_WORDS = ('embed', 'whisper', 'tts', 'guard', 'moderation', 'vision', 'image', 'ocr', 'rerank',
-              'transcribe', 'audio', 'safeguard', 'code')
+FREE_MODEL_ALLOWLIST = {
+    'cerebras': frozenset({'gpt-oss-120b', 'qwen-3-235b-a22b-instruct-2507', 'llama-3.3-70b'}),
+    'openrouter': frozenset({'openai/gpt-oss-120b:free', 'google/gemma-4-31b-it:free',
+                             'nvidia/nemotron-3.5-lightning:free'}),
+}
 
 _session = requests.Session()
 _blocked = {}      # провайдер -> время (unix), до которого его не трогаем
@@ -82,19 +82,24 @@ def _spend(name):
 # ---------- провайдеры ----------
 
 def _expand(s):
-    # ${CLOUDFLARE_ACCOUNT_ID} в адресе заменяется значением секрета
+    # Подстановка переменных окружения в URL провайдера
     return string.Template(s or '').safe_substitute(os.environ)
 
 def active_providers(cfg):
     out = []
     for p in cfg.get('llm_providers') or []:
+        if p.get('free_tier_only') is not True or p.get('name') not in FREE_MODEL_ALLOWLIST:
+            continue
         key = os.environ.get(p.get('key_env', ''))
         if not key:
             continue
         base = _expand(p.get('base_url', '')).rstrip('/')
         if '${' in base or not base:
             continue    # не хватает секрета для адреса (например, id аккаунта Cloudflare)
-        out.append(dict(p, key=key, base=base))
+        models = [m for m in (p.get('models') or []) if isinstance(m, str) and m in FREE_MODEL_ALLOWLIST[p['name']]]
+        if not models:
+            continue
+        out.append(dict(p, models=models, key=key, base=base))
     return out
 
 def _headers(p):
@@ -103,32 +108,6 @@ def _headers(p):
         h.update({'HTTP-Referer': 'https://github.com', 'X-Title': 'muzalinAI'})
     return h
 
-def discover_models(p, exclude, limit=4):
-    # Запасной вариант: спросить у провайдера список моделей и выбрать подходящие текстовые
-    r = _session.get(p['base'] + '/models', headers=_headers(p), timeout=30)
-    r.raise_for_status()
-    data = r.json()
-    items = data.get('data') if isinstance(data, dict) else data
-    ids = []
-    for m in items or []:
-        mid = m.get('id') if isinstance(m, dict) else str(m)
-        if not mid or mid in exclude:
-            continue
-        low = mid.lower()
-        if any(w in low for w in SKIP_WORDS):
-            continue
-        if p['name'] == 'openrouter' and not mid.endswith(':free'):
-            continue
-        ids.append(mid)
-
-    def rank(mid):
-        low = mid.lower()
-        for i, w in enumerate(PREFER):
-            if w in low:
-                return i
-        return len(PREFER)
-    ids.sort(key=rank)
-    return ids[:limit]
 
 def _try_model(p, model, prompt, temperature, max_tokens, check):
     # Возвращает JSON при успехе; бросает _Skip (следующая модель) или _Stop (провайдера пропустить)
@@ -178,25 +157,10 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
     raise _Skip('повторные лимиты 429')
 
 def _ask_provider(p, prompt, temperature, max_tokens, check):
-    configured = list(p.get('models') or [])
-    queue, tried, discovered = list(configured), set(), False
-    last = 'нет моделей'
-    while True:
-        if not queue:
-            if discovered:
-                break
-            discovered = True
-            try:
-                queue = [m for m in discover_models(p, set(configured)) if m not in tried]
-                log('ИИ: %s, найдены модели:' % p['name'], queue)
-            except Exception as e:
-                last = 'каталог моделей недоступен: ' + repr(e)[:120]
-            if not queue:
-                break
-        model = queue.pop(0)
-        if model in tried:
-            continue
-        tried.add(model)
+    # Только явно заданные модели бесплатного тарифа. Каталог моделей не опрашиваем:
+    # автоматический поиск мог бы выбрать платную модель и нарушить бюджет $0.
+    last = 'нет разрешённых бесплатных моделей'
+    for model in p.get('models') or []:
         try:
             return _try_model(p, model, prompt, temperature, max_tokens, check)
         except _Skip as e:

@@ -12,25 +12,20 @@ news_max_age_hours: 96
 
 # --- Нейросеть: цепочка бесплатных провайдеров (OpenAI-совместимый API) ---
 # Работают только те, чей ключ добавлен в GitHub Secrets (key_env). Порядок = приоритет.
-# Если указанных моделей уже нет, код сам запросит у провайдера список и подберёт замену.
+# Используются только модели из жёсткого бесплатного allowlist в src/llm.py; автопоиск отключён.
 # daily_cap: свой предохранитель запросов в сутки (у OpenRouter лимит бесплатных моделей 50).
 llm_providers:
   - name: cerebras
     base_url: https://api.cerebras.ai/v1
     key_env: CEREBRAS_API_KEY
+    free_tier_only: true
+    daily_cap: 80
     models: [gpt-oss-120b, qwen-3-235b-a22b-instruct-2507, llama-3.3-70b]
-  - name: mistral
-    base_url: https://api.mistral.ai/v1
-    key_env: MISTRAL_API_KEY
-    models: [mistral-large-latest, mistral-small-latest]
-  - name: cloudflare
-    base_url: https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1
-    key_env: CLOUDFLARE_API_TOKEN
-    models: ['@cf/openai/gpt-oss-120b', '@cf/meta/llama-3.3-70b-instruct-fp8-fast']
   - name: openrouter
     base_url: https://openrouter.ai/api/v1
     key_env: OPENROUTER_API_KEY
     daily_cap: 40
+    free_tier_only: true
     models: [openai/gpt-oss-120b:free, google/gemma-4-31b-it:free, nvidia/nemotron-3.5-lightning:free]
 # Максимум токенов в ответе (моделям с рассуждением нужен запас)
 llm_max_tokens: 6000
@@ -71,15 +66,33 @@ short:
   width: 1080
   height: 1920
   min_seconds: 62
-  max_seconds: 75
-  words_min: 150
-  words_max: 175
+  max_seconds: 90
+  words_min: 155
+  words_max: 195
   font_size: 78
   margin_v: 560
 long:
   width: 1920
   height: 1080
   chapters: 6
+  min_seconds: 360
+  max_seconds: 600
   words_per_chapter: 200
   font_size: 54
   margin_v: 70
+
+# Предварительная визуальная система; дополнительный фирменный акцент выберем отдельно.
+visual_style:
+  background: '#101827'
+  surface: '#24344B'
+  accent: '#38BDF8'
+  text: '#F3F6FB'
+  muted: '#94A3B8'
+  scene_types: [realistic, animated, infographic]
+
+# AI video API подключается только после подтверждения бесплатности и лицензии.
+video_sources:
+  ai_provider_enabled: false
+  ai_provider: ''
+  stock_provider: pixabay
+  graphic_fallback: true

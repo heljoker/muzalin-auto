@@ -94,7 +94,7 @@ def _remove_heavy_files(out, mode='render'):
     if mode == 'voice':
         keep.update({'audio_manifest.json', 'narration.mp3'})
     elif mode in ('render', 'failed'):
-        keep.add('preview.mp4')
+        keep.update({'preview.mp4', 'asset_manifest.json'})
     for item in list(out.iterdir()):
         if item.name in keep or (mode == 'voice' and item.is_file() and item.name.startswith('a') and item.suffix == '.mp3'):
             continue
@@ -106,18 +106,21 @@ def _remove_heavy_files(out, mode='render'):
 
 def _script_text(job):
     d = job.get('draft') or {}
-    lines = ['TITLE: ' + str(d.get('title', ''))]
+    lines = ['TITLE: ' + str(d.get('title', '')), 'DESCRIPTION: ' + str(d.get('description', '')),
+             'SEO KEYWORDS: ' + ', '.join(str(x) for x in d.get('keywords', [])),
+             'YOUTUBE TAGS: ' + ', '.join(str(x) for x in d.get('tags', []))]
     if job.get('kind') == 'long':
         for ch in d.get('chapters', []):
             lines += ['', '## ' + str(ch.get('title', ''))]
             for paragraph in ch.get('paragraphs', []):
-                lines += [str(paragraph.get('narration', '')), 'VISUAL: ' + str(paragraph.get('visual_query', ''))]
+                lines += [str(paragraph.get('narration', '')), 'VISUAL TYPE: ' + str(paragraph.get('visual_type', 'realistic')),
+                          'VISUAL: ' + str(paragraph.get('visual_query', ''))]
             if ch.get('facts'):
                 lines += ['FACTS TO VERIFY:'] + ['- ' + str(x) for x in ch['facts']]
     else:
-        lines += ['', str(d.get('description', '')), '']
         for i, scene in enumerate(d.get('scenes', []), 1):
             lines += ['', 'SCENE %d' % i, str(scene.get('narration', '')),
+                      'VISUAL TYPE: ' + str(scene.get('visual_type', 'realistic')),
                       'VISUAL: ' + str(scene.get('visual_query', ''))]
     return '\n'.join(lines)
 

@@ -16,8 +16,9 @@ from common import NL
 
 def _topics_ok(data):
     items = data.get('topics') if isinstance(data, dict) else data
-    return (isinstance(items, list) and len(items) >= 1 and
-            all(isinstance(t, dict) and t.get('title') and t.get('angle') for t in items))
+    return (isinstance(items, list) and len(items) == 5 and
+            all(isinstance(t, dict) and t.get('title') and t.get('angle') and t.get('visual_idea')
+                and t.get('visual_type', 'realistic') in ('realistic', 'animated', 'infographic') for t in items))
 
 
 def _gather_trends(cfg):
@@ -43,18 +44,26 @@ def _gather_news(cfg):
 
 
 def _attach_source(topic, items):
+    if not isinstance(topic, dict):
+        return None
     sid = topic.get('source_id')
+    if sid is None:
+        topic.pop('source_id', None)
+        topic['kind'] = 'evergreen'
+        return topic
+    if isinstance(sid, bool):
+        return None
     try:
         sid = int(sid)
     except (TypeError, ValueError):
-        sid = 0
-    if 1 <= sid <= len(items):
-        it = items[sid - 1]
-        topic.update({'kind': 'news', 'source_url': it['link'], 'source_title': it['title'],
-                      'source_summary': it['summary']})
+        return None
+    if sid < 1 or sid > len(items):
+        return None
+    it = items[sid - 1]
+    topic.update({'kind': 'news', 'source_url': it['link'], 'source_title': it['title'],
+                  'source_summary': it['summary'], 'source_date': it['date']})
     topic.pop('source_id', None)
     return topic
-
 
 def _normalise(value):
     value = unicodedata.normalize('NFKD', str(value or '').casefold())
@@ -187,31 +196,35 @@ def offer_topics(kind, cfg, state):
     items = _gather_news(cfg)
     registry = _registry(state)
     blocked = [x for x in registry if x.get('status') in ('used', 'rejected')]
-    history_titles = [x.get('title', '') for x in blocked]
-    prompt = prompts.TOPICS.format(
-        channel=cfg['channel_name'], niche=cfg['niche'],
-        format_block=prompts.FORMAT_LONG if kind == 'long' else prompts.FORMAT_SHORT,
-        trending=_gather_trends(cfg), news=news.format_for_prompt(items) or 'none available',
-        history=NL.join(history_titles[-60:]) or 'none yet')
-    data = llm.ask_json(prompt, cfg, check=_topics_ok)
-    raw = data['topics'] if isinstance(data, dict) else data
-    topics = [_attach_source(t, items) for t in raw[:5]]
-    # Exact/fuzzy checks first, semantic model check second. Never silently fall back to unchecked topics.
-    fuzzy = [t for t in topics if not _is_fuzzy_duplicate(t, blocked)]
-    semantic_dupes = _semantic_duplicates(fuzzy, blocked, cfg)
-    filtered = [t for i, t in enumerate(fuzzy) if i not in semantic_dupes]
-    # Also remove duplicates generated within this same batch.
     unique = []
-    for topic in filtered:
-        if not _is_fuzzy_duplicate(topic, unique):
-            unique.append(topic)
-    if not unique:
-        tg.send('Новых тем без повторов не найдено. Запросите темы позже: история использованных и отклонённых тем сохранена.')
+    # До трёх ограниченных попыток добираем ровно пять тем после всех фильтров.
+    for attempt in range(3):
+        working_blocked = blocked + unique
+        history_titles = [x.get('title', '') if isinstance(x, dict) else str(x) for x in working_blocked]
+        prompt = prompts.TOPICS.format(
+            channel=cfg['channel_name'], niche=cfg['niche'],
+            format_block=prompts.FORMAT_LONG if kind == 'long' else prompts.FORMAT_SHORT,
+            trending=_gather_trends(cfg), news=news.format_for_prompt(items) or 'none available',
+            history=NL.join(history_titles[-100:]) or 'none yet')
+        data = llm.ask_json(prompt, cfg, check=_topics_ok)
+        raw = data['topics'] if isinstance(data, dict) else data
+        attached = [_attach_source(dict(t), items) for t in raw]
+        attached = [t for t in attached if t is not None]
+        fuzzy = [t for t in attached if not _is_fuzzy_duplicate(t, working_blocked)]
+        semantic_dupes = _semantic_duplicates(fuzzy, working_blocked, cfg)
+        for i, topic in enumerate(fuzzy):
+            if i not in semantic_dupes and not _is_fuzzy_duplicate(topic, unique):
+                unique.append(topic)
+                if len(unique) == 5:
+                    break
+        if len(unique) == 5:
+            break
+    if len(unique) != 5:
+        tg.send('Не удалось собрать пять новых тем, прошедших проверку источников и повторов. Неполный список не отправлен; попробуйте позже.')
         return False
     proposal_id = uuid.uuid4().hex[:12]
     state['proposal'] = {'id': proposal_id, 'kind': kind, 'topics': unique, 'selected': [],
                          'resolved': [], 'created': time.time()}
-    # Keep legacy offered list for backward compatibility, without truncation.
     state.setdefault('offered', []).extend(t['title'] for t in unique)
     lines = ['Выберите темы и отметьте действие для выбранных:', '']
     for i, topic in enumerate(unique):
@@ -219,7 +232,6 @@ def offer_topics(kind, cfg, state):
         lines.append('%d. %s%s\n   %s' % (i + 1, topic['title'], mark, topic['angle']))
     tg.send(NL.join(lines), _proposal_buttons(state['proposal']))
     return True
-
 
 def scheduled_kind(cfg, state, now=None):
     now = now or datetime.datetime.now(datetime.timezone.utc)

@@ -10,16 +10,24 @@ import tts
 import yt
 from common import NL, WORK
 from pipeline import ensure_ffmpeg, news_context
+from visual_style import get_palette
 
 
 def _outline_ok(d):
     return (isinstance(d, dict) and d.get('title') and d.get('description') and isinstance(d.get('chapters'), list)
-            and len(d['chapters']) >= 3 and all(isinstance(c, dict) and c.get('title') and c.get('goal') for c in d['chapters']))
+            and len(d['chapters']) == 6 and isinstance(d.get('keywords'), list) and len(d['keywords']) == 5
+            and all(isinstance(x, str) and x.strip() for x in d['keywords'])
+            and len({x.strip().casefold() for x in d['keywords']}) == 5
+            and isinstance(d.get('tags'), list) and 8 <= len(d['tags']) <= 12
+            and all(isinstance(x, str) and x.strip() for x in d['tags'])
+            and len({x.strip().casefold() for x in d['tags']}) == len(d['tags'])
+            and all(isinstance(c, dict) and c.get('title') and c.get('goal') for c in d['chapters']))
 
 
 def _chapter_ok(d):
-    return (isinstance(d, dict) and isinstance(d.get('paragraphs'), list) and len(d['paragraphs']) >= 2
-            and all(isinstance(p, dict) and p.get('narration') and p.get('visual_query') for p in d['paragraphs']))
+    return (isinstance(d, dict) and isinstance(d.get('paragraphs'), list) and 3 <= len(d['paragraphs']) <= 5
+            and all(isinstance(p, dict) and p.get('narration') and p.get('visual_query')
+                        and p.get('visual_type', 'realistic') in ('realistic', 'animated', 'infographic') for p in d['paragraphs']))
 
 
 def _draft_text(draft):
@@ -39,12 +47,13 @@ def create_draft(job, cfg):
     source_block, fact_rule = news_context(topic)
     outline = llm.ask_json(prompts.LONG_OUTLINE.format(
         channel=cfg['channel_name'], niche=cfg['niche'], title=topic['title'],
-        angle=topic['angle'], chapters=L['chapters'], source_block=source_block), cfg, check=_outline_ok)
+        angle=topic['angle'], visual_type=topic.get('visual_type', 'realistic'), chapters=L['chapters'], source_block=source_block), cfg, check=_outline_ok)
     outline_text = json.dumps(outline['chapters'], ensure_ascii=False)
     chapters, summary = [], 'nothing yet'
     for i, ch in enumerate(outline['chapters']):
         data = llm.ask_json(prompts.LONG_CHAPTER.format(
             index=i + 1, channel=cfg['channel_name'], niche=cfg['niche'], title=outline['title'],
+            visual_type=topic.get('visual_type', 'realistic'),
             outline=outline_text, ch_title=ch['title'], ch_goal=ch['goal'],
             words=L['words_per_chapter'], summary=summary, source_block=source_block, fact_rule=fact_rule),
             cfg, check=_chapter_ok)
@@ -54,7 +63,7 @@ def create_draft(job, cfg):
     if src_url:
         outline['description'] = outline['description'] + NL + NL + 'Source: ' + src_url
     job['draft'] = {'title': outline['title'], 'description': outline['description'],
-                    'tags': outline.get('tags', []), 'chapters': chapters}
+                    'keywords': outline.get('keywords', []), 'tags': outline.get('tags', []), 'chapters': chapters}
     job['fact_notes'] = [str(f) for ch in chapters for f in ch.get('facts', [])]
     return job
 
@@ -63,8 +72,8 @@ def apply_edited_draft(job, cfg, text):
     old = job.get('draft') or {}
     prompt = (
         'Convert the user-edited complete long-form video script into JSON. Preserve wording and meaning. '
-        'Do not add unsupported facts. Return title, description, tags, chapters. Each chapter must have title, '
-        'paragraphs (at least two objects with narration and visual_query), and facts (array). At least three chapters. '
+        'Do not add unsupported facts. Return title, description, keywords (exactly 5 SEO phrases), tags (8-12 YouTube tags), chapters. Each chapter must have title, '
+        'paragraphs (3-5 objects with narration, visual_query and visual_type), and facts (array). Exactly six chapters. '
         'Prior title: ' + str(old.get('title', '')) + '\nUSER EDITED SCRIPT:\n' + text
     )
     def valid(d):
@@ -72,8 +81,9 @@ def apply_edited_draft(job, cfg, text):
         if not isinstance(chapters, list):
             return False
         return _outline_ok({'title': d.get('title'), 'description': d.get('description'),
+                            'keywords': d.get('keywords'), 'tags': d.get('tags'),
                             'chapters': [{'title': c.get('title'), 'goal': 'ok'} for c in chapters if isinstance(c, dict)]}) and \
-            len(chapters) >= 3 and all(isinstance(c, dict) and _chapter_ok({'paragraphs': c.get('paragraphs')})
+            len(chapters) == 6 and all(isinstance(c, dict) and _chapter_ok({'paragraphs': c.get('paragraphs')})
                                        for c in chapters)
     data = llm.ask_json(prompt, cfg, check=valid)
     job['draft'] = data
@@ -87,10 +97,14 @@ def _mmss(x):
 
 def prepare_voice(job, cfg, output_dir):
     ensure_ffmpeg()
+    L = cfg['long']
     out = output_dir
     out.mkdir(parents=True, exist_ok=True)
     scenes = [p for ch in job['draft']['chapters'] for p in ch['paragraphs']]
     audio = tts.synth_scenes(scenes, cfg, out)
+    duration = sum(audio['durs'])
+    if not (int(L.get('min_seconds', 360)) <= duration <= int(L.get('max_seconds', 600))):
+        raise RuntimeError('Длительность озвучки длинного видео вне диапазона 6–10 минут: %.1f сек. Исправьте сценарий до рендера.' % duration)
     tts.save_manifest(audio, out / 'audio_manifest.json')
     return {'audio_seconds': round(sum(audio['durs']), 2), 'scenes': len(audio['durs'])}
 
@@ -122,17 +136,19 @@ def render_draft(job, cfg, output_dir=None):
         cum.append(cum[-1] + x)
     chapter_lines = [_mmss(cum[idx]) + ' ' + title for idx, title in marks]
     description = d['description'] + NL + NL + NL.join(chapter_lines)
-    subs.build_ass(audio['words'], out / 'subs.ass', L['width'], L['height'], L['font_size'], L['margin_v'], group=5)
+    subs.build_ass(audio['words'], out / 'subs.ass', L['width'], L['height'], L['font_size'], L['margin_v'], group=5, keywords=d.get('keywords', []), palette=get_palette(cfg))
     final = build.build_video(scenes, durs, out, L, 'landscape', cfg)
     from pipeline import verify_video
-    verified_duration = verify_video(final, expected_width=L['width'], expected_height=L['height'], min_fps=29.5)
+    verified_duration = verify_video(final, min_seconds=L.get('min_seconds', 360), max_seconds=L.get('max_seconds', 600), expected_width=L['width'], expected_height=L['height'], min_fps=29.5)
     preview = build.make_preview(out, 480)
-    script = {'title': d['title'], 'tags': d.get('tags', []), 'description': description}
+    script = {'title': d['title'], 'keywords': d.get('keywords', []), 'tags': d.get('tags', []), 'description': description}
     video_id = yt.upload(final, script, cfg, long_description=description, job_id=job.get('id'), receipt_path=out / 'upload_receipt.json', duration_seconds=verified_duration)
+    asset_manifest = json.loads((out / 'asset_manifest.json').read_text(encoding='utf-8')) if (out / 'asset_manifest.json').exists() else []
     return {'video_id': video_id, 'title': d['title'], 'description': description,
             'seconds': round(verified_duration), 'kind': 'long', 'preview_path': str(preview),
-            'warning': '' if 330 <= total <= 720 else 'Длина вне диапазона 6–12 минут.',
-            'fact_notes': job.get('fact_notes', []), 'source_url': job['topic'].get('source_url', '')}
+            'warning': '',
+            'fact_notes': job.get('fact_notes', []), 'source_url': job['topic'].get('source_url', ''),
+            'assets': asset_manifest}
 
 
 def render(job, cfg, insert_text=''):
