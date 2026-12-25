@@ -166,6 +166,7 @@ def _requesty_free_models(p):
 def _try_model(p, model, prompt, temperature, max_tokens, check):
     token_key = 'max_tokens'
     reasoning_effort = True
+    json_mode = True
     for _ in range(3):
         cap = p.get('daily_cap')
         if cap and _spent(p['name']) >= cap:
@@ -183,7 +184,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
             body['chat_template_kwargs'] = {'enable_thinking': False}
         if p['name'] == 'openrouter' and reasoning_effort:
             body['reasoning'] = {'effort': 'low'}
-        if p['name'] == 'openrouter' and model == 'openrouter/free':
+        if json_mode:
             body['response_format'] = {'type': 'json_object'}
         try:
             r = _session.post(p['base'] + '/chat/completions',
@@ -207,6 +208,9 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
             raise _Stop('HTTP %d: проверьте ключ и разрешения. %s' % (code, r.text[:120]))
         if code == 400 and token_key == 'max_tokens' and 'max_completion_tokens' in r.text:
             token_key = 'max_completion_tokens'
+            continue
+        if code == 400 and json_mode and ('response_format' in r.text.lower() or 'json_object' in r.text.lower()):
+            json_mode = False
             continue
         if code == 400 and reasoning_effort and 'reasoning' in r.text.lower():
             reasoning_effort = False
@@ -267,7 +271,7 @@ def _ask_provider(p, prompt, temperature, max_tokens, check):
 
 
 def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None):
-    max_tokens = max_tokens or int(cfg.get('llm_max_tokens', 6000))
+    max_tokens = max_tokens or int(cfg.get('llm_max_tokens', 12000))
     providers = active_providers(cfg)
     if not providers:
         raise RuntimeError('Не найден ни один ключ ИИ. Добавьте в Secrets хотя бы один из: '
