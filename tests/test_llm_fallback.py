@@ -247,6 +247,7 @@ class MultiProviderFallbackTests(unittest.TestCase):
         self.assertNotIn('reasoning_effort', second)
         self.assertIn('missing required key: ok', second['messages'][0]['content'])
         self.assertIn('CORRECTION REQUIRED', second['messages'][0]['content'])
+        self.assertIn('wrong', second['messages'][0]['content'])
 
     def test_nonempty_truncated_response_is_rejected_and_repaired(self):
         provider = {'name': 'openrouter', 'key': 'or-test', 'base': 'https://example.test/v1'}
