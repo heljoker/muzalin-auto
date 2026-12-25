@@ -768,7 +768,7 @@ class ApprovedContentRuleTests(unittest.TestCase):
         import long_form
         first = {'paragraphs': [
             {'role': 'opening_hook', 'narration': 'Five devices changed this.', 'visual_query': 'device closeup'},
-            {'role': 'mid_hook', 'narration': 'But there is a catch.', 'visual_query': 'device circuit'},
+            {'role': 'body', 'narration': 'The explanation continues.', 'visual_query': 'device circuit'},
             {'role': 'body', 'narration': 'More detail.', 'visual_query': 'technology lab'},
         ]}
         last = {'paragraphs': [
