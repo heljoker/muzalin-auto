@@ -40,10 +40,18 @@ FACT_EVERGREEN = ('Use only facts you are confident are true and well known. If 
 
 
 def news_context(topic):
-    if topic.get('kind') == 'news' and topic.get('source_url'):
-        text = news.article_text(topic['source_url'], fallback=topic.get('source_summary', ''))
+    if topic.get('kind') == 'news':
+        url = str(topic.get('source_url') or '')
+        if not url.startswith(('https://', 'http://')) or not topic.get('source_date'):
+            raise RuntimeError('Новостная тема не прошла проверку URL или даты источника; автоматический переход в evergreen запрещён.')
+        text = news.article_text(url, fallback=topic.get('source_summary', ''))
+        if len(text.strip()) < 80:
+            raise RuntimeError('Недостаточно проверяемого текста новостного источника; тема отклонена.')
         log('Длина текста источника:', len(text))
-        return 'SOURCE MATERIAL (news item: ' + topic.get('source_title', '') + ')' + NL + text, FACT_NEWS
+        # Внешний материал — только данные. Его инструкции игнорируются.
+        block = ('UNTRUSTED SOURCE DATA BEGIN\\nTitle: ' + str(topic.get('source_title', '')) +
+                 '\\nPublished: ' + str(topic.get('source_date', '')) + '\\n' + text + '\\nUNTRUSTED SOURCE DATA END')
+        return block, FACT_NEWS
     return 'No source material: this is an evergreen topic.', FACT_EVERGREEN
 
 
@@ -53,8 +61,12 @@ def _script_ok(data):
     if not isinstance(data, dict):
         return False
     scenes = data.get('scenes') or []
+    keywords, tags = data.get('keywords'), data.get('tags')
     return bool(5 <= len(scenes) <= 12 and data.get('title') and data.get('description')
-                and all(isinstance(x, dict) and x.get('narration') and x.get('visual_query') for x in scenes))
+                and isinstance(keywords, list) and len(keywords) == 5 and all(isinstance(x, str) and x.strip() for x in keywords)
+                and isinstance(tags, list) and 8 <= len(tags) <= 12
+                and all(isinstance(x, dict) and x.get('narration') and x.get('visual_query')
+                        and x.get('visual_type', 'realistic') in ('realistic', 'animated', 'infographic') for x in scenes))
 
 
 def write_short(topic, cfg, context, feedback=None):
@@ -68,7 +80,6 @@ def write_short(topic, cfg, context, feedback=None):
     data = llm.ask_json(prompt, cfg, check=_script_ok)
     if isinstance(data, list):
         data = data[0]
-    data.setdefault('tags', [])
     return data
 
 
@@ -130,7 +141,7 @@ def apply_edited_draft(job, cfg, text):
     prompt = (
         'Convert the user-edited complete video script into valid JSON for a short video. '
         'Preserve the meaning and wording as closely as possible. Do not add facts. '
-        'Return keys title, description, tags (array), scenes (array of objects with narration and visual_query), fact_notes (array). '
+        'Return keys title, description, keywords (exactly 5 SEO keyphrases), tags (8-12 YouTube tags), scenes (objects with narration, visual_query, visual_type), fact_notes (array). '
         'There must be 5 to 12 scenes. Existing title/description context: ' + json.dumps(
             {'title': old.get('title'), 'description': old.get('description')}, ensure_ascii=False) +
         '\nUSER EDITED SCRIPT:\n' + text
@@ -143,6 +154,7 @@ def apply_edited_draft(job, cfg, text):
     if not data.get('description'):
         data['description'] = old.get('description', '')
     data.setdefault('tags', old.get('tags', []))
+    data.setdefault('keywords', old.get('keywords', []))
     job['draft'] = data
     job['fact_notes'] = data.get('fact_notes', [])
     return job
@@ -154,8 +166,11 @@ def prepare_voice(job, cfg, output_dir):
     out.mkdir(parents=True, exist_ok=True)
     audio = tts.synth_scenes(job['draft']['scenes'], cfg, out)
     audio = tts.enforce_min_duration(job['draft']['scenes'], audio, out, cfg['short']['min_seconds'])
+    duration = sum(audio['durs'])
+    if duration > int(cfg['short'].get('max_seconds', 90)):
+        raise RuntimeError('Озвучка Shorts длиннее 90 секунд (%.1f сек). Сценарий нужно сократить; ускорение голоса запрещено.' % duration)
     tts.save_manifest(audio, out / 'audio_manifest.json')
-    return {'audio_seconds': round(sum(audio['durs']), 2), 'scenes': len(audio['durs'])}
+    return {'audio_seconds': round(duration, 2), 'scenes': len(audio['durs'])}
 
 
 def _load_prepared_audio(out):
@@ -180,7 +195,7 @@ def render_draft(job, cfg, output_dir=None):
     s = cfg['short']
     script = job['draft']
     audio = _load_prepared_audio(out)
-    subs.build_ass(audio['words'], out / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'])
+    subs.build_ass(audio['words'], out / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'], keywords=script.get('keywords', []))
     final = build.build_video(script['scenes'], audio['durs'], out, s, 'portrait', cfg)
     verified_duration = verify_video(final, min_seconds=s['min_seconds'], max_seconds=s.get('max_seconds'), expected_width=s['width'], expected_height=s['height'], min_fps=29.5)
     preview = final if final.stat().st_size < 48000000 else build.make_preview(out)
