@@ -47,7 +47,6 @@ jobs:
           def safe_detail(raw):
               text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else str(raw)
               text = text.replace(key, "[REDACTED]")
-              text = re.sub(r"(?i)(bearer\s+)[^\s,\\"]+", r"\1[REDACTED]", text)
               try:
                   data = json.loads(text)
                   if isinstance(data, dict):
