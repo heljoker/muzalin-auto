@@ -214,7 +214,7 @@ class ScriptValidationTests(unittest.TestCase):
                               {'role': 'body', 'narration': 'Line', 'visual_query': 'scene'},
                               {'role': 'mid_hook', 'narration': 'But there is a twist.', 'visual_query': 'scene'}] +
                              [{'role': 'body', 'narration': 'Line', 'visual_query': 'scene'} for _ in range(3)] +
-                             [{'role': 'audience_question', 'narration': 'What do you use?', 'visual_query': 'people'},
+                             [{'role': 'audience_question', 'narration': 'What do you use? Tell us in the comments.', 'visual_query': 'people'},
                               {'role': 'final_cta', 'narration': 'Like, subscribe and share.', 'visual_query': 'social media'}])}
         self.assertTrue(pipeline._script_ok(script))
         script['scenes'] = script['scenes'][:6]
@@ -694,7 +694,7 @@ class ApprovedContentRuleTests(unittest.TestCase):
                   [{'role': 'body', 'narration': 'A short line.', 'visual_query': 'computer circuit', 'visual_type': 'infographic'}] +
                   [{'role': 'mid_hook', 'narration': 'But there is a twist.', 'visual_query': 'circuit board', 'visual_type': 'animated'}] +
                   [{'role': 'body', 'narration': 'A short line.', 'visual_query': 'computer circuit', 'visual_type': 'infographic'} for _ in range(2)] +
-                  [{'role': 'audience_question', 'narration': 'What do you think?', 'visual_query': 'person thinking', 'visual_type': 'realistic'},
+                  [{'role': 'audience_question', 'narration': 'What do you think? Tell us in the comments.', 'visual_query': 'person thinking', 'visual_type': 'realistic'},
                    {'role': 'final_cta', 'narration': 'Like, subscribe and share.', 'visual_query': 'social media', 'visual_type': 'animated'}])
         valid = {'title': 'Test', 'description': 'Description', 'keywords': ['one', 'two', 'three', 'four', 'five'],
                  'tags': ['t%d' % i for i in range(8)], 'scenes': scenes}
@@ -770,7 +770,7 @@ class ApprovedContentRuleTests(unittest.TestCase):
         ]}
         last = {'paragraphs': [
             {'role': 'body', 'narration': 'The result matters.', 'visual_query': 'screen closeup'},
-            {'role': 'audience_question', 'narration': 'Would you use it?', 'visual_query': 'person using device'},
+            {'role': 'audience_question', 'narration': 'Would you use it? Share your answer in the comments.', 'visual_query': 'person using device'},
             {'role': 'final_cta', 'narration': 'Like, subscribe and share.', 'visual_query': 'social media'},
         ]}
         self.assertTrue(long_form._chapter_ok(first, 0))
