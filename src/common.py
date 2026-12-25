@@ -25,6 +25,39 @@ def log(*args):
     print(*args, flush=True)
 
 
+_CURRENT_STAGE = 'worker_start'
+
+
+def set_stage(name):
+    global _CURRENT_STAGE
+    _CURRENT_STAGE = str(name or 'unknown')
+    log('WORKER_STAGE:', _CURRENT_STAGE)
+
+
+def current_stage():
+    return _CURRENT_STAGE
+
+
+def increment_usage(name, amount=1):
+    """Record non-token daily video-pipeline resource counters."""
+    import datetime
+    today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    path = ROOT / 'usage.json'
+    try:
+        usage = json.loads(path.read_text(encoding='utf-8'))
+    except (ValueError, OSError):
+        usage = {}
+    if usage.get('date') != today:
+        usage = {'date': today, 'n': {}}
+    counters = usage.setdefault('video_usage', {})
+    try:
+        counters[name] = max(0, int(counters.get(name, 0))) + max(0, int(amount))
+    except (TypeError, ValueError):
+        return False
+    path.write_text(json.dumps(usage, ensure_ascii=False), encoding='utf-8')
+    return True
+
+
 def load_config():
     with open(ROOT / 'config.yaml', encoding='utf-8') as f:
         return yaml.safe_load(f) or {}
@@ -382,7 +415,23 @@ def merge_worker_usage(artifact_dir, baseline=None, run_id=None):
                 for field, value in values.items():
                     if isinstance(value, (int, float)):
                         target[field] = target.get(field, 0) + max(0, int(value))
+        def merge_numeric_map(field):
+            merged_map = {}
+            def add_nested(target, source):
+                for key, value in source.items():
+                    if isinstance(value, dict):
+                        child = target.setdefault(key, {})
+                        if isinstance(child, dict):
+                            add_nested(child, value)
+                    elif isinstance(value, (int, float)):
+                        target[key] = target.get(key, 0) + max(0, int(value))
+            for source in (current.get(field, {}), incoming.get(field, {})):
+                if isinstance(source, dict):
+                    add_nested(merged_map, source)
+            return merged_map
         merged = {'date': today, 'n': {}, 'token_usage': merged_tokens,
+                  'token_usage_by_stage': merge_numeric_map('token_usage_by_stage'),
+                  'video_usage': merge_numeric_map('video_usage'),
                   'merged_runs': list(merged_runs)}
         names = set(current_counts) | set(incoming['n']) | set(base_counts or {})
         for name in names:

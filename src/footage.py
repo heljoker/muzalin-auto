@@ -7,7 +7,7 @@ from pathlib import Path
 
 import requests
 
-from common import ROOT, env, log
+from common import ROOT, env, log, increment_usage
 from video_providers import VideoAsset, registry, validate_asset
 
 HEADERS = {'User-Agent': 'muzalinAI-bot/1.0'}
@@ -27,11 +27,14 @@ def _cached_hits(query, key):
     try:
         cached = json.loads(cache_file.read_text(encoding='utf-8'))
         if time.time() - float(cached.get('saved_at', 0)) < CACHE_TTL and isinstance(cached.get('hits'), list):
+            increment_usage('pixabay_cache_hits')
             return cached['hits']
     except (OSError, ValueError, TypeError):
         pass
     if not key:
         return []
+    increment_usage('pixabay_cache_misses')
+    increment_usage('pixabay_api_requests')
     try:
         response = _session.get('https://pixabay.com/api/videos/', timeout=30,
                                 params={'key': key, 'q': query[:100], 'per_page': 30, 'safesearch': 'true'})
@@ -44,6 +47,7 @@ def _cached_hits(query, key):
         return []
 
 def find_clip(query, orientation, target_width, used, cfg=None):
+    increment_usage('video_search_queries')
     video_cfg = (cfg or {}).get('video_sources') or {}
     provider_name = str(video_cfg.get('ai_provider') or os.environ.get('VIDEO_PROVIDER', '')).strip()
     provider = registry.get(provider_name) if video_cfg.get('ai_provider_enabled') is True and provider_name else None
@@ -53,8 +57,10 @@ def find_clip(query, orientation, target_width, used, cfg=None):
         try:
             asset = provider.search(query, orientation, target_width, used)
             if asset:
+                increment_usage('video_assets_found')
                 return validate_asset(asset)
         except Exception as e:
+            increment_usage('video_provider_fallbacks')
             log('AI video provider %s недоступен; переключаюсь на Pixabay: %r' % (provider_name, e)[:180])
     key = env('PIXABAY_API_KEY')
     want_vertical = (orientation == 'portrait')
@@ -73,6 +79,7 @@ def find_clip(query, orientation, target_width, used, cfg=None):
                 v = h['videos'].get(size) or {}
                 if v.get('url') and v.get('width', 0) >= 960:
                     used.add(str(h['id']))
+                    increment_usage('video_assets_found')
                     return VideoAsset(v['url'], 'pixabay', str(h['id']), 'Pixabay Content License')
     return None
 
@@ -85,7 +92,9 @@ def download(url, path):
                 with open(path, 'wb') as f:
                     for chunk in r.iter_content(1024 * 256):
                         f.write(chunk)
+            increment_usage('video_assets_downloaded')
             return
         except requests.RequestException as e:
             last = e
+    increment_usage('video_asset_download_failures')
     raise RuntimeError('Не удалось скачать клип: %r' % last)
