@@ -154,14 +154,14 @@ class MultiProviderFallbackTests(unittest.TestCase):
                          ['cloudflare', 'requesty', 'openrouter'])
 
 
-    def test_reasoning_is_disabled_or_reduced_for_json_providers(self):
+    def test_reasoning_is_enabled_for_cloudflare_and_requesty(self):
         expected = {'ok': True}
         cases = [
             ({'name': 'cloudflare', 'key': 'cf-test', 'base': 'https://example.test/v1'},
-             '@cf/openai/gpt-oss-120b', {'reasoning_effort': 'low'}),
+             '@cf/openai/gpt-oss-120b', {'reasoning_effort': 'high'}),
             ({'name': 'requesty', 'key': 'rq-test', 'base': 'https://example.test/v1'},
              'nvidia/nemotron-3.5-lightning-30b-a3b',
-             {'chat_template_kwargs': {'enable_thinking': False}}),
+             {'chat_template_kwargs': {'enable_thinking': True}}),
             ({'name': 'openrouter', 'key': 'or-test', 'base': 'https://example.test/v1'},
              'openrouter/free',
              {'chat_template_kwargs': {'enable_thinking': False},
@@ -196,6 +196,36 @@ class MultiProviderFallbackTests(unittest.TestCase):
         self.assertEqual(result, {'ok': True})
         self.assertEqual(post.call_args_list[0].kwargs['json']['response_format'], {'type': 'json_object'})
         self.assertNotIn('response_format', post.call_args_list[1].kwargs['json'])
+
+
+    def test_provider_usage_is_recorded_per_model(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        provider = {'name': 'cloudflare', 'key': 'cf-test', 'base': 'https://example.test/v1'}
+        response = Mock(status_code=200)
+        response.json.return_value = {
+            'id': 'generation-123',
+            'usage': {
+                'prompt_tokens': 120,
+                'completion_tokens': 800,
+                'total_tokens': 920,
+                'completion_tokens_details': {'reasoning_tokens': 300},
+            },
+            'choices': [{'message': {'content': '{"ok": true}'}, 'finish_reason': 'stop'}],
+        }
+        with tempfile.TemporaryDirectory() as tmp, \\
+             patch.object(llm, 'USAGE_FILE', Path(tmp) / 'usage.json'), \\
+             patch.object(llm, '_spent', return_value=0), patch.object(llm, '_spend'), \\
+             patch.object(llm._session, 'post', return_value=response):
+            llm._try_model(provider, '@cf/openai/gpt-oss-120b', 'prompt', 0.2, 12000, None)
+            usage = json.loads(llm.USAGE_FILE.read_text(encoding='utf-8'))
+        item = usage['token_usage']['cloudflare/@cf/openai/gpt-oss-120b']
+        self.assertEqual(item['requests'], 1)
+        self.assertEqual(item['prompt_tokens'], 120)
+        self.assertEqual(item['completion_tokens'], 800)
+        self.assertEqual(item['total_tokens'], 920)
+        self.assertEqual(item['reasoning_tokens'], 300)
 
 
 if __name__ == '__main__':
