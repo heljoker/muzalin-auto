@@ -95,7 +95,7 @@ def _script_roles_ok(scenes):
     cta = str(scenes[-1].get('narration', '')).casefold()
     if not re.search(r'\bcomments?\b', question):
         return False
-    if not all(re.search(r'\b%s\b' % word, cta) for word in ('like', 'subscribe', 'share')):
+    if not all(re.search(r'\b%s\b' % word, cta) for word in ('like', 'subscribe', 'share')) or not re.search(r'\bfriends?\b', cta):
         return False
     return all(role in ('body', 'mid_hook') for role in roles[1:-2]) and roles.count('audience_question') == 1 and roles.count('final_cta') == 1
 
