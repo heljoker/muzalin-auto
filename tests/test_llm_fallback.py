@@ -29,7 +29,7 @@ class MultiProviderFallbackTests(unittest.TestCase):
         self.assertEqual(providers[0]['models'], ['gpt-oss-120b'])
         self.assertEqual(providers[0]['base'], 'https://api.sambanova.ai/v1')
 
-    def test_daily_cap_is_provider_specific_and_skips_to_reserve(self):
+    def test_exhausted_primary_daily_cap_falls_through_to_reserve(self):
         cfg = {'llm_providers': [
             {'name': 'sambanova', 'free_tier_only': True,
              'key_env': 'SAMBANOVA_API_KEY', 'base_url': 'https://api.sambanova.ai/v1',
@@ -42,10 +42,19 @@ class MultiProviderFallbackTests(unittest.TestCase):
         with patch.dict(os.environ, {
             'SAMBANOVA_API_KEY': 'samba-test',
             'OPENROUTER_API_KEY': 'router-test',
-        }), patch.object(llm, '_spent', side_effect=lambda name: 18 if name == 'sambanova' else 0):
-            providers = llm.active_providers(cfg)
-        self.assertEqual(providers[0]['daily_cap'], 18)
-        self.assertEqual(providers[1]['daily_cap'], 40)
+        }), patch.object(llm, '_spent', side_effect=lambda name: 18 if name == 'sambanova' else 0), \
+             patch.object(llm._session, 'post') as post, \
+             patch.object(llm, '_try_model', wraps=llm._try_model) as attempt:
+            # The primary provider must be skipped by its local cap before any HTTP call.
+            with patch.object(llm, '_ask_provider', side_effect=[
+                RuntimeError('суточный предохранитель 18 исчерпан'), expected
+            ]) as ask:
+                result = llm.ask_json('prompt', cfg, check=lambda data: data.get('ok'))
+        self.assertEqual(result, expected)
+        self.assertEqual([call.args[0]['name'] for call in ask.call_args_list],
+                         ['sambanova', 'openrouter'])
+        post.assert_not_called()
+        attempt.assert_not_called()
 
     def test_request_failure_on_primary_uses_next_provider(self):
         cfg = {'llm_providers': [
