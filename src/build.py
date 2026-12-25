@@ -19,14 +19,6 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg):
     used = set()
     # 1) Подбор клипов по порядку (поиск быстрый, но набор used должен быть общим)
     assets = [None if sc.get('visual_type') == 'infographic' else find_clip(sc['visual_query'], orientation, W, used, cfg) for sc in scenes]
-    (workdir / 'asset_manifest.json').write_text(json.dumps([
-        {'scene': i, 'visual_type': sc.get('visual_type', 'realistic'),
-         'provider': a.provider if a else 'generated_graphic',
-         'asset_id': a.asset_id if a else 'scene-%02d' % i,
-         'license': a.license_name if a else 'Original muzalinAI graphic',
-         'source_url': a.url if a else ''}
-        for i, (sc, a) in enumerate(zip(scenes, assets))
-    ], ensure_ascii=False, indent=2), encoding='utf-8')
     # 2) Скачивание клипов параллельно: это самая долгая сетевая часть
     clips = {}
     jobs = [(i, asset) for i, asset in enumerate(assets) if asset]
