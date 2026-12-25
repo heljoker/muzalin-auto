@@ -55,7 +55,10 @@ class StateTests(unittest.TestCase):
             if args[:2] == ('workflow', 'run'):
                 return types.SimpleNamespace(returncode=0, stdout='', stderr='')
             return types.SimpleNamespace(returncode=0, stdout=json.dumps(runs), stderr='')
-        with patch.object(common, 'gh', side_effect=fake_gh), patch.object(common.time, 'sleep'):
+        with (patch.dict(os.environ, {'GITHUB_REF_NAME': 'main'}),
+              patch.object(common, 'gh', side_effect=fake_gh),
+              patch.object(common.time, 'time', side_effect=[100, 100]),
+              patch.object(common.time, 'sleep')):
             self.assertEqual(common.dispatch_worker('draft', job), 11)
 
     def test_dispatch_worker_requires_request_id(self):
@@ -73,7 +76,8 @@ class StateTests(unittest.TestCase):
               patch.object(poll.common, 'persist') as persist):
             poll.on_callback(callback, {}, state)
             poll.on_callback(callback, {}, state)
-        answer.assert_called_once_with('callback-1')
+        self.assertEqual(answer.call_count, 2)
+        answer.assert_called_with('callback-1')
         save.assert_not_called()
         persist.assert_not_called()
 
@@ -87,17 +91,18 @@ class StateTests(unittest.TestCase):
 
 
     def test_corrupt_state_fails_closed_without_silent_reset(self):
-        old = common.STATE_FILE
+        old, old_enc = common.STATE_FILE, common.STATE_ENC_FILE
         try:
             with tempfile.TemporaryDirectory() as td:
                 common.STATE_FILE = Path(td) / 'state.json'
+                common.STATE_ENC_FILE = Path(td) / 'state.enc'
                 common.STATE_FILE.write_text('{broken json', encoding='utf-8')
                 with self.assertRaises(RuntimeError):
                     common.load_state()
                 self.assertTrue(any(Path(td).glob('state.corrupt.*.json')))
                 self.assertTrue(common.STATE_FILE.exists())
         finally:
-            common.STATE_FILE = old
+            common.STATE_FILE, common.STATE_ENC_FILE = old, old_enc
 
 
     def test_previous_state_version_migrates_forward(self):
@@ -185,10 +190,11 @@ class StateTests(unittest.TestCase):
             common.STATE_FILE, common.STATE_ENC_FILE, common.ROOT = old_state, old_enc, old_root
 
     def test_atomic_save_and_load(self):
-        old = common.STATE_FILE
+        old, old_enc = common.STATE_FILE, common.STATE_ENC_FILE
         try:
             with tempfile.TemporaryDirectory() as td:
                 common.STATE_FILE = Path(td) / 'state.json'
+                common.STATE_ENC_FILE = Path(td) / 'state.enc'
                 state = common._default_state()
                 state['queue'] = [{'id': 'one', 'status': 'queued_draft'}]
                 common.save_state(state)
@@ -196,7 +202,7 @@ class StateTests(unittest.TestCase):
                 self.assertEqual(loaded['queue'][0]['id'], 'one')
                 self.assertTrue(common.STATE_FILE.exists())
         finally:
-            common.STATE_FILE = old
+            common.STATE_FILE, common.STATE_ENC_FILE = old, old_enc
 
 
 class ScriptValidationTests(unittest.TestCase):
