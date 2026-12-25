@@ -30,7 +30,7 @@ def _gather_trends(cfg):
         return trends.format_for_prompt(items) or 'none available'
     except Exception as e:
         from common import log
-        log('Тренды недоступны:', repr(e)[:200])
+        log('Тренды недоступны:', type(e).__name__)
         return 'none available'
 
 
@@ -39,7 +39,7 @@ def _gather_news(cfg):
         return news.fetch_news(cfg.get('news_feeds') or [], cfg.get('news_max_age_hours', 96))[:40]
     except Exception as e:
         from common import log
-        log('Новости недоступны:', repr(e)[:200])
+        log('Новости недоступны:', type(e).__name__)
         return []
 
 
@@ -91,12 +91,17 @@ def _registry(state):
         # Новые задания, остановленные до своей очереди, ещё не считаются использованными.
         if job.get('topic') and job.get('generation_started') is not False:
             legacy_used.append(job['topic'])
+    # Индекс строим один раз. При совпадениях сохраняем первую запись, как при линейном поиске.
+    by_title = {}
+    for item in registry:
+        if isinstance(item, dict):
+            by_title.setdefault(_normalise(item.get('title')), item)
     for value in legacy_used:
         topic = value if isinstance(value, dict) else {'title': str(value), 'angle': ''}
         key = _normalise(topic.get('title'))
         if not key:
             continue
-        existing = next((x for x in registry if isinstance(x, dict) and _normalise(x.get('title')) == key), None)
+        existing = by_title.get(key)
         if existing:
             existing['status'] = 'used'
             if topic.get('angle') and not existing.get('angle'):
@@ -105,6 +110,7 @@ def _registry(state):
         else:
             registry.append({'title': str(topic.get('title')), 'angle': str(topic.get('angle', '')),
                              'status': 'used', 'source': 'legacy_history', 'updated': time.time()})
+            by_title[key] = registry[-1]
     return registry
 
 
@@ -127,14 +133,15 @@ def _is_fuzzy_duplicate(topic, blocked):
     candidate = _normalise(topic.get('title'))
     if not candidate:
         return True
+    a = set(candidate.split())
     for item in blocked:
         old = _normalise(item.get('title') if isinstance(item, dict) else item)
         if not old:
             continue
         if candidate == old or difflib.SequenceMatcher(None, candidate, old).ratio() >= 0.78:
             return True
-        a, b = set(candidate.split()), set(old.split())
-        if len(a) >= 3 and len(b) >= 3 and len(a & b) / max(1, min(len(a), len(b))) >= 0.75:
+        b = set(old.split())
+        if len(a) >= 3 and len(b) >= 3 and len(a & b) / min(len(a), len(b)) >= 0.75:
             return True
     return False
 
@@ -194,17 +201,22 @@ def offer_topics(kind, cfg, state):
         tg.send('Сначала завершите текущую очередь. Новые темы пока не создаю.')
         return False
     items = _gather_news(cfg)
+    # Повторяем подбор тем на одном снимке новостей и трендов, экономя квоту YouTube.
+    trending = None
+    news_text = news.format_for_prompt(items) or 'none available'
     registry = _registry(state)
     blocked = [x for x in registry if x.get('status') in ('used', 'rejected')]
     unique = []
     # До трёх ограниченных попыток добираем ровно пять тем после всех фильтров.
-    for attempt in range(3):
+    for _ in range(3):
+        if not trending or trending == 'none available':
+            trending = _gather_trends(cfg)
         working_blocked = blocked + unique
         history_titles = [x.get('title', '') if isinstance(x, dict) else str(x) for x in working_blocked]
         prompt = prompts.TOPICS.format(
             channel=cfg['channel_name'], niche=cfg['niche'],
             format_block=prompts.FORMAT_LONG if kind == 'long' else prompts.FORMAT_SHORT,
-            trending=_gather_trends(cfg), news=news.format_for_prompt(items) or 'none available',
+            trending=trending, news=news_text,
             history=NL.join(history_titles[-100:]) or 'none yet')
         data = llm.ask_json(prompt, cfg, check=_topics_ok)
         raw = data['topics'] if isinstance(data, dict) else data

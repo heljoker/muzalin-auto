@@ -9,11 +9,19 @@ import common
 import pipeline
 
 
+def _redact_secrets(text):
+    # GitHub маскирует секреты в журнале, но не в файлах artifact и сообщениях Telegram.
+    for name, value in os.environ.items():
+        if value and name.endswith(('_KEY', '_TOKEN', '_SECRET', '_CLIENT_ID', '_ACCOUNT_ID')):
+            text = text.replace(value, '[скрыто]')
+    return text
+
+
 def main():
     mode = os.environ.get('WORKER_MODE', '').strip()
     raw = os.environ.get('WORKER_JOB_JSON', '')
     if mode not in ('draft', 'voice', 'render'):
-        raise SystemExit('WORKER_MODE должен быть draft или render')
+        raise SystemExit('WORKER_MODE должен быть draft, voice или render')
     if not raw:
         raise SystemExit('Не передан WORKER_JOB_JSON')
     job = json.loads(raw)
@@ -87,12 +95,12 @@ def main():
         elif mode == 'voice':
             common.increment_usage('voice_generation_failures')
         failure = {'ok': False, 'mode': mode, 'job_id': job.get('id'),
-                   'failed_stage': common.current_stage(), 'error': repr(exc),
-                   'traceback': traceback.format_exc()[-12000:]}
+                   'failed_stage': common.current_stage(), 'error': _redact_secrets(repr(exc)),
+                   'traceback': _redact_secrets(traceback.format_exc())[-12000:]}
         (out / 'result.json').write_text(json.dumps(failure, ensure_ascii=False, indent=2), encoding='utf-8')
         _copy_usage(out)
         _remove_heavy_files(out, 'failed')
-        raise
+        raise RuntimeError(failure['error']) from None
 
 
 def _copy_usage(out):

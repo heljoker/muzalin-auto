@@ -134,28 +134,19 @@ def load_state():
         state['version'] = STATE_VERSION
         return state
     except (ValueError, OSError, TypeError) as exc:
-        # Fail closed: never replace an unreadable state with an empty default state.
+        # Не сбрасываем очередь. Копию создаём с правами 0600, в лог пишем только тип ошибки.
         backup = STATE_FILE.with_name('state.corrupt.%d.json' % int(time.time()))
         try:
-            backup.write_bytes(STATE_FILE.read_bytes())
+            _atomic_write_bytes(backup, STATE_FILE.read_bytes())
         except OSError:
             backup = STATE_FILE
-        log('state.json не прошёл проверку; работа остановлена, файл сохранён:', str(backup), repr(exc))
-        raise RuntimeError('state.json повреждён или несовместим. Автоматическое продолжение остановлено, чтобы не потерять очередь и историю. Восстановите корректную версию из Git и перезапустите coordinator.') from exc
+        log('state.json не прошёл проверку; работа остановлена, файл сохранён:', str(backup), type(exc).__name__)
+        raise RuntimeError('state.json повреждён или несовместим. Автоматическое продолжение остановлено, чтобы не потерять очередь и историю. Восстановите корректную версию из Git и перезапустите coordinator.') from None
 
 
 def save_state(state):
-    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix='state-', suffix='.tmp', dir=str(STATE_FILE.parent))
-    try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as f:
-            json.dump(state, f, ensure_ascii=False, indent=2)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp_name, STATE_FILE)
-    finally:
-        if os.path.exists(tmp_name):
-            os.unlink(tmp_name)
+    payload = json.dumps(state, ensure_ascii=False, indent=2).encode('utf-8')
+    _atomic_write_bytes(STATE_FILE, payload)
 
 
 def _git(*args):
@@ -302,9 +293,16 @@ def _iso_epoch(value):
         return 0
 
 
+class WorkerNotFound(RuntimeError):
+    """GitHub вернул HTTP 404 при проверке запуска."""
+
+
 def worker_status(run_id):
     p = gh('api', 'repos/{owner}/{repo}/actions/runs/' + str(run_id), check=False)
     if p.returncode:
+        # Номер запуска тоже может содержать 404. Учитываем только HTTP-статус gh.
+        if '(HTTP 404)' in p.stderr:
+            raise WorkerNotFound('GitHub Actions run не найден: %s' % run_id)
         raise RuntimeError('Не удалось прочитать статус worker run %s: %s' % (run_id, p.stderr[-500:]))
     data = json.loads(p.stdout)
     return data.get('status'), data.get('conclusion')

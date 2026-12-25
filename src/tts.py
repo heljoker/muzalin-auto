@@ -24,15 +24,15 @@ async def _speak(text, voice, rate, out_path):
     return words
 
 async def _speak_retry(i, sc, voice, rate, workdir, delays):
-    last = None
-    for k, pause in enumerate(delays):
+    # delays содержит только интервалы между попытками. После отказа сразу меняем голос.
+    for k in range(len(delays) + 1):
         try:
             return await _speak(sc['narration'], voice, rate, workdir / ('a%02d.mp3' % i))
         except Exception as e:
-            last = e
-            log('TTS', voice, 'сцена', i, 'попытка', k + 1, repr(e)[:120])
-            await asyncio.sleep(pause)
-    raise RuntimeError('сцена %d: %r' % (i, last))
+            log('TTS', voice, 'сцена', i, 'попытка', k + 1, type(e).__name__)
+            if k == len(delays):
+                raise RuntimeError('сцена %d: %s' % (i, type(e).__name__)) from None
+            await asyncio.sleep(delays[k])
 
 async def _edge_all(scenes, voice, cfg, workdir):
     # Проход 1: немного параллельно. Проход 2: то, что не вышло, по одной сцене с длинными паузами
@@ -43,7 +43,7 @@ async def _edge_all(scenes, voice, cfg, workdir):
     async def one(i, sc):
         async with sem:
             try:
-                results[i] = await _speak_retry(i, sc, voice, rate, workdir, (2, 5))
+                results[i] = await _speak_retry(i, sc, voice, rate, workdir, (2,))
             except Exception:
                 pass
 
@@ -51,7 +51,7 @@ async def _edge_all(scenes, voice, cfg, workdir):
     for i, sc in enumerate(scenes):
         if results[i] is None:
             await asyncio.sleep(5)
-            results[i] = await _speak_retry(i, sc, voice, rate, workdir, (8, 15, 30))
+            results[i] = await _speak_retry(i, sc, voice, rate, workdir, (8, 15))
     return results
 
 def _gtts_all(scenes, workdir):
@@ -84,7 +84,7 @@ def duration(path):
 
 def synth_scenes(scenes, cfg, workdir):
     all_words_per_scene = _synth_any(scenes, cfg, workdir)
-    durs, all_words, files = [], [], []
+    durs, all_words = [], []
     t0 = 0.0
     for i, (sc, words) in enumerate(zip(scenes, all_words_per_scene)):
         name = 'a%02d.mp3' % i
@@ -97,12 +97,7 @@ def synth_scenes(scenes, cfg, workdir):
         all_words += [(w, t0 + s, t0 + e) for (w, s, e) in words]
         durs.append(d)
         t0 += d
-        files.append(name)
-    # Склейка всех сцен в одну дорожку narration.mp3
-    (workdir / 'audio_list.txt').write_text(NL.join('file ' + n for n in files), encoding='utf-8')
-    subprocess.run(['ffmpeg', '-y', '-f', 'concat', '-safe', '0', '-i', 'audio_list.txt',
-                    '-c:a', 'libmp3lame', '-b:a', '128k', 'narration.mp3'],
-                   cwd=str(workdir), check=True, capture_output=True)
+    _concat_audio(workdir, len(scenes))
     return {'durs': durs, 'words': all_words}
 
 
@@ -127,11 +122,6 @@ def enforce_min_duration(scenes, audio, workdir, minimum):
     log('Увеличиваю длительность озвучки до обязательного минимума: %.2f -> %.2f сек.' % (total, target))
     old_durs = list(audio['durs'])
     old_words = list(audio['words'])
-    starts = []
-    cursor = 0.0
-    for d in old_durs:
-        starts.append(cursor)
-        cursor += d
     for i in range(len(scenes)):
         src = workdir / ('a%02d.mp3' % i)
         tmp = workdir / ('a%02d_slow.mp3' % i)

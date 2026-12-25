@@ -7,6 +7,8 @@ __pycache__/
 .nyc_output/
 .pytest_cache/
 state.tmp
+state.json-*.tmp
+state.corrupt.*.json-*.tmp
 state.corrupt.*.json
 niche_report.md
 .DS_Store

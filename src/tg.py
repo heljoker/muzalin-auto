@@ -12,29 +12,33 @@ def _url(method):
     return 'https://api.telegram.org/bot' + env('TELEGRAM_BOT_TOKEN') + '/' + method
 
 def _post(method, timeout, data=None, files=None, tries=3):
-    # До 3 попыток: сетевой сбой, 429 (ждём сколько просит Telegram) и 5xx
+    # URL содержит токен бота. Не передаём текст исключения или тело ответа в логи.
     last = None
     for attempt in range(tries):
+        wait = 2 * (attempt + 1)
         try:
             r = _session.post(_url(method), data=data, files=files, timeout=timeout)
             body = r.json()
-        except (requests.RequestException, ValueError) as e:
-            last = repr(e)[:200]
-            time.sleep(2 * (attempt + 1))
-            continue
-        if body.get('ok'):
-            return body['result']
-        if r.status_code == 429:
-            wait = (body.get('parameters') or {}).get('retry_after', 5)
-            time.sleep(min(int(wait) + 1, 60))
-            last = 'HTTP 429'
-            continue
-        if r.status_code >= 500:
+        except (requests.RequestException, ValueError) as exc:
+            last = type(exc).__name__
+        else:
+            if body.get('ok'):
+                return body['result']
             last = 'HTTP %d' % r.status_code
-            time.sleep(2 * (attempt + 1))
-            continue
-        raise RuntimeError('Telegram ' + method + ': ' + str(body)[:300])
-    raise RuntimeError('Telegram ' + method + ' не отвечает: ' + str(last))
+            if r.status_code == 429:
+                # Лимит общий для бота. Выдерживаем паузу даже перед следующей командой.
+                try:
+                    delay = int((body.get('parameters') or {}).get('retry_after', 5))
+                except (TypeError, ValueError):
+                    delay = 5
+                time.sleep(min(max(1, delay + 1), 60))
+                continue
+            if r.status_code < 500:
+                raise RuntimeError('Telegram %s: %s' % (method, last))
+        # После последней попытки сразу возвращаем управление координатору.
+        if attempt + 1 < tries:
+            time.sleep(wait)
+    raise RuntimeError('Telegram %s не отвечает: %s' % (method, last))
 
 def call(method, **params):
     return _post(method, 60, data=params)
@@ -61,11 +65,11 @@ def _send_file(method, field, path, caption, buttons=None):
                 r = _session.post(_url(method), data=params, files={field: f}, timeout=600)
                 data = r.json()
             except (requests.RequestException, ValueError) as e:
-                last = repr(e)[:200]
+                last = type(e).__name__
                 continue
         if data.get('ok'):
             return data['result']
-        raise RuntimeError('Telegram ' + method + ': ' + str(data)[:300])
+        raise RuntimeError('Telegram %s: HTTP %d' % (method, r.status_code))
     raise RuntimeError('Telegram ' + method + ' не отвечает: ' + str(last))
 
 def send_video(path, caption, buttons=None):

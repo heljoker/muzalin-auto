@@ -228,7 +228,12 @@ def _worker_finished(state):
         status, conclusion = common.worker_status(worker['run_id'])
     except Exception as e:
         log('Проверка worker:', repr(e))
-        if '404' in str(e) or 'Not Found' in str(e):
+        control = state.get('control', {})
+        # Во время отмены даже 404 не подтверждает завершение. Без run_id Рестарт
+        # мог бы запустить тот же этап второй раз, включая загрузку на YouTube.
+        if control.get('stop_pending') or control.get('stopped'):
+            return
+        if isinstance(e, common.WorkerNotFound):
             job = state.get('current')
             if job:
                 job['status'] = 'failed'
@@ -704,13 +709,14 @@ def _health_check(cfg):
         key = env('PIXABAY_API_KEY')
         response = requests.get('https://pixabay.com/api/videos/', params={'key': key, 'q': 'test', 'per_page': 3}, timeout=20)
         if response.status_code >= 400:
-            raise RuntimeError('HTTP %d' % response.status_code)
-        body = response.json()
-        if 'error' in body:
-            raise RuntimeError(str(body['error']))
-        checks.append(('Pixabay', True, 'API доступен'))
+            checks.append(('Pixabay', False, 'HTTP %d' % response.status_code))
+        elif 'error' in response.json():
+            checks.append(('Pixabay', False, 'Ошибка API'))
+        else:
+            checks.append(('Pixabay', True, 'API доступен'))
     except Exception as e:
-        checks.append(('Pixabay', False, str(e)[:180]))
+        # При сетевой ошибке URL содержит ключ, поэтому не отправляем его в Telegram.
+        checks.append(('Pixabay', False, type(e).__name__))
     return checks
 
 def _archive_active_work(state, reason):
@@ -933,26 +939,17 @@ def on_message(msg, cfg, state):
     job = state.get('current')
     if text.startswith('/start') or text.startswith('/menu'):
         tg.send_menu('Панель управления включена. Выберите формат ролика или используйте «Стоп»/«Рестарт».')
-    elif text == BTN_SHORT or text.startswith('/short'):
+    elif text in (BTN_SHORT, BTN_LONG) or text.startswith(('/short', '/long')):
         if state.get('control', {}).get('stopped'):
             tg.send('Система остановлена. Сначала нажмите «Рестарт».')
-        else:
-            try:
-                send_topics.offer_topics('short', cfg, state)
-                save_state(state)
-                common.persist('topics: short offered')
-            except Exception:
-                tg.send('Не удалось получить темы:' + NL + traceback.format_exc()[-1200:])
-    elif text == BTN_LONG or text.startswith('/long'):
-        if state.get('control', {}).get('stopped'):
-            tg.send('Система остановлена. Сначала нажмите «Рестарт».')
-        else:
-            try:
-                send_topics.offer_topics('long', cfg, state)
-                save_state(state)
-                common.persist('topics: long offered')
-            except Exception:
-                tg.send('Не удалось получить темы:' + NL + traceback.format_exc()[-1200:])
+            return
+        kind = 'short' if text == BTN_SHORT or text.startswith('/short') else 'long'
+        try:
+            send_topics.offer_topics(kind, cfg, state)
+            save_state(state)
+            common.persist('topics: %s offered' % kind)
+        except Exception:
+            tg.send('Не удалось получить темы:' + NL + traceback.format_exc()[-1200:])
     elif text == BTN_STOP or text.startswith('/stop'):
         _stop(state)
     elif text == BTN_RESTART or text.startswith('/restart'):

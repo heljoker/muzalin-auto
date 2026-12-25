@@ -3,7 +3,7 @@ import os
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import types
 from pathlib import Path
 from cryptography.fernet import Fernet
@@ -123,6 +123,72 @@ class VideoPipelineUsageTests(unittest.TestCase):
             llm.USAGE_FILE = old_usage
 
 
+class VoiceTests(unittest.TestCase):
+    def test_voice_retries_only_wait_between_attempts(self):
+        import asyncio
+        import tts
+        with patch.object(tts, '_speak', side_effect=TimeoutError) as speak, \
+                patch.object(asyncio, 'sleep') as wait, self.assertRaises(RuntimeError):
+            asyncio.run(tts._edge_all([{'narration': 'test'}], 'test', {'tts_rate': '+0%'}, Path('.')))
+        self.assertEqual(speak.await_count, 5)
+        self.assertEqual([call.args[0] for call in wait.await_args_list], [2, 5, 8, 15])
+
+    def test_scene_timestamps_and_concatenation(self):
+        import tts
+        with tempfile.TemporaryDirectory() as td, patch.object(tts, '_synth_any', return_value=[
+                [('one', 0, 0.4)], []]), patch.object(tts, 'duration', side_effect=[1, 2]), \
+                patch.object(tts.subprocess, 'run', return_value=Mock(returncode=0)) as run:
+            out = Path(td)
+            data = tts.synth_scenes([{'narration': 'one'}, {'narration': 'two three'}], {}, out)
+            self.assertEqual(data['words'], [('one', 0, 0.4), ('two', 1, 2), ('three', 2, 3)])
+            self.assertEqual((out / 'audio_list.txt').read_text().splitlines(), ['file a00.mp3', 'file a01.mp3'])
+            run.assert_called_once()
+
+
+class TelegramTests(unittest.TestCase):
+    def test_errors_do_not_expose_url_or_response(self):
+        import tg
+        response = Mock(status_code=400)
+        response.json.return_value = {'ok': False, 'description': 'private-marker'}
+        with patch.object(tg, 'env', return_value='private-marker'), patch.object(tg.time, 'sleep') as sleep:
+            for error in (tg.requests.ConnectionError('private-marker'), response):
+                with patch.object(tg._session, 'post', side_effect=[error]*3) as post:
+                    with self.assertRaises(RuntimeError) as raised:
+                        tg._post('getUpdates', 10)
+                    self.assertNotIn('private-marker', str(raised.exception))
+                    self.assertEqual(post.call_count, 1 if error is response else 3)
+            self.assertEqual(sleep.call_count, 2)
+
+    def test_rate_limit_and_server_error_retry(self):
+        import tg
+        responses = []
+        for status, data in [(429, {'parameters': {'retry_after': 9}}), (503, {}), (200, {'ok': True, 'result': 42})]:
+            response = Mock(status_code=status)
+            response.json.return_value = data
+            responses.append(response)
+        with patch.object(tg, 'env', return_value='fixture'), patch.object(tg.time, 'sleep') as sleep, \
+                patch.object(tg._session, 'post', side_effect=responses):
+            self.assertEqual(tg.call('getMe'), 42)
+            self.assertEqual([call.args[0] for call in sleep.call_args_list], [10, 4])
+
+    def test_file_retry_reopens_stream(self):
+        import tg
+        seen = []
+        def post(url, **kwargs):
+            seen.append(kwargs['files']['document'].read())
+            raise tg.requests.ConnectionError('private-marker')
+
+        with tempfile.TemporaryDirectory() as td, patch.object(tg, 'env', return_value='fixture'), \
+                patch.object(tg._session, 'post', side_effect=post):
+            path = Path(td) / 'file.txt'
+            path.write_bytes(b'data')
+            with self.assertRaises(RuntimeError) as raised:
+                tg.send_document(path, 'test')
+            self.assertNotIn('private-marker', str(raised.exception))
+            self.assertEqual(seen, [b'data', b'data'])
+
+
+
 class StateTests(unittest.TestCase):
     def test_dispatch_worker_uses_exact_request_id_not_nearest_run(self):
         job = {'id': 'job1', 'dispatch_request_id': 'request-123'}
@@ -169,6 +235,23 @@ class StateTests(unittest.TestCase):
         self.assertEqual(state['topic_registry'], [])
 
 
+    def test_invalid_version_is_private_in_backup_and_errors(self):
+        import traceback
+        with tempfile.TemporaryDirectory() as td, patch.object(common, 'log') as log, \
+                patch.object(common, 'STATE_FILE', Path(td) / 'state.json'), \
+                patch.object(common, 'STATE_ENC_FILE', Path(td) / 'state.enc'):
+            payload = b'{"version":"private-marker"}'
+            common.STATE_FILE.write_bytes(payload)
+            try:
+                common.load_state()
+            except RuntimeError:
+                self.assertNotIn('private-marker', traceback.format_exc() + str(log.call_args))
+            else:
+                self.fail('Некорректная версия принята')
+            backup, = Path(td).glob('state.corrupt.*.json')
+            self.assertEqual(backup.read_bytes(), payload)
+            self.assertEqual(backup.stat().st_mode & 0o077, 0)
+
     def test_corrupt_state_fails_closed_without_silent_reset(self):
         old, old_enc = common.STATE_FILE, common.STATE_ENC_FILE
         try:
@@ -198,15 +281,11 @@ class StateTests(unittest.TestCase):
             common.STATE_FILE, common.STATE_ENC_FILE = old_state, old_enc
 
     def test_future_state_version_fails_closed(self):
-        old = common.STATE_FILE
-        try:
-            with tempfile.TemporaryDirectory() as td:
-                common.STATE_FILE = Path(td) / 'state.json'
-                common.STATE_FILE.write_text(json.dumps({'version': common.STATE_VERSION + 1}), encoding='utf-8')
-                with self.assertRaises(RuntimeError):
-                    common.load_state()
-        finally:
-            common.STATE_FILE = old
+        with tempfile.TemporaryDirectory() as td, patch.object(common, 'STATE_FILE', Path(td) / 'state.json'), \
+                patch.object(common, 'STATE_ENC_FILE', Path(td) / 'state.enc'):
+            common.STATE_FILE.write_text(json.dumps({'version': common.STATE_VERSION + 1}), encoding='utf-8')
+            with self.assertRaises(RuntimeError):
+                common.load_state()
 
 
     def test_encrypted_state_file_loads_with_secret_key(self):
@@ -396,6 +475,38 @@ class QueueFlowTests(unittest.TestCase):
         return {'id': 'callback-1', 'data': data,
                 'message': {'chat': {'id': '123'}, 'message_id': 5}}
 
+    def test_topic_commands_and_buttons_respect_stop(self):
+        state = common._default_state()
+        with patch.object(send_topics, 'offer_topics') as offer:
+            for text, kind in [('/short', 'short'), (common.BTN_SHORT, 'short'),
+                               ('/long', 'long'), (common.BTN_LONG, 'long')]:
+                poll.on_message({'chat': {'id': 123}, 'text': text}, {}, state)
+                offer.assert_called_with(kind, {}, state)
+            state['control']['stopped'] = True
+            poll.on_message({'chat': {'id': 123}, 'text': '/long'}, {}, state)
+            self.assertEqual(offer.call_count, 4)
+
+    def test_health_check_hides_pixabay_url(self):
+        with patch.object(common, 'gh'), patch.object(poll.llm, 'active_providers', return_value=[]), \
+                patch.object(yt, 'client'), patch.object(poll.requests, 'get', side_effect=TimeoutError('private-marker')):
+            checks = poll._health_check({})
+        self.assertIn(('Pixabay', False, 'TimeoutError'), checks)
+        self.assertNotIn('private-marker', str(checks))
+
+    def test_worker_failure_hides_credentials_and_preserves_stage(self):
+        env = {'WORKER_MODE': 'draft', 'WORKER_JOB_JSON': '{"id":"job","topic":{"title":"Topic"}}',
+               'PIXABAY_API_KEY': 'private-marker'}
+        with tempfile.TemporaryDirectory() as td, patch.object(common, 'ROOT', Path(td)), \
+                patch.dict(os.environ, env), patch.object(common, 'load_config', return_value={}), \
+                patch.object(common, '_CURRENT_STAGE', 'fixture'), \
+                patch.object(pipeline, 'create_draft', side_effect=ValueError('failure private-marker')):
+            with self.assertRaises(RuntimeError) as raised:
+                worker.main()
+            result = (Path(td) / 'worker-output' / 'result.json').read_text()
+            self.assertNotIn('private-marker', result + str(raised.exception))
+            self.assertEqual(json.loads(result)['failed_stage'], 'script_generation')
+            self.assertIn('ValueError', result)
+
     def test_multiple_topics_create_distinct_jobs(self):
         state = common._default_state()
         state['proposal'] = {'id': 'proposal1', 'kind': 'short', 'selected': [0, 1],
@@ -530,6 +641,39 @@ class QueueFlowTests(unittest.TestCase):
             self.assertEqual(state['current']['video_id'], 'private-video-42')
             self.assertIsNone(state['worker'])
             send_video.assert_called_once()
+
+    def test_stop_waits_through_missing_run_and_restart(self):
+        for mode in ('voice', 'render'):
+            state = common._default_state()
+            state['current'] = {'id': 'job', 'worker_mode': mode, 'status': 'worker_' + mode}
+            state['worker'] = {'run_id': 88, 'job_id': 'job', 'mode': mode}
+            with self.subTest(mode=mode), patch.object(common, 'cancel_worker', return_value=False), \
+                    patch.object(common, 'gh', return_value=Mock(returncode=1, stderr='gh: Not Found (HTTP 404)')), \
+                    patch.object(common, 'dispatch_worker') as dispatch, \
+                    patch.object(yt, 'find_upload_by_job', return_value=None) as lookup:
+                poll._stop(state)
+                poll._worker_finished(state)
+                poll._restart(state, {})
+                dispatch.assert_not_called()
+                lookup.assert_not_called()
+                self.assertEqual(state['worker']['run_id'], 88)
+                with patch.object(common, 'worker_status', return_value=('completed', 'cancelled')), \
+                        patch.object(common, 'download_worker_artifact', side_effect=RuntimeError):
+                    poll._worker_finished(state)
+                self.assertIsNone(state['worker'])
+                self.assertIsNone(state['current'])
+                self.assertFalse(state['control']['stopped'])
+
+    def test_only_http_404_means_missing_run(self):
+        for message, missing in [('timeout', False), ('gh: Not Found (HTTP 404)', True)]:
+            state = common._default_state()
+            state['current'] = {'id': 'job', 'status': 'worker_voice'}
+            state['worker'] = {'run_id': 14041, 'job_id': 'job', 'mode': 'voice'}
+            with self.subTest(message=message), patch.object(
+                    common, 'gh', return_value=Mock(returncode=1, stderr=message)):
+                poll._worker_finished(state)
+                self.assertEqual(state['worker'] is None, missing)
+                self.assertEqual(state['current']['status'], 'failed' if missing else 'worker_voice')
 
     def test_stop_pending_keeps_worker_until_actions_reports_completed(self):
         state = common._default_state()
@@ -811,6 +955,28 @@ class QueueFlowTests(unittest.TestCase):
 
 
 class TopicRegistryTests(unittest.TestCase):
+    def test_registry_preserves_first_match_and_indexes_new_titles(self):
+        first, second = {'title': 'A'}, {'title': 'a', 'status': 'deferred'}
+        state = {'topic_registry': [first, second],
+                 'history': ['A', 'B', {'title': 'b', 'angle': 'new'}]}
+        with patch.object(send_topics, '_normalise', wraps=send_topics._normalise) as normalize:
+            registry = send_topics._registry(state)
+            self.assertLessEqual(normalize.call_count, 5)
+        self.assertEqual(first['status'], 'used')
+        self.assertEqual(second['status'], 'deferred')
+        self.assertEqual(len(registry), 3)
+        self.assertEqual(registry[2]['angle'], 'new')
+
+    def test_failed_topic_selection_reuses_trends(self):
+        cfg = {'channel_name': 'channel', 'niche': 'tech'}
+        with patch.object(send_topics, '_gather_news', return_value=[]), \
+                patch.object(send_topics, '_gather_trends', return_value='trend') as trends, \
+                patch.object(send_topics.llm, 'ask_json', return_value=[{'source_id': 1}]*5) as ask, \
+                patch.object(poll.tg, 'send'):
+            self.assertFalse(send_topics.offer_topics('short', cfg, {}))
+        self.assertEqual(ask.call_count, 3)
+        trends.assert_called_once_with(cfg)
+
     def test_topic_statuses_are_persistent_and_deferred_is_not_blocked(self):
         state = common._default_state()
         topic = {'title': 'Wi-Fi 7 Explained', 'angle': 'How multi-link operation works'}
@@ -1052,7 +1218,8 @@ class LLMFallbackTests(unittest.TestCase):
                 'usage': {'completion_tokens_details': {'reasoning_tokens': 6000}},
             },
         })()
-        with patch.object(llm, '_spend'), patch.object(llm._session, 'post', return_value=response) as post:
+        with patch.object(llm, '_spend'), patch.object(llm, '_record_token_usage'), \
+                patch.object(llm._session, 'post', return_value=response) as post:
             with self.assertRaises(llm._Skip) as raised:
                 llm._try_model({'name': 'openrouter', 'key': 'test', 'base': 'https://example.test'},
                                'openrouter/free', 'prompt', 0.2, 6000, None)
