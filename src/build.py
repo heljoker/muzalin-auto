@@ -127,7 +127,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     cmd = ['ffmpeg', '-y', '-i', 'silent.mp4', '-i', 'narration.mp3']
     fc = '[0:v]ass=subs.ass[v]'
     amap = '1:a'
-    music = cfg.get('music_file')
+    music = cfg.get('music_file') if orientation != 'portrait' else None
     if music and (ROOT / music).exists():
         cmd += ['-stream_loop', '-1', '-i', str(ROOT / music)]
         fc += ';[2:a]volume=%s[m];[1:a][m]amix=inputs=2:duration=first[a]' % cfg.get('music_volume', 0.1)
@@ -145,3 +145,10 @@ def make_preview(workdir, height=480):
     run(['ffmpeg', '-y', '-i', 'final.mp4', '-vf', 'scale=-2:%d' % height, '-c:v', 'libx264',
          '-preset', 'veryfast', '-crf', '30', '-c:a', 'aac', '-b:a', '96k', 'preview.mp4'], workdir)
     return workdir / 'preview.mp4'
+
+
+def short_music_preview(workdir, catalog, entry, output, offset_db=-21):
+    """Use the existing final picture and original narration for local review."""
+    from short_audio import remix
+    return remix(workdir / 'final.mp4', workdir / 'narration.mp3', catalog, entry,
+                 output, offset_db)
