@@ -89,6 +89,7 @@ def _start_worker(state, job, mode):
         return False
     if state.get('worker'):
         return False
+    job.pop('failed_stage', None)
     job['_usage_baseline'] = common.usage_snapshot()
     job['dispatch_request_id'] = uuid.uuid4().hex
     job['worker_mode'] = mode
@@ -358,7 +359,7 @@ def _worker_finished(state):
             log('Не удалось забрать usage из failed worker:', repr(usage_error))
         if _recover_upload_from_youtube(state, job, worker, 'worker завершился с ошибкой или artifact недоступен'):
             return
-        can_resume = state.get('control', {}).get('stopped') or state.get('control', {}).get('resume_pending')
+        can_resume = mode != 'render' and state.get('control', {}).get('resume_pending')
         job['status'] = ({'draft': 'queued_draft', 'voice': 'queued_voice', 'render': 'queued_render'}[mode] if can_resume else 'failed')
         state.setdefault('control', {}).pop('resume_pending', None)
         job['last_worker_conclusion'] = conclusion
@@ -382,6 +383,9 @@ def _worker_finished(state):
         common.merge_worker_usage(folder, job.get('_usage_baseline'), worker.get('run_id'))
         if not result.get('ok'):
             raise RuntimeError(result.get('traceback') or result.get('error') or 'Worker вернул ошибку')
+        result_id = (result.get('job') or {}).get('id') if mode == 'draft' else result.get('job_id')
+        if result.get('mode') != mode or result_id != job['id']:
+            raise RuntimeError('Результат worker относится к другому заданию или этапу')
         if mode == 'draft':
             common.increment_usage('drafts_generated')
             job.update(result['job'])
@@ -842,6 +846,18 @@ def _restart(state, cfg):
         status = job.get('status')
         if status == 'failed':
             mode = job.get('worker_mode')
+            if mode == 'render' and (job.get('video_id') or job.get('failed_stage') not in {
+                    'restore_voice_artifact', 'search_video_assets', 'download_video_assets',
+                    'render_scene_segments', 'concatenate_scene_segments', 'prepare_kinetic_subtitles',
+                    'encode_final_video', 'verify_final_video', 'encode_telegram_preview'}):
+                if not job.get('video_id') and _recover_upload_from_youtube(state, job, {'mode': mode}, 'Рестарт'):
+                    return
+                tg.send('Повторная сборка заблокирована. Проверьте приватные загрузки в YouTube Studio.')
+                return
+            if mode == 'render' and job.get('failed_stage') == 'restore_voice_artifact':
+                mode = 'voice'
+                job.pop('voice_artifact_run_id', None)
+                job.pop('failed_stage', None)
             if mode not in ('draft', 'voice', 'render'):
                 control['stopped'] = True
                 save_state(state)
