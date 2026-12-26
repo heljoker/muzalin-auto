@@ -128,6 +128,8 @@ def _start_worker(state, job, mode):
     common.persist('job: worker dispatched')
     stage_message = {'draft': 'Готовлю сценарий', 'voice': 'Сценарий утверждён. Начинаю отдельный этап озвучки',
                      'render': 'Озвучка готова. Начинаю подбор видеоматериалов и сборку'}[mode]
+    if job.get('mix_run') and mode == 'render':
+        stage_message = 'Передаю проверенное видео приватно' if job.get('approve_mix') else 'Обновляю звук'
     _progress(job, stage_message + '. Задание №' + job['id'] + '.')
     save_state(state)
     return True
@@ -246,6 +248,54 @@ def _recover_upload_from_youtube(state, job, worker, reason):
     except Exception as send_error:
         log('Не удалось отправить уведомление о восстановленном видео:', repr(send_error))
     return True
+
+def _mix_panel(job, path):
+    suffix = ':' + job['id'] + ':' + str(job['mix_run'])
+    def button(label, action):
+        return {'text': label, 'callback_data': action + suffix}
+    track = job.get('track')
+    rows = []
+    if track:
+        caption = '%s — %s, %s дБ. Источник %s. Права %s. Атрибуция %s.' % (
+            track['title'], track['author'], job['mix_level'], track['source'],
+            track['rights'], track['attribution'])
+        rows.append([button('Тише', 'quieter'), button('Громче', 'louder')])
+    else:
+        caption = 'Только голос. Музыка отключена.' if job.get('voice_only') else 'Нет проверенной музыки. Загрузка заблокирована.'
+    rows.append([button('Заменить музыку', 'replace_music'), button('Без музыки', 'no_music')])
+    if track or job.get('voice_only'):
+        rows.append([button('Права проверены · загрузить приватно', 'accept_mix')])
+    tg.send_video(path, caption, rows)
+
+
+def _change_mix(state, job, action, parts):
+    if (job.get('status') != 'await_mix' or state.get('worker') or job.get('video_id')
+            or parts[2:] != [str(job.get('mix_run'))]):
+        return
+    if action == 'accept_mix':
+        if not job.get('track') and not job.get('voice_only'):
+            return
+        job['approve_mix'] = job['mix_hash']
+    else:
+        job.pop('approve_mix', None)
+        if action in ('quieter', 'louder'):
+            if not job.get('track'):
+                return
+            level = job['mix_level'] + (3 if action == 'louder' else -3)
+            if not -24 <= level <= -18:
+                tg.send('Достигнута граница диапазона от −24 до −18 дБ.')
+                return
+            job['mix_level'] = level
+        elif action == 'replace_music':
+            if job.get('track') and job['track_count'] < 2:
+                tg.send('В каталоге пока нет второго разрешённого трека.')
+                return
+            job['mix_index'] += 1
+            job['voice_only'] = False
+        else:
+            job['voice_only'] = True
+    _start_worker(state, job, 'render')
+
 
 def _worker_finished(state):
     worker = state.get('worker')
@@ -427,7 +477,23 @@ def _worker_finished(state):
             _start_worker(state, job, 'render')
         else:
             meta = result['meta']
-            common.increment_usage('videos_rendered')
+            if not job.get('mix_run'):
+                common.increment_usage('videos_rendered')
+            if meta.get('review_mix'):
+                job.update(meta)
+                job['mix_run'] = int(worker['run_id'])
+                job['status'] = 'await_mix'
+                state['worker'] = None
+                save_state(state)
+                common.persist('mix: preview ready')
+                _progress(job, 'Превью готово. Выберите звук и проверьте права.')
+                try:
+                    _mix_panel(job, folder / 'preview.mp4')
+                except Exception:
+                    tg.send('Не удалось доставить превью. Повторите /preview.')
+                finally:
+                    shutil.rmtree(folder, ignore_errors=True)
+                return
             job.update(meta)
             job['status'] = 'await_ready'
             job['artifact_run_id'] = int(worker['run_id'])
@@ -481,7 +547,7 @@ def _worker_finished(state):
             return
         state['worker'] = None
         # После успешной загрузки видео не запускаем повторный рендер: он создал бы дубликат на YouTube.
-        if job.get('status') not in ('await_script_approval', 'await_ready', 'dispatch_uncertain'):
+        if job.get('status') not in ('await_script_approval', 'await_ready', 'await_mix', 'dispatch_uncertain'):
             job['status'] = 'failed'
         job['error'] = details
         save_state(state)
@@ -638,7 +704,21 @@ def on_callback(cb, cfg, state):
     if act in ('approve_script', 'edit_script') and parts[2:] != [str(job.get('script_revision', 1))]:
         tg.send('Кнопка относится к старой версии. Запросите актуальную через /script.')
         return
-    if act == 'voice_only' and job.get('kind') == 'short' and job.get('status') == 'await_ready':
+    if act in ('quieter', 'louder', 'replace_music', 'no_music', 'accept_mix'):
+        _change_mix(state, job, act, parts)
+        return
+    if act == 'claims_ok' and job.get('status') == 'await_ready' and job.get('kind') == 'short':
+        if (not job.get('video_id') or parts[2:] != [job['video_id']]
+                or not job.get('approve_mix') or job['approve_mix'] != job.get('mix_hash')):
+            return
+        job['claims_for'] = job['video_id']
+        save_state(state)
+        common.persist('music: owner reviewed claims')
+        tg.send('Проверка отмечена. Публикация требует отдельного решения.',
+                [[{'text': 'Опубликовать', 'callback_data': 'publish:' + ref + ':' + job['video_id']}],
+                 [{'text': 'Оставить приватным', 'callback_data': 'keep_private:' + ref}]])
+        return
+    if act == 'voice_only' and not job.get('mix_run') and job.get('kind') == 'short' and job.get('status') == 'await_ready':
         if not job.get('video_id') or parts[2:] != [job['video_id']]:
             tg.send('Решение относится к другому видео.')
             return
@@ -680,7 +760,16 @@ def on_callback(cb, cfg, state):
             if not job.get('video_id'):
                 tg.send('Нет идентификатора приватного видео. Публикация заблокирована.')
                 return
-            if job.get('kind') == 'short' and (job.get('voice_only_for') != job['video_id'] or parts[2:] != [job['video_id']]):
+            if job.get('kind') == 'short' and job.get('mix_run'):
+                if not job.get('approve_mix') or job['approve_mix'] != job.get('mix_hash'):
+                    tg.send('Версия звука не подтверждена. Публикация заблокирована.')
+                    return
+                if job.get('claims_for') != job['video_id'] or parts[2:] != [job['video_id']]:
+                    tg.send('Вручную проверьте права и отсутствие претензий Content ID в YouTube Studio.',
+                            [[{'text': 'Проверено, претензий нет', 'callback_data': 'claims_ok:' + ref + ':' + job['video_id']}],
+                             [{'text': 'Оставить приватным', 'callback_data': 'keep_private:' + ref}]])
+                    return
+            elif job.get('kind') == 'short' and (job.get('voice_only_for') != job['video_id'] or parts[2:] != [job['video_id']]):
                 tg.send('Для Shorts нет подтверждённой музыкальной дорожки. Видео остаётся приватным.',
                         [[{'text': 'Без музыки', 'callback_data': 'voice_only:' + ref + ':' + job['video_id']}],
                          [{'text': 'Оставить приватным', 'callback_data': 'keep_private:' + ref}]])
@@ -863,6 +952,13 @@ def _restart(state, cfg):
         status = job.get('status')
         if status == 'failed':
             mode = job.get('worker_mode')
+            if mode == 'render' and job.get('failed_stage') in ('restore_mix', 'mix_preview') and job.get('mix_run'):
+                job.pop('approve_mix', None)
+                job['status'] = 'await_mix'
+                save_state(state)
+                common.persist('mix: retry requires review')
+                tg.send('Проверьте /preview. Если срок хранения истёк, повторная загрузка заблокирована.')
+                return
             if mode == 'render' and (job.get('video_id') or job.get('failed_stage') not in {
                     'restore_voice_artifact', 'search_video_assets', 'download_video_assets',
                     'render_scene_segments', 'concatenate_scene_segments', 'prepare_kinetic_subtitles',
@@ -1003,6 +1099,13 @@ def on_message(msg, cfg, state):
             _send_script(job)
         except Exception as e:
             tg.send('Не удалось повторно отправить сценарий: ' + str(e)[:500])
+    elif text == '/preview' and job and job.get('status') == 'await_mix':
+        result, folder = common.download_worker_artifact(job['mix_run'])
+        try:
+            if result.get('job_id') == job['id'] and result['meta']['mix_hash'] == job['mix_hash']:
+                _mix_panel(job, folder / 'preview.mp4')
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
     elif text == '/preview' and job and job.get('status') == 'await_ready' and not job.get('artifact_run_id'):
         tg.send('Превью уже отправлено в Telegram. Временный artifact очищен после успешной передачи; откройте предыдущее сообщение с видео.')
     elif text == '/preview' and job and job.get('status') == 'await_ready' and job.get('artifact_run_id'):

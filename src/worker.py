@@ -78,24 +78,26 @@ def main():
         else:
             if not job.get('draft'):
                 raise ValueError('Для render требуется согласованный draft')
-            voice_run_id = job.get('voice_artifact_run_id')
-            if not voice_run_id:
-                raise ValueError('Не указан voice_artifact_run_id для отдельного этапа озвучки')
-            common.set_stage('restore_voice_artifact')
-            voice_dir = out / 'voice-source'
-            common.gh('run', 'download', str(voice_run_id), '-n', 'worker-output', '-D', str(voice_dir), timeout=300)
-            _verify_voice(voice_dir, job)
-            for item in voice_dir.iterdir():
-                if item.is_file() and (item.name == 'audio_manifest.json' or item.name == 'narration.mp3' or (item.name.startswith('a') and item.suffix == '.mp3')):
-                    shutil.copy2(item, out / item.name)
-            shutil.rmtree(voice_dir, ignore_errors=True)
-            if not (out / 'audio_manifest.json').exists():
-                raise RuntimeError('В voice artifact отсутствуют файлы озвучки')
+            if job.get('kind') != 'short' or not job.get('mix_run'):
+                voice_run_id = job.get('voice_artifact_run_id')
+                if not voice_run_id:
+                    raise ValueError('Не указан voice_artifact_run_id для отдельного этапа озвучки')
+                common.set_stage('restore_voice_artifact')
+                voice_dir = out / 'voice-source'
+                common.gh('run', 'download', str(voice_run_id), '-n', 'worker-output', '-D', str(voice_dir), timeout=300)
+                _verify_voice(voice_dir, job)
+                for item in voice_dir.iterdir():
+                    if item.is_file() and (item.name == 'audio_manifest.json' or item.name == 'narration.mp3' or (item.name.startswith('a') and item.suffix == '.mp3')):
+                        shutil.copy2(item, out / item.name)
+                shutil.rmtree(voice_dir, ignore_errors=True)
+                if not (out / 'audio_manifest.json').exists():
+                    raise RuntimeError('В voice artifact отсутствуют файлы озвучки')
             if job.get('kind') == 'long':
                 import long_form
                 meta = long_form.render_draft(job, cfg, out)
             else:
-                meta = pipeline.render_draft(job, cfg, out)
+                import mix_review
+                meta = mix_review.process(job, cfg, out, _draft_id(job))
             preview_src = Path(meta.pop('preview_path'))
             preview_dst = out / 'preview.mp4'
             if preview_src.resolve() != preview_dst.resolve():
@@ -103,7 +105,7 @@ def main():
             result = {'ok': True, 'mode': mode, 'job_id': job['id'], 'meta': meta}
         (out / 'result.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
         _copy_usage(out)
-        _remove_heavy_files(out, mode)
+        _remove_heavy_files(out, 'mix' if result.get('meta', {}).get('review_mix') else mode)
     except Exception as exc:
         if mode == 'render':
             common.increment_usage('video_generation_failures')
@@ -129,6 +131,8 @@ def _remove_heavy_files(out, mode='render'):
     keep = {'result.json', 'usage.json', 'script.txt', 'upload_receipt.json'}
     if mode == 'voice':
         keep.update({'audio_manifest.json', 'narration.mp3'})
+    elif mode == 'mix':
+        keep.update({'preview.mp4', 'narration.mp3'})
     elif mode in ('render', 'failed'):
         keep.update({'preview.mp4', 'asset_manifest.json'})
     for item in list(out.iterdir()):

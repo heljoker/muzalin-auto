@@ -45,7 +45,7 @@ def main():
         start = time.monotonic()
         pipeline.prepare_voice(job, cfg, out)
         result = pipeline.render_draft(job, cfg, out)
-        upload.assert_called_once()
+        upload.assert_not_called()
         assert result['seconds'] == 63 and len(result['assets']) == 7
         print('wall seconds', round(time.monotonic()-start,2), 'max child RSS', resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)
         print('workspace bytes', sum(p.stat().st_size for p in out.iterdir()))

@@ -28,6 +28,35 @@ def _scene_frame_counts(durs):
         rendered += count
 
 
+def _digest(path):
+    with path.open('rb') as source:
+        return hashlib.file_digest(source, 'sha256').hexdigest()
+
+
+def keep_cached_scene(path, cfg):
+    if not cfg.get('local_scene_cache') is True or os.getenv('GITHUB_ACTIONS'):
+        return False
+    return path.is_file() and not path.is_symlink() and (
+        path.name in {'asset_manifest.json', 'scene_history.jsonl'} or
+        (path.suffix == '.mp4' and path.stem.startswith('s') and path.stem[1:].isdigit()))
+
+
+def _render_segment(workdir, cmd, asset_hash, previous):
+    """Reuse only verified silent segments in this single job's local directory."""
+    if previous is None:
+        run(cmd, workdir)
+        return {}
+    # Version plus exact filters, frame count, encoder flags and input bytes.
+    key = hashlib.sha256(json.dumps([1, cmd, asset_hash]).encode()).hexdigest()
+    segment = workdir / cmd[-1]
+    hit = (previous.get('key') == key and segment.is_file()
+           and _digest(segment) == previous.get('segment_sha256'))
+    if not hit:
+        run(cmd, workdir)
+    return {'key': key, 'segment_sha256': previous['segment_sha256'] if hit else _digest(segment),
+            'reused': hit}
+
+
 def _search_assets(scenes, orientation, width, cfg):
     assets, reasons, used = [], [], set()
     for scene in scenes:
@@ -67,8 +96,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
             try:
                 fut.result()
                 filename = 'c%02d.mp4' % i
-                with (workdir / filename).open('rb') as source:
-                    digest = hashlib.file_digest(source, 'sha256').hexdigest()
+                digest = _digest(workdir / filename)
                 if digest in fingerprints.values():
                     reasons[i] = 'duplicate_content'
                     continue
@@ -81,16 +109,29 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                 log('Клип сцены', i, 'не скачан:', type(exc).__name__)
 
     set_stage('render_scene_segments')
+    local = cfg.get('local_scene_cache') is True and not os.getenv('GITHUB_ACTIONS')
+    manifest = workdir / 'asset_manifest.json'
+    previous = {}
+    if local and manifest.is_file():
+        try:
+            rows = json.loads(manifest.read_text(encoding='utf-8'))
+            if isinstance(rows, list):
+                previous = {i: row for i, row in enumerate(rows) if isinstance(row, dict)}
+        except (ValueError, OSError):
+            log('Локальный манифест недоступен, пересобираю сцены')
+    records = []
     parts = []
     vf = 'scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,fps=%d,setsar=1' % (W, H, W, H, FPS)
     for i, frames in enumerate(_scene_frame_counts(durs)):
+        prior = previous.get(i, {}) if local else None
         out = 's%02d.mp4' % i
         # Explicit frame counts align picture cuts with the TTS timeline.
         encoding = ['-frames:v', str(frames), '-an', '-c:v', 'libx264', '-preset', 'ultrafast',
                     '-crf', '20', '-pix_fmt', 'yuv420p', out]
         if i in clips:
             try:
-                run(['ffmpeg', '-y', '-stream_loop', '-1', '-i', clips[i], '-vf', vf] + encoding, workdir)
+                cmd = ['ffmpeg', '-y', '-stream_loop', '-1', '-i', clips[i], '-vf', vf] + encoding
+                record = _render_segment(workdir, cmd, fingerprints[i], prior)
             except RuntimeError:
                 # A corrupt/truncated stock clip must not kill the whole video.
                 reasons[i] = 'render_failed'
@@ -99,14 +140,16 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                 log('Клип сцены', i, 'не декодируется; использую фон')
         if i not in clips:
             log('Сцена', i, ': фирменный анимированный фон (' + reasons[i] + ')')
-            source, filters = background_filters(W, H, palette, i)
-            run(['ffmpeg', '-y', '-f', 'lavfi', '-i', source, '-vf', filters] + encoding, workdir)
+            source, filters = background_filters(W, H, palette, i, scenes[i])
+            cmd = ['ffmpeg', '-y', '-f', 'lavfi', '-i', source, '-vf', filters] + encoding
+            record = _render_segment(workdir, cmd, '', prior)
+        records.append(record)
         parts.append(out)
 
     # Record the sources actually encoded, including failed stock renders.
     increment_usage('graphic_scenes', len(scenes) - len(clips))
-    (workdir / 'asset_manifest.json').write_text(json.dumps([
-        {'scene': i, 'visual_type': sc.get('visual_type', 'realistic'),
+    manifest.write_text(json.dumps([
+        {**records[i], 'scene': i, 'visual_type': sc.get('visual_type', 'realistic'),
          'provider': assets[i].provider if i in clips else 'generated_graphic',
          'asset_id': assets[i].asset_id if i in clips else 'scene-%02d' % i,
          'license': assets[i].license_name if i in clips else 'Original muzalinAI graphic',
@@ -137,6 +180,10 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
             '-ar', '48000', '-ac', '2', '-shortest',
             '-movflags', '+faststart', 'final.mp4']
     run(cmd, workdir)
+    if local:
+        with (workdir / 'scene_history.jsonl').open('a', encoding='utf-8') as history:
+            history.write(json.dumps([{**r, 'asset_sha256': fingerprints[i] if i in clips else ''}
+                                      for i, r in enumerate(records)]) + '\n')
     return workdir / 'final.mp4'
 
 def make_preview(workdir, height=480):

@@ -392,6 +392,8 @@ def render_draft(job, cfg, output_dir=None):
     out.mkdir(parents=True, exist_ok=True)
     # Оставляем неизменными файлы завершённого TTS-этапа.
     for f in list(out.iterdir()):
+        if build.keep_cached_scene(f, cfg):
+            continue
         if f.name == 'audio_manifest.json' or f.name == 'narration.mp3' or (f.is_file() and f.name.startswith('a') and f.suffix == '.mp3'):
             continue
         if f.is_file():
@@ -411,13 +413,10 @@ def render_draft(job, cfg, output_dir=None):
                               prepare_captions=prepare_captions)
     set_stage('verify_final_video')
     verified_duration = verify_video(final, min_seconds=s['min_seconds'], max_seconds=s.get('max_seconds'), expected_width=s['width'], expected_height=s['height'], min_fps=29.5)
-    preview = final if final.stat().st_size < 48000000 else build.make_preview(out)
-    set_stage('youtube_upload')
-    video_id = yt.upload(final, script, cfg, job_id=job.get('id'), receipt_path=out / 'upload_receipt.json', duration_seconds=verified_duration)
     asset_manifest = json.loads((out / 'asset_manifest.json').read_text(encoding='utf-8')) if (out / 'asset_manifest.json').exists() else []
     return {
-        'video_id': video_id, 'title': script['title'], 'description': script['description'],
-        'seconds': round(verified_duration), 'kind': 'short', 'preview_path': str(preview),
+        'title': script['title'], 'description': script['description'],
+        'seconds': round(verified_duration), 'kind': 'short', 'preview_path': str(final),
         'warning': '', 'fact_notes': script.get('fact_notes', []),
         'source_url': job['topic'].get('source_url', ''), 'assets': asset_manifest,
     }

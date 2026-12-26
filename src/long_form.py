@@ -151,6 +151,8 @@ def render_draft(job, cfg, output_dir=None):
     out = output_dir or WORK
     out.mkdir(parents=True, exist_ok=True)
     for f in list(out.iterdir()):
+        if build.keep_cached_scene(f, cfg):
+            continue
         if f.name == 'audio_manifest.json' or f.name == 'narration.mp3' or (f.is_file() and f.name.startswith('a') and f.suffix == '.mp3'):
             continue
         if f.is_file():

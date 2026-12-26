@@ -15,6 +15,19 @@ def _meter(path):
     return float(stats['input_i']), float(stats['input_tp'])
 
 
+def cleared(catalog, entry):
+    track = None
+    if entry and isinstance(entry.get('platforms'), dict) and all(isinstance(entry.get(k), str) and entry[k].strip() for k in
+                     ('title', 'author', 'source', 'rights', 'attribution', 'file', 'sha256')) and all(
+            entry.get('platforms', {}).get(k) is True for k in ('youtube', 'instagram', 'tiktok')):
+        candidate = (catalog / entry['file']).resolve()
+        if candidate.is_relative_to(catalog.resolve()) and candidate.is_file():
+            with candidate.open('rb') as f:
+                if hashlib.file_digest(f, 'sha256').hexdigest() == entry['sha256']:
+                    track = candidate
+    return track
+
+
 def remix(video, narration, catalog, entry, output, offset_db=-21):
     """Use a reviewed local catalog. Missing rights result in a held voice preview."""
     video, narration, catalog, output = map(Path, (video, narration, catalog, output))
@@ -31,15 +44,7 @@ def remix(video, narration, catalog, entry, output, offset_db=-21):
         raise ValueError('Invalid video duration')
     cmd = ['ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-i', str(video), '-i', str(narration)]
     graph = '[1:a]aresample=48000,apad,atrim=duration=%f[voice]' % duration
-    track = None
-    if entry and all(isinstance(entry.get(k), str) and entry[k].strip() for k in
-                     ('title', 'author', 'source', 'rights', 'attribution', 'file', 'sha256')) and all(
-            entry.get('platforms', {}).get(k) is True for k in ('youtube', 'instagram', 'tiktok')):
-        candidate = (catalog / entry['file']).resolve()
-        if candidate.is_relative_to(catalog.resolve()) and candidate.is_file():
-            with candidate.open('rb') as f:
-                if hashlib.file_digest(f, 'sha256').hexdigest() == entry['sha256']:
-                    track = candidate
+    track = cleared(catalog, entry)
     if track:
         music_level, _ = _meter(track)
         if not math.isfinite(music_level):
