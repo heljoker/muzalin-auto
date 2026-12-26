@@ -103,7 +103,7 @@ def _script_roles_ok(scenes):
         return False
     question = str(scenes[-2].get('narration', '')).casefold()
     cta = str(scenes[-1].get('narration', '')).casefold()
-    if not re.search(r'\bcomments?\b', question):
+    if '?' not in question or not re.search(r'\bcomments?\b', question):
         return False
     if not all(re.search(r'\b%s\b' % word, cta) for word in ('like', 'subscribe', 'share')) or not re.search(r'\bfriends?\b', cta):
         return False
@@ -170,6 +170,8 @@ def _script_validation_errors(data):
 
     if len(scenes) >= 2:
         question = scenes[-2].get('narration', '') if isinstance(scenes[-2], dict) else ''
+        if '?' not in str(question):
+            errors.append('audience_question: нужен вопрос зрителю со знаком ?')
         if not re.search(r'\bcomments?\b', str(question).casefold()):
             errors.append('audience_question: вопрос должен явно приглашать отвечать в comments')
         cta = scenes[-1].get('narration', '') if isinstance(scenes[-1], dict) else ''
@@ -288,11 +290,29 @@ def verify_video(path, min_seconds=0, max_seconds=None, expected_width=None,
     return duration
 
 
+def _record_opening_evidence(script, topic, context):
+    """Match the literal quantity only. Editorial review must check meaning and units."""
+    if topic.get('kind') != 'news':
+        return
+    article = json.loads(context[0].split(NL, 1)[1])['article_text']
+    opening = script['scenes'][0]['narration'].strip()
+    match = re.match(r'(?:\d+(?:,\d{3})*(?:\.\d+)?%?|' + _NUMBER_WORD + r')(?=$|[\s,.:!?])', opening, re.I)
+    if not match:
+        raise ValueError('Не найдено число хука')
+    quantity = match.group()
+    hit = re.search(r'(?<!\w)(?<!\d[.,])' + re.escape(quantity) + r'(?!\w|[.,]\d|\s*%)', article, re.I)
+    if not hit:
+        raise ValueError('Число первого хука отсутствует в тексте источника')
+    script['opening_evidence'] = {'source': topic['source_url'], 'quantity': quantity,
+                                  'excerpt': article[max(0, hit.start()-80):hit.end()+80]}
+
+
 def create_draft(job, cfg):
     context = news_context(job['topic'])
     script = write_short(job['topic'], cfg, context)
     src_url = job['topic'].get('source_url') if job['topic'].get('kind') == 'news' else None
     if src_url:
+        _record_opening_evidence(script, job['topic'], context)
         script['description'] = script['description'] + NL + NL + 'Source: ' + src_url
     job['draft'] = script
     job['fact_notes'] = script.get('fact_notes', [])
@@ -320,6 +340,8 @@ def apply_edited_draft(job, cfg, text):
         data['description'] = old.get('description', '')
     data.setdefault('tags', old.get('tags', []))
     data.setdefault('keywords', old.get('keywords', []))
+    if job['topic'].get('kind') == 'news':
+        _record_opening_evidence(data, job['topic'], news_context(job['topic']))
     job['draft'] = data
     job['fact_notes'] = data.get('fact_notes', [])
     return job
