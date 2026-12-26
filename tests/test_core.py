@@ -1083,7 +1083,7 @@ class ApprovedContentRuleTests(unittest.TestCase):
                                   'models': ['openrouter/free', 'not-approved-model']}]}
         with patch.dict(os.environ, {'OPENROUTER_API_KEY': 'test-key'}):
             providers = pipeline.llm.active_providers(cfg)
-        self.assertEqual(providers[0]['models'], ['openrouter/free'])
+        self.assertEqual(providers, [])
 
     def test_palette_can_be_overridden_without_code_changes(self):
         from visual_style import get_palette
@@ -1182,7 +1182,7 @@ class ApprovedContentRuleTests(unittest.TestCase):
 
 
 class LLMFallbackTests(unittest.TestCase):
-    def test_only_openrouter_free_router_is_enabled(self):
+    def test_opaque_router_is_disabled(self):
         import llm
         cfg = {'llm_providers': [
             {'name': 'cerebras', 'free_tier_only': True, 'key_env': 'CEREBRAS_API_KEY',
@@ -1192,9 +1192,7 @@ class LLMFallbackTests(unittest.TestCase):
         ]}
         with patch.dict(os.environ, {'CEREBRAS_API_KEY': 'c-key', 'OPENROUTER_API_KEY': 'or-key'}):
             providers = llm.active_providers(cfg)
-        self.assertEqual(len(providers), 1)
-        self.assertEqual(providers[0]['name'], 'openrouter')
-        self.assertEqual(providers[0]['models'], ['openrouter/free'])
+        self.assertEqual(providers, [])
 
     def test_router_retries_invalid_completion_and_accepts_valid_json(self):
         import llm
