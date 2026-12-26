@@ -2,6 +2,8 @@
 import json
 import re
 import shutil
+import sys
+from pathlib import Path
 import subprocess
 
 import build
@@ -16,16 +18,24 @@ from common import NL, WORK, log, set_stage
 
 
 def _has_font():
+    if sys.platform == 'darwin':
+        for directory in (Path.home() / 'Library/Fonts', Path('/Library/Fonts')):
+            if (directory / 'DejaVuSans-Bold.ttf').is_file():
+                return True
     try:
-        out = subprocess.run(['fc-list'], capture_output=True, text=True).stdout
+        result = subprocess.run(['fc-list', '--format=%{family}|%{style}\\n'],
+                                capture_output=True, text=True)
     except FileNotFoundError:
         return False
-    return 'dejavu' in out.lower()
+    return any(line.casefold() == 'dejavu sans|bold' for line in result.stdout.splitlines())
 
 
 def ensure_ffmpeg():
     if shutil.which('ffmpeg') and shutil.which('ffprobe') and _has_font():
         return
+    if sys.platform != 'linux' or not shutil.which('apt-get') or not shutil.which('sudo'):
+        raise RuntimeError('Для сборки нужны ffmpeg, ffprobe и DejaVu Sans Bold '
+                           '(на macOS установите DejaVuSans-Bold.ttf в ~/Library/Fonts)')
     log('Ставлю ffmpeg и шрифт...')
     install = ['sudo', 'apt-get', 'install', '-y', '--no-install-recommends', 'ffmpeg', 'fonts-dejavu-core']
     if subprocess.run(install).returncode != 0:
