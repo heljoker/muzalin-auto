@@ -213,9 +213,9 @@ class StateTests(unittest.TestCase):
     def test_duplicate_telegram_callback_is_ignored(self):
         state = common._default_state()
         state['processed_callbacks'] = ['callback-1']
-        callback = {'id': 'callback-1', 'data': 'toggle:proposal:0',
+        callback = {'id': 'callback-1', 'from': {'id': 123}, 'data': 'toggle:proposal:0',
                     'message': {'chat': {'id': '123'}, 'message_id': 1}}
-        with (patch.dict(os.environ, {'TELEGRAM_CHAT_ID': '123'}),
+        with (patch.dict(os.environ, {'TELEGRAM_CHAT_ID': '123', 'TELEGRAM_OWNER_ID': ''}),
               patch.object(poll.tg, 'answer_callback') as answer,
               patch.object(poll, 'save_state') as save,
               patch.object(poll.common, 'persist') as persist):
@@ -554,8 +554,10 @@ class QueueFlowTests(unittest.TestCase):
         state['current'] = {'id': 'job1', 'status': 'await_script_edit', 'edit_parts': [],
                             'topic': {'title': 'Topic'}, 'kind': 'short'}
         poll.on_message({'chat': {'id': '123'}, 'text': 'First part'}, {}, state)
-        poll.on_message({'chat': {'id': '123'}, 'text': 'Second part'}, {}, state)
-        poll.on_callback(self.callback('finish_edit:job1'), {}, state)
+        with patch.object(poll.tg, 'send') as send:
+            poll.on_message({'chat': {'id': '123'}, 'text': 'Second part'}, {}, state)
+        button = send.call_args.args[1][0][0]['callback_data']
+        poll.on_callback(self.callback(button), {}, state)
         self.assertEqual(state['current']['captured_edit'], 'First part\nSecond part')
 
     def test_stop_keeps_worker_reference_until_actions_completion(self):
@@ -596,7 +598,7 @@ class QueueFlowTests(unittest.TestCase):
         self.assertEqual(send.call_args.args[0], 'Рестарт выполнен. Продолжаю сохранённое задание; очередь и данные задания сохранены.')
         self.assertNotIn('Microwave turntables', send.call_args.args[0])
 
-    def test_restart_restores_job_archived_by_previous_destructive_restart(self):
+    def test_restart_preserves_legacy_archive_without_replaying_work(self):
         state = common._default_state()
         state['legacy_jobs'] = [{
             'id': 'job-archived', 'status': 'archived_on_restart', 'archived_at': 10,
@@ -605,10 +607,11 @@ class QueueFlowTests(unittest.TestCase):
         }]
         with patch.object(poll, '_resume_current') as resume:
             poll._restart(state, {})
-        self.assertEqual(state['current']['id'], 'job-archived')
-        self.assertEqual(state['current']['status'], 'queued_draft')
-        self.assertEqual(state['legacy_jobs'], [])
-        resume.assert_called_once_with(state)
+        self.assertIsNone(state['current'])
+        self.assertEqual(len(state['legacy_jobs']), 1)
+        self.assertEqual(state['legacy_jobs'][0]['id'], 'job-archived')
+        self.assertEqual(state['legacy_jobs'][0]['status'], 'archived_on_restart')
+        resume.assert_not_called()
 
     def test_restart_does_not_clear_uncertain_dispatch(self):
         state = common._default_state()
