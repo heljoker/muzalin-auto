@@ -84,6 +84,20 @@ def _clear_inline_buttons(cb):
     except Exception as e:
         log('Не удалось убрать временные кнопки:', repr(e))
 
+def _progress(job, text):
+    # Delivery failures must never turn a confirmed dispatch into a retry.
+    try:
+        if job.get('progress_message_id'):
+            tg.call('editMessageText', chat_id=env('TELEGRAM_CHAT_ID'),
+                    message_id=job['progress_message_id'], text=text)
+        else:
+            result = tg.send(text)
+            if isinstance(result, dict) and result.get('message_id'):
+                job['progress_message_id'] = result['message_id']
+    except Exception as exc:
+        log('Ошибка уведомления о прогрессе', type(exc).__name__)
+
+
 def _start_worker(state, job, mode):
     if state.get('control', {}).get('stopped'):
         return False
@@ -114,7 +128,8 @@ def _start_worker(state, job, mode):
     common.persist('job: worker dispatched')
     stage_message = {'draft': 'Готовлю сценарий', 'voice': 'Сценарий утверждён. Начинаю отдельный этап озвучки',
                      'render': 'Озвучка готова. Начинаю подбор видеоматериалов и сборку'}[mode]
-    tg.send(stage_message + '. Задание №' + job['id'] + '.')
+    _progress(job, stage_message + '. Задание №' + job['id'] + '.')
+    save_state(state)
     return True
 
 
@@ -395,6 +410,7 @@ def _worker_finished(state):
             state['worker'] = None
             save_state(state)
             common.persist('script: generated')
+            _progress(job, 'Сценарий готов. Жду согласования.')
             _send_script(job)
             shutil.rmtree(folder, ignore_errors=True)
         elif mode == 'voice':
@@ -419,6 +435,7 @@ def _worker_finished(state):
             state['worker'] = None
             save_state(state)
             common.persist('video: generated')
+            _progress(job, 'Приватная версия готова. Жду решения.')
             preview = folder / 'preview.mp4'
             if not preview.exists():
                 raise RuntimeError('В artifact отсутствует preview.mp4')
@@ -954,7 +971,18 @@ def on_message(msg, cfg, state):
     text = (msg.get('text') or '').strip()
     job = state.get('current')
     if text == '/start' or text == '/menu':
-        tg.send_menu('/day /week /queue /history /usage /status /preview — управление выпусками. Выберите формат ролика или используйте «Стоп»/«Рестарт».')
+        tg.send_menu('/topic /longtopic /day /week /queue /history /usage /status /preview — управление выпусками. Выберите формат ролика или используйте «Стоп»/«Рестарт».')
+    elif text.split()[:1] in (['/topic'], ['/longtopic']):
+        query = text.partition(' ')[2].strip()
+        if not 3 <= len(query) <= 240 or not query.isprintable():
+            tg.send('Введите тему или ссылку из ленты после /topic или /longtopic (3–240 символов).')
+            return
+        if state.get('control', {}).get('stopped') or state.get('worker'):
+            tg.send('Подбор тем сейчас недоступен.')
+            return
+        if send_topics.offer_topics('long' if text.startswith('/longtopic') else 'short', cfg, state, query):
+            save_state(state)
+            common.persist('topics: custom selection')
     elif text in (BTN_SHORT, BTN_LONG) or text in ('/short', '/long'):
         if state.get('control', {}).get('stopped'):
             tg.send('Система остановлена. Сначала нажмите «Рестарт».')
