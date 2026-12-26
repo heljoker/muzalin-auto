@@ -1,5 +1,4 @@
-# Бесплатная цепочка LLM: Cloudflare Workers AI -> Requesty -> OpenRouter.
-# Все модели закреплены в allowlist; платные маршруты запрещены.
+# Production routing requires a known model and a fixed upstream.
 import datetime
 import json
 import os
@@ -17,16 +16,11 @@ SUFFIX = ('Return ONLY the JSON object, starting with { and ending with }. '
           'No comments, no markdown fences, no explanations.')
 
 # Модели из конфигурации дополнительно сверяются с этим allowlist.
-# Requesty перед каждым запуском сверяет нулевую цену по live /models.
 FREE_MODEL_ALLOWLIST = {
     'cloudflare': frozenset({
         '@cf/openai/gpt-oss-120b',
         '@cf/openai/gpt-oss-20b',
     }),
-    'requesty': frozenset({
-        'nvidia/nemotron-3.5-lightning-30b-a3b',
-    }),
-    'openrouter': frozenset({'openrouter/free'}),
 }
 
 _session = requests.Session()
@@ -115,7 +109,7 @@ def active_providers(cfg):
         if not key:
             continue
         base = _expand(p.get('base_url', '')).rstrip('/')
-        if '${' in base or not base:
+        if not re.fullmatch(r'https://api\.cloudflare\.com/client/v4/accounts/[A-Za-z0-9_-]+/ai/v1', base):
             continue
         models = [m for m in (p.get('models') or [])
                   if isinstance(m, str) and m in FREE_MODEL_ALLOWLIST[name]]
@@ -393,8 +387,7 @@ def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None):
     max_tokens = max_tokens or int(cfg.get('llm_max_tokens', 12000))
     providers = active_providers(cfg)
     if not providers:
-        raise RuntimeError('Не найден ни один ключ ИИ. Добавьте в Secrets хотя бы один из: '
-                           + ', '.join(p.get('key_env', '?') for p in cfg.get('llm_providers') or []))
+        raise RuntimeError('Нет доступного разрешённого маршрута ИИ. Отложите генерацию.')
     errors = []
     for p in providers:
         if p['name'] in _dead or _blocked.get(p['name'], 0) > time.time():
