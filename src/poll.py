@@ -617,6 +617,17 @@ def on_callback(cb, cfg, state):
     if act in ('approve_script', 'edit_script') and parts[2:] != [str(job.get('script_revision', 1))]:
         tg.send('Кнопка относится к старой версии. Запросите актуальную через /script.')
         return
+    if act == 'voice_only' and job.get('kind') == 'short' and job.get('status') == 'await_ready':
+        if not job.get('video_id') or parts[2:] != [job['video_id']]:
+            tg.send('Решение относится к другому видео.')
+            return
+        job['voice_only_for'] = job['video_id']
+        save_state(state)
+        common.persist('music: voice-only decision')
+        tg.send('Без музыки. Проверьте права и претензии в Studio. Публикация требует отдельного решения.',
+                [[{'text': 'Опубликовать', 'callback_data': 'publish:' + job['id'] + ':' + job['video_id']}],
+                 [{'text': 'Оставить приватным', 'callback_data': 'keep_private:' + job['id']}]])
+        return
     if act == 'finish_edit' and job.get('status') == 'await_script_edit':
         if not job.get('edit_token') or parts[2:] != [job['edit_token']]:
             tg.send('Завершите редакцию кнопкой последней части или командой /done.')
@@ -645,6 +656,14 @@ def on_callback(cb, cfg, state):
         common.persist('script: edit requested')
     elif act in ('publish', 'keep_private') and job.get('status') == 'await_ready':
         if act == 'publish':
+            if not job.get('video_id'):
+                tg.send('Нет идентификатора приватного видео. Публикация заблокирована.')
+                return
+            if job.get('kind') == 'short' and (job.get('voice_only_for') != job['video_id'] or parts[2:] != [job['video_id']]):
+                tg.send('Для Shorts нет подтверждённой музыкальной дорожки. Видео остаётся приватным.',
+                        [[{'text': 'Без музыки', 'callback_data': 'voice_only:' + ref + ':' + job['video_id']}],
+                         [{'text': 'Оставить приватным', 'callback_data': 'keep_private:' + ref}]])
+                return
             try:
                 privacy = yt.publish(job['video_id'])
                 if privacy != 'public':
@@ -919,7 +938,7 @@ def on_message(msg, cfg, state):
     text = (msg.get('text') or '').strip()
     job = state.get('current')
     if text == '/start' or text == '/menu':
-        tg.send_menu('Панель управления включена. Выберите формат ролика или используйте «Стоп»/«Рестарт».')
+        tg.send_menu('/day /week /queue /history /usage /status /preview — управление выпусками. Выберите формат ролика или используйте «Стоп»/«Рестарт».')
     elif text in (BTN_SHORT, BTN_LONG) or text in ('/short', '/long'):
         if state.get('control', {}).get('stopped'):
             tg.send('Система остановлена. Сначала нажмите «Рестарт».')
@@ -1000,8 +1019,18 @@ def on_message(msg, cfg, state):
             save_state(state)
             common.persist('recovery: user confirmed no worker run')
             tg.send('Подтверждение принято. Неопределённое задание архивировано без статуса «Использовано». Система остаётся остановленной; нажмите «Рестарт» для нового чистого цикла.')
+    elif text in ('/queue', '/history', '/day', '/week'):
+        if text == '/history':
+            titles = [str(x) for x in state.get('history', [])[-15:]]
+            heading = 'Последние темы'
+        else:
+            jobs = ([job] if job else []) + state.get('queue', [])
+            titles = [str(x.get('topic', {}).get('title', '—')) for x in jobs[:15]]
+            heading = {'/queue': 'Текущий ролик и очередь', '/day': 'Цель дня — 3 Shorts',
+                       '/week': 'Цель недели — 21 Shorts и 2 Long'}[text]
+        tg.send(heading + NL + (NL.join('%d. %s' % (i, title[:150]) for i, title in enumerate(titles, 1)) or 'Пока пусто'))
     elif text == '/usage':
-        tg.send(_usage_report())
+        tg.send(_usage_report() + NL + 'Plus за 5 часов и неделю — нет данных.')
     elif text == '/status':
         worker = state.get('worker')
         tg.send('Система: ' + ('ОСТАНОВЛЕНА' if state.get('control', {}).get('stopped') else 'работает') + NL +
@@ -1166,3 +1195,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+
