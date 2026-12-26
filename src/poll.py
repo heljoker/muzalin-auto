@@ -52,6 +52,8 @@ def _script_text(job):
         for i, scene in enumerate(d.get('scenes', []), 1):
             lines += ['', 'SCENE %d' % i, str(scene.get('narration', '')),
                       'VISUAL: ' + str(scene.get('visual_query', ''))]
+    lines.extend(['', 'SOURCE: ' + str(job.get('topic', {}).get('source_url', '')), 'EDITORIAL REVIEW'])
+    lines.extend(d.get('review_notes') or ['Manual review required'])
     return NL.join(lines)
 
 
@@ -1061,13 +1063,68 @@ def _usage_report():
     return '\n'.join(lines)
 
 
+def _edit_scene(job, text, cfg, state):
+    import editorial
+    parts = text.split(maxsplit=2)
+    if not job or job.get('status') != 'await_script_approval' or state.get('worker'):
+        tg.send('Редакция доступна только до согласования сценария.')
+        return
+    draft = json.loads(json.dumps(job['draft']))
+    scenes = editorial.scenes(draft)
+    if (len(parts) != 3 or not parts[1].isascii() or not parts[1].isdigit()
+            or len(parts[1]) > 3 or not 1 <= int(parts[1]) <= len(scenes) or len(parts[2]) > 1500):
+        tg.send('Формат /scene 2 новый текст сцены')
+        return
+    scenes[int(parts[1])-1]['narration'] = parts[2]
+    if not pipeline._script_roles_ok(scenes):
+        tg.send('Проверьте хуки, вопрос и призыв к действию.')
+        return
+    if job.get('kind') == 'short':
+        errors = pipeline._edited_script_validation_errors(draft, cfg['short'])
+        if errors:
+            tg.send(NL.join(errors))
+            return
+    context = pipeline.news_context(job['topic'])
+    if job['topic'].get('kind') == 'news':
+        evidence = {'scenes': scenes}
+        pipeline._record_opening_evidence(evidence, job['topic'], context)
+        draft['opening_evidence'] = evidence['opening_evidence']
+    draft['review_notes'] = editorial.review(draft, job['topic'], context, cfg)
+    job.update(draft=draft, script_revision=job.get('script_revision', 1)+1)
+    for key in ('voice_artifact_run_id', 'approve_mix', 'mix_run', 'claims_for'):
+        job.pop(key, None)
+    save_state(state)
+    common.persist('script: scene edited')
+    _send_script(job)
+
+
+def _plan(state, now, weekly):
+    import datetime
+    today = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).date()
+    start = today - datetime.timedelta(days=today.weekday() if weekly else 0)
+    rows = ['План UTC']
+    counts = {}
+    for item in state.get('completed', []):
+        when = datetime.datetime.fromtimestamp(item.get('completed_at') or 0, datetime.timezone.utc).date()
+        key = (when, item.get('kind'))
+        counts[key] = counts.get(key, 0) + 1
+    longs = 0
+    for i in range(7 if weekly else 1):
+        day = start + datetime.timedelta(days=i)
+        longs += counts.get((day, 'long'), 0)
+        rows.append(f"{day} · Shorts {counts.get((day, 'short'), 0)}/3 · Long {counts.get((day, 'long'), 0)}")
+    if weekly:
+        rows.append(f'Long за неделю {longs}/2. Дни не назначены.')
+    return NL.join(rows)
+
+
 def on_message(msg, cfg, state):
     if not _authorized({'message': msg}):
         return
     text = (msg.get('text') or '').strip()
     job = state.get('current')
     if text == '/start' or text == '/menu':
-        tg.send_menu('/topic /longtopic /day /week /queue /history /usage /status /preview — управление выпусками. Выберите формат ролика или используйте «Стоп»/«Рестарт».')
+        tg.send_menu('/topic /longtopic /scene /day /week /queue /history /usage /status /preview — управление выпусками. Выберите формат ролика или используйте «Стоп»/«Рестарт».')
     elif text.split()[:1] in (['/topic'], ['/longtopic']):
         query = text.partition(' ')[2].strip()
         if not 3 <= len(query) <= 240 or not query.isprintable():
@@ -1094,6 +1151,8 @@ def on_message(msg, cfg, state):
         _stop(state)
     elif text == BTN_RESTART or text == '/restart':
         _restart(state, cfg)
+    elif text.split()[:1] == ['/scene']:
+        _edit_scene(job, text, cfg, state)
     elif text == '/script' and job and job.get('status') == 'await_script_approval':
         try:
             _send_script(job)
@@ -1173,8 +1232,7 @@ def on_message(msg, cfg, state):
         else:
             jobs = ([job] if job else []) + state.get('queue', [])
             titles = [str(x.get('topic', {}).get('title', '—')) for x in jobs[:15]]
-            heading = {'/queue': 'Текущий ролик и очередь', '/day': 'Цель дня — 3 Shorts',
-                       '/week': 'Цель недели — 21 Shorts и 2 Long'}[text]
+            heading = 'Текущий ролик и очередь' if text == '/queue' else _plan(state, time.time(), text == '/week')
         tg.send(heading + NL + (NL.join('%d. %s' % (i, title[:150]) for i, title in enumerate(titles, 1)) or 'Пока пусто'))
     elif text == '/usage':
         tg.send(_usage_report() + NL + 'Plus за 5 часов и неделю — нет данных.')
@@ -1232,6 +1290,17 @@ def handle(update, cfg, state):
             tg.send('Внутренняя ошибка обработки команды. Состояние сохранено; подробности находятся в Actions → poll logs.')
         except Exception:
             pass
+
+
+def consume_update(update, cfg, state):
+    # Record the cursor before dispatch so a persisted command cannot run twice.
+    number = update.get('update_id')
+    if type(number) is not int or number < state.get('tg_offset', 0):
+        return
+    state['tg_offset'] = number + 1
+    handle(update, cfg, state)
+    save_state(state)
+    common.persist('state: telegram update')
 
 
 def main():
@@ -1317,10 +1386,7 @@ def main():
             time.sleep(min(5 * failures, 60))
             continue
         for update in updates:
-            state['tg_offset'] = update['update_id'] + 1
-            handle(update, cfg, state)
-            save_state(state)
-            common.persist('state: telegram update')
+            consume_update(update, cfg, state)
         try:
             _worker_finished(state)
             if not state.get('control', {}).get('stopped'):

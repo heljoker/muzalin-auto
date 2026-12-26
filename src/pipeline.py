@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 
 import build
+import editorial
 import llm
 import news
 import prompts
@@ -325,6 +326,7 @@ def create_draft(job, cfg):
     if src_url:
         _record_opening_evidence(script, job['topic'], context)
         script['description'] = script['description'] + NL + NL + 'Source: ' + src_url
+    script['review_notes'] = editorial.review(script, job['topic'], context, cfg)
     job['draft'] = script
     job['fact_notes'] = script.get('fact_notes', [])
     return job
@@ -352,7 +354,11 @@ def apply_edited_draft(job, cfg, text):
     data.setdefault('tags', old.get('tags', []))
     data.setdefault('keywords', old.get('keywords', []))
     if job['topic'].get('kind') == 'news':
-        _record_opening_evidence(data, job['topic'], news_context(job['topic']))
+        context = news_context(job['topic'])
+        _record_opening_evidence(data, job['topic'], context)
+    else:
+        context = None
+    data['review_notes'] = editorial.review(data, job['topic'], context, cfg)
     job['draft'] = data
     job['fact_notes'] = data.get('fact_notes', [])
     return job
