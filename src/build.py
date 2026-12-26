@@ -1,4 +1,6 @@
 # Сборка ролика: клипы -> нарезка под озвучку -> склейка -> голос + субтитры (+ музыка).
+import hashlib
+import os
 import json
 import subprocess
 import math
@@ -57,14 +59,21 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     assets, reasons = _search_assets(scenes, orientation, W, cfg)
 
     set_stage('download_video_assets')
-    clips = {}
+    clips, fingerprints = {}, {}
     jobs = [(i, asset) for i, asset in enumerate(assets) if asset]
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
         futures = [(i, pool.submit(download, asset.url, workdir / ('c%02d.mp4' % i))) for i, asset in jobs]
         for i, fut in futures:
             try:
                 fut.result()
-                clips[i] = 'c%02d.mp4' % i
+                filename = 'c%02d.mp4' % i
+                with (workdir / filename).open('rb') as source:
+                    digest = hashlib.file_digest(source, 'sha256').hexdigest()
+                if digest in fingerprints.values():
+                    reasons[i] = 'duplicate_content'
+                    continue
+                fingerprints[i] = digest
+                clips[i] = filename
                 increment_usage('video_assets_downloaded')
             except Exception as exc:
                 reasons[i] = 'download_failed'
@@ -101,7 +110,8 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
          'provider': assets[i].provider if i in clips else 'generated_graphic',
          'asset_id': assets[i].asset_id if i in clips else 'scene-%02d' % i,
          'license': assets[i].license_name if i in clips else 'Original muzalinAI graphic',
-         'source_url': assets[i].url if i in clips else '',
+         'sha256': fingerprints.get(i, '') if i in clips else '',
+         'source_url': assets[i].url.split('?', 1)[0].split('#', 1)[0] if i in clips else '',
          'fallback_reason': reasons[i]}
         for i, sc in enumerate(scenes)
     ], ensure_ascii=False, indent=2), encoding='utf-8')
@@ -117,7 +127,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     cmd = ['ffmpeg', '-y', '-i', 'silent.mp4', '-i', 'narration.mp3']
     fc = '[0:v]ass=subs.ass[v]'
     amap = '1:a'
-    music = cfg.get('music_file')
+    music = cfg.get('music_file') if orientation != 'portrait' else None
     if music and (ROOT / music).exists():
         cmd += ['-stream_loop', '-1', '-i', str(ROOT / music)]
         fc += ';[2:a]volume=%s[m];[1:a][m]amix=inputs=2:duration=first[a]' % cfg.get('music_volume', 0.1)
@@ -135,3 +145,10 @@ def make_preview(workdir, height=480):
     run(['ffmpeg', '-y', '-i', 'final.mp4', '-vf', 'scale=-2:%d' % height, '-c:v', 'libx264',
          '-preset', 'veryfast', '-crf', '30', '-c:a', 'aac', '-b:a', '96k', 'preview.mp4'], workdir)
     return workdir / 'preview.mp4'
+
+
+def short_music_preview(workdir, catalog, entry, output, offset_db=-21):
+    """Use the existing final picture and original narration for local review."""
+    from short_audio import remix
+    return remix(workdir / 'final.mp4', workdir / 'narration.mp3', catalog, entry,
+                 output, offset_db)

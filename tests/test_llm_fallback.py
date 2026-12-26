@@ -36,7 +36,7 @@ class MultiProviderFallbackTests(unittest.TestCase):
         }):
             providers = llm.active_providers(cfg)
         self.assertEqual([p['name'] for p in providers],
-                         ['cloudflare', 'requesty', 'openrouter'])
+                         ['cloudflare'])
         self.assertEqual(providers[0]['models'], ['@cf/openai/gpt-oss-120b'])
         self.assertEqual(
             providers[0]['base'],
@@ -96,63 +96,19 @@ class MultiProviderFallbackTests(unittest.TestCase):
             )
         self.assertEqual(result, {'ok': True, 'value': 7})
 
-    def test_exhausted_primary_daily_cap_falls_through_to_requesty(self):
-        cfg = {'llm_providers': [
-            {'name': 'cloudflare', 'free_tier_only': True,
-             'key_env': 'CLOUDFLARE_API_TOKEN',
-             'base_url': 'https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1',
-             'models': ['@cf/openai/gpt-oss-120b'], 'daily_cap': 40},
-            {'name': 'requesty', 'free_tier_only': True,
-             'key_env': 'REQUESTY_API_KEY', 'base_url': 'https://router.requesty.ai/v1',
-             'models': ['nvidia/nemotron-3.5-lightning-30b-a3b'], 'daily_cap': 150},
-        ]}
-        expected = {'ok': True}
-        original_ask_provider = llm._ask_provider
-
-        def provider_call(provider, *args, **kwargs):
-            if provider['name'] == 'cloudflare':
-                return original_ask_provider(provider, *args, **kwargs)
-            return expected
-
-        with patch.dict(os.environ, {
-            'CLOUDFLARE_API_TOKEN': 'cf-test',
-            'CLOUDFLARE_ACCOUNT_ID': 'account-test',
-            'REQUESTY_API_KEY': 'requesty-test',
-        }), patch.object(llm, '_spent', side_effect=lambda name: 40 if name == 'cloudflare' else 0), \
-             patch.object(llm._session, 'post') as post, \
-             patch.object(llm, '_ask_provider', side_effect=provider_call) as ask:
-            result = llm.ask_json('prompt', cfg, check=lambda data: data.get('ok'))
-        self.assertEqual(result, expected)
-        self.assertEqual([call.args[0]['name'] for call in ask.call_args_list],
-                         ['cloudflare', 'requesty'])
-        post.assert_not_called()
-
-    def test_provider_failure_uses_next_provider_in_order(self):
-        cfg = {'llm_providers': [
-            {'name': 'cloudflare', 'free_tier_only': True,
-             'key_env': 'CLOUDFLARE_API_TOKEN',
-             'base_url': 'https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1',
-             'models': ['@cf/openai/gpt-oss-120b']},
-            {'name': 'requesty', 'free_tier_only': True,
-             'key_env': 'REQUESTY_API_KEY', 'base_url': 'https://router.requesty.ai/v1',
-             'models': ['nvidia/nemotron-3.5-lightning-30b-a3b']},
-            {'name': 'openrouter', 'free_tier_only': True,
-             'key_env': 'OPENROUTER_API_KEY', 'base_url': 'https://openrouter.ai/api/v1',
-             'models': ['openrouter/free']},
-        ]}
-        expected = {'ok': True}
-        with patch.dict(os.environ, {
-            'CLOUDFLARE_API_TOKEN': 'cf-test',
-            'CLOUDFLARE_ACCOUNT_ID': 'account-test',
-            'REQUESTY_API_KEY': 'requesty-test',
-            'OPENROUTER_API_KEY': 'router-test',
-        }), patch.object(llm, '_ask_provider',
-                         side_effect=[RuntimeError('quota exhausted'), RuntimeError('busy'), expected]) as ask:
-            result = llm.ask_json('prompt', cfg, check=lambda data: data.get('ok'))
-        self.assertEqual(result, expected)
-        self.assertEqual([call.args[0]['name'] for call in ask.call_args_list],
-                         ['cloudflare', 'requesty', 'openrouter'])
-
+    def test_exhaustion_cannot_switch_to_opaque_upstream(self):
+        import yaml
+        from pathlib import Path
+        cfg = yaml.safe_load((Path(__file__).resolve().parents[1] / "config.yaml").read_text())
+        env = {p["key_env"]: "fixture" for p in cfg["llm_providers"]}
+        env["CLOUDFLARE_ACCOUNT_ID"] = "test"
+        with patch.dict(os.environ, env), patch.object(llm, "_spent", return_value=999), patch.object(llm._session, "post") as post:
+            self.assertEqual([p["name"] for p in llm.active_providers(cfg)], ["cloudflare"])
+            with self.assertRaises(RuntimeError):
+                llm.ask_json("fixture", cfg)
+            post.assert_not_called()
+            cfg["llm_providers"][0]["base_url"] = "https://example.test/ai/v1"
+            self.assertEqual(llm.active_providers(cfg), [])
 
     def test_reasoning_is_enabled_for_cloudflare_and_requesty(self):
         expected = {'ok': True}

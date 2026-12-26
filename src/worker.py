@@ -1,4 +1,5 @@
 """Изолированный исполнитель. Не читает и никогда не изменяет state.json."""
+import hashlib
 import json
 import os
 import shutil
@@ -15,6 +16,19 @@ def _redact_secrets(text):
         if value and name.endswith(('_KEY', '_TOKEN', '_SECRET', '_CLIENT_ID', '_ACCOUNT_ID')):
             text = text.replace(value, '[скрыто]')
     return text
+
+
+def _draft_id(job):
+    payload = [job.get('kind'), job.get('script_revision'), job['draft']]
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+
+def _verify_voice(folder, job):
+    receipt = json.loads((folder / 'result.json').read_text(encoding='utf-8'))
+    if (receipt.get('ok') is not True or receipt.get('mode') != 'voice'
+            or receipt.get('job_id') != job['id'] or receipt.get('draft_id') != _draft_id(job)
+            or not all((folder / name).is_file() for name in ('narration.mp3', 'audio_manifest.json'))):
+        raise RuntimeError('Озвучка отсутствует или относится к другой версии сценария')
 
 
 def main():
@@ -60,7 +74,7 @@ def main():
                 meta = long_form.prepare_voice(job, cfg, out)
             else:
                 meta = pipeline.prepare_voice(job, cfg, out)
-            result = {'ok': True, 'mode': mode, 'job_id': job['id'], 'audio': meta}
+            result = {'ok': True, 'mode': mode, 'job_id': job['id'], 'audio': meta, 'draft_id': _draft_id(job)}
         else:
             if not job.get('draft'):
                 raise ValueError('Для render требуется согласованный draft')
@@ -70,6 +84,7 @@ def main():
             common.set_stage('restore_voice_artifact')
             voice_dir = out / 'voice-source'
             common.gh('run', 'download', str(voice_run_id), '-n', 'worker-output', '-D', str(voice_dir), timeout=300)
+            _verify_voice(voice_dir, job)
             for item in voice_dir.iterdir():
                 if item.is_file() and (item.name == 'audio_manifest.json' or item.name == 'narration.mp3' or (item.name.startswith('a') and item.suffix == '.mp3')):
                     shutil.copy2(item, out / item.name)

@@ -213,9 +213,9 @@ class StateTests(unittest.TestCase):
     def test_duplicate_telegram_callback_is_ignored(self):
         state = common._default_state()
         state['processed_callbacks'] = ['callback-1']
-        callback = {'id': 'callback-1', 'data': 'toggle:proposal:0',
+        callback = {'id': 'callback-1', 'from': {'id': 123}, 'data': 'toggle:proposal:0',
                     'message': {'chat': {'id': '123'}, 'message_id': 1}}
-        with (patch.dict(os.environ, {'TELEGRAM_CHAT_ID': '123'}),
+        with (patch.dict(os.environ, {'TELEGRAM_CHAT_ID': '123', 'TELEGRAM_OWNER_ID': ''}),
               patch.object(poll.tg, 'answer_callback') as answer,
               patch.object(poll, 'save_state') as save,
               patch.object(poll.common, 'persist') as persist):
@@ -554,8 +554,10 @@ class QueueFlowTests(unittest.TestCase):
         state['current'] = {'id': 'job1', 'status': 'await_script_edit', 'edit_parts': [],
                             'topic': {'title': 'Topic'}, 'kind': 'short'}
         poll.on_message({'chat': {'id': '123'}, 'text': 'First part'}, {}, state)
-        poll.on_message({'chat': {'id': '123'}, 'text': 'Second part'}, {}, state)
-        poll.on_callback(self.callback('finish_edit:job1'), {}, state)
+        with patch.object(poll.tg, 'send') as send:
+            poll.on_message({'chat': {'id': '123'}, 'text': 'Second part'}, {}, state)
+        button = send.call_args.args[1][0][0]['callback_data']
+        poll.on_callback(self.callback(button), {}, state)
         self.assertEqual(state['current']['captured_edit'], 'First part\nSecond part')
 
     def test_stop_keeps_worker_reference_until_actions_completion(self):
@@ -596,7 +598,7 @@ class QueueFlowTests(unittest.TestCase):
         self.assertEqual(send.call_args.args[0], 'Рестарт выполнен. Продолжаю сохранённое задание; очередь и данные задания сохранены.')
         self.assertNotIn('Microwave turntables', send.call_args.args[0])
 
-    def test_restart_restores_job_archived_by_previous_destructive_restart(self):
+    def test_restart_preserves_legacy_archive_without_replaying_work(self):
         state = common._default_state()
         state['legacy_jobs'] = [{
             'id': 'job-archived', 'status': 'archived_on_restart', 'archived_at': 10,
@@ -605,10 +607,11 @@ class QueueFlowTests(unittest.TestCase):
         }]
         with patch.object(poll, '_resume_current') as resume:
             poll._restart(state, {})
-        self.assertEqual(state['current']['id'], 'job-archived')
-        self.assertEqual(state['current']['status'], 'queued_draft')
-        self.assertEqual(state['legacy_jobs'], [])
-        resume.assert_called_once_with(state)
+        self.assertIsNone(state['current'])
+        self.assertEqual(len(state['legacy_jobs']), 1)
+        self.assertEqual(state['legacy_jobs'][0]['id'], 'job-archived')
+        self.assertEqual(state['legacy_jobs'][0]['status'], 'archived_on_restart')
+        resume.assert_not_called()
 
     def test_restart_does_not_clear_uncertain_dispatch(self):
         state = common._default_state()
@@ -1083,7 +1086,7 @@ class ApprovedContentRuleTests(unittest.TestCase):
                                   'models': ['openrouter/free', 'not-approved-model']}]}
         with patch.dict(os.environ, {'OPENROUTER_API_KEY': 'test-key'}):
             providers = pipeline.llm.active_providers(cfg)
-        self.assertEqual(providers[0]['models'], ['openrouter/free'])
+        self.assertEqual(providers, [])
 
     def test_palette_can_be_overridden_without_code_changes(self):
         from visual_style import get_palette
@@ -1182,7 +1185,7 @@ class ApprovedContentRuleTests(unittest.TestCase):
 
 
 class LLMFallbackTests(unittest.TestCase):
-    def test_only_openrouter_free_router_is_enabled(self):
+    def test_opaque_router_is_disabled(self):
         import llm
         cfg = {'llm_providers': [
             {'name': 'cerebras', 'free_tier_only': True, 'key_env': 'CEREBRAS_API_KEY',
@@ -1192,9 +1195,7 @@ class LLMFallbackTests(unittest.TestCase):
         ]}
         with patch.dict(os.environ, {'CEREBRAS_API_KEY': 'c-key', 'OPENROUTER_API_KEY': 'or-key'}):
             providers = llm.active_providers(cfg)
-        self.assertEqual(len(providers), 1)
-        self.assertEqual(providers[0]['name'], 'openrouter')
-        self.assertEqual(providers[0]['models'], ['openrouter/free'])
+        self.assertEqual(providers, [])
 
     def test_router_retries_invalid_completion_and_accepts_valid_json(self):
         import llm
