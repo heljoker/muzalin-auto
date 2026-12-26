@@ -1,5 +1,6 @@
 # Короткие ролики: генерация сценария и рендер выполняются отдельными worker-запусками.
 import json
+import math
 import re
 import shutil
 import sys
@@ -253,7 +254,7 @@ def verify_video(path, min_seconds=0, max_seconds=None, expected_width=None,
                  expected_height=None, min_fps=0):
     """Проверяет контейнер, длительность, разрешение, частоту кадров и аудиопоток."""
     proc = subprocess.run(['ffprobe', '-v', 'error', '-show_entries',
-                           'format=duration:stream=codec_type,width,height,r_frame_rate,sample_rate,channels,codec_name',
+                           'format=duration:stream=duration,codec_type,width,height,r_frame_rate,sample_rate,channels,codec_name',
                            '-of', 'json', str(path)],
                           capture_output=True, text=True, encoding='utf-8', errors='replace')
     if proc.returncode != 0:
@@ -269,12 +270,17 @@ def verify_video(path, min_seconds=0, max_seconds=None, expected_width=None,
         fps = float(fps_parts[0]) / float(fps_parts[1]) if len(fps_parts) == 2 else float(fps_parts[0])
         sample_rate = int(audio['sample_rate'])
         channels = int(audio['channels'])
+        lengths = [float(stream.get('duration', duration)) for stream in (video, audio)]
+        if not all(math.isfinite(x) and x > 0 for x in (duration, fps, *lengths)):
+            raise ValueError('Non-finite or empty stream')
+        if abs(lengths[0] - lengths[1]) > .12:
+            raise RuntimeError('Длительность видео и аудио отличается более чем на 120 мс')
     except (ValueError, KeyError, TypeError, StopIteration, ZeroDivisionError) as exc:
         raise RuntimeError('Некорректные метаданные готового видео или отсутствует аудио/видео поток') from exc
     too_long = max_seconds is not None and duration > float(max_seconds) + 0.001
     wrong_size = ((expected_width is not None and width != int(expected_width)) or
                   (expected_height is not None and height != int(expected_height)))
-    wrong_fps = fps < float(min_fps)
+    wrong_fps = fps < float(min_fps) or (min_fps == 29.5 and fps > 30.5)
     weak_audio = sample_rate < 32000 or channels < 1
     if (path.stat().st_size < 100000 or duration < float(min_seconds) or too_long or
             wrong_size or wrong_fps or weak_audio):
@@ -285,6 +291,11 @@ def verify_video(path, min_seconds=0, max_seconds=None, expected_width=None,
              str(max_seconds if max_seconds is not None else '∞'), width, height,
              str(expected_width or 'any'), str(expected_height or 'any'), fps,
              float(min_fps), sample_rate, channels))
+    decoded = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-i', str(path),
+                              '-map', '0:v:0', '-map', '0:a:0', '-f', 'null', '-'],
+                             capture_output=True, timeout=1200)
+    if decoded.returncode:
+        raise RuntimeError('Ошибка декодирования готового видео или звука')
     log('Проверка видео пройдена:', path.stat().st_size, 'bytes;', round(duration, 2),
         'sec;', '%dx%d' % (width, height), '%.2f fps' % fps, '%d Hz/%dch' % (sample_rate, channels))
     return duration
