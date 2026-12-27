@@ -14,6 +14,7 @@ from common import NL, ROOT, log, set_stage, increment_usage
 from footage import download, find_clip
 from graphics import FPS, background_filters
 from scene_diagrams import append_diagrams, diagram_spec
+from visual_terms import terms
 from visual_style import get_palette
 
 def mac_font():
@@ -88,11 +89,15 @@ def _search_assets(scenes, orientation, width, cfg):
     for scene in scenes:
         reason = ''
         asset = None
+        query = scene.get('visual_query', '')
         if scene.get('visual_type') == 'infographic':
             reason = 'infographic'
+        elif (orientation == 'portrait' and cfg.get('thematic_diagrams') is True
+              and not terms(query) & terms(scene.get('narration', ''))):
+            reason = 'query_not_anchored'
         else:
             try:
-                asset = find_clip(scene.get('visual_query', ''), orientation, width, used, cfg)
+                asset = find_clip(query, orientation, width, used, cfg)
                 if asset is None:
                     reason = 'stock_unavailable'
             except Exception as exc:

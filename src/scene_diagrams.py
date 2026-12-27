@@ -1,7 +1,8 @@
 """Constrained portrait diagram overlays rendered with the existing ASS pass."""
 import re
 
-from subs import _ts
+from subs import _ts, _units
+from visual_terms import terms
 from visual_style import ass_colour
 
 # Paths are original silhouettes on a 24-unit grid.
@@ -29,6 +30,12 @@ def diagram_spec(scene):
         return None
     if (len(labels) != count[mode] or not all(isinstance(x, str) and LABEL.fullmatch(x) for x in [heading, *labels])
             or len({x.casefold() for x in labels}) != len(labels)):
+        return None
+    narration = terms(scene.get('narration', ''))
+    if not all(terms(label) & narration for label in labels):
+        return None
+    query = scene.get('visual_query')
+    if query and not terms(query) & narration:
         return None
     glyphs = spec.get('icons')
     if (isinstance(glyphs, list) and len(glyphs) == len(labels)
@@ -63,41 +70,50 @@ def append_diagrams(path, diagrams, durations, width, height, palette):
                 emit(r'\an7\pos(%d,%d)\bord0\shad0\1c%s\fs%d\fad(180,0)' %
                      (width*x, height*y, ass_colour(color), width*size), caption, offset)
 
-            def glyph(x, y, index, offset=0):
-                if glyphs:
-                    size = width * .056 / 24
-                    drawing = re.sub(r'\d+', lambda m: str(round(int(m[0])*size)), GLYPHS[glyphs[index]])
-                    emit(r'\an7\pos(%d,%d)\bord0\shad0\1c%s\p1\fad(180,0)' %
-                         (width*x, height*y, ass_colour(coral if index == 1 else cyan)), drawing, offset)
+            def shape(x, y, drawing, scale, color, offset=0):
+                drawing = re.sub(r'\d+', lambda m: str(round(int(m[0])*width*scale/24)), drawing)
+                emit(r'\an7\pos(%d,%d)\bord0\shad0\1c%s\p1\fad(180,0)' %
+                     (width*x, height*y, ass_colour(color)), drawing, offset)
 
-            label(.095, .101, {'flow':'FLOW PATH', 'compare':'SIDE BY SIDE', 'layers':'INSIDE THE DEVICE'}[mode],
-                  .033, cyan)
-            label(.095, .138, heading, .052, palette['text'])
+            def centered(x, y, caption, max_width, offset=0):
+                words = caption.split()
+                lines = [caption]
+                if len(words) > 1 and _units(caption.upper()) * .053 > max_width:
+                    lines = min(([' '.join(words[:i]), ' '.join(words[i:])] for i in range(1, len(words))),
+                                key=lambda candidate: max(_units(line.upper()) for line in candidate))
+                size = min(.053, max_width / max(_units(line.upper()) for line in lines))
+                emit(r'\an8\pos(%d,%d)\bord0\shad0\1c%s\fs%d\fad(180,0)' %
+                     (width*x, height*y, ass_colour(palette['text']), width*size), r'\N'.join(lines), offset)
+
+            rect(0, 0, 1, 1, palette['background'])
+            label(.095, .106, heading, min(.069, .80 / _units(heading.upper())), palette['text'])
             if mode == 'compare':
                 for j, value in enumerate(labels):
-                    y = .234 + .138*j
-                    rect(.095, y, .78, .104, surface, .16*j)
-                    rect(.095, y, .008, .104, cyan if j == 0 else coral, .16*j)
-                    glyph(.13, y+.034, j, .16*j)
-                    label(.215 if glyphs else .127, y+.031, value, .041, palette['text'], .16*j)
-                label(.127, .345, 'VERSUS', .024, palette['muted'], .16)
+                    x = .12 + .39*j
+                    offset = .33*j
+                    color = cyan if j == 0 else coral
+                    if glyphs:
+                        shape(x+.058, .247, GLYPHS[glyphs[j]], .20, color, offset)
+                    rect(x, .396, .31, .004, color, offset)
+                    centered(x+.155, .42, value, .33, offset)
+                rect(.468, .231, .002, .251, surface)
             else:
-                if mode == 'flow':
-                    rect(.117, .245, .005, .195, cyan)
+                arrow = 'm 10 0 l 14 0 14 12 22 12 12 24 2 12 10 12'
                 for j, value in enumerate(labels):
-                    y = .224 + j*.094
-                    x = .155 + (.031*j if mode == 'layers' else 0)
-                    rect(x, y, .69, .069, surface, j*.24)
-                    rect(x, y, .009, .069, coral if j == 1 else cyan, j*.24)
-                    glyph(x+.032, y+.018, j, j*.24)
-                    label(x+(.115 if glyphs else .035), y+.018, value, .038, palette['text'], j*.24)
-                    if mode == 'flow':
-                        label(.094, y+.019, str(j+1), .035, palette['text'], j*.24)
-                if mode == 'flow':
-                    emit(r'\an7\move(%d,%d,%d,%d,140,%d)\bord0\shad0\1c%s\p1\fad(140,140)' %
-                         (width*.113, height*.247, width*.113, height*.443,
-                          min(round(duration*900), 2700), ass_colour(coral)),
-                         'm 0 0 l 5 0 5 11 0 11')
+                    y = .211 + .129*j
+                    x = .245 + (.051*j if mode == 'layers' else 0)
+                    offset = j*.35
+                    color = coral if j == 1 else cyan
+                    if j and mode == 'flow':
+                        shape(.124, y-.043, arrow, .047, cyan, offset)
+                    if glyphs:
+                        shape(x-.151, y, GLYPHS[glyphs[j]], .117, color, offset)
+                    else:
+                        label(x-.147, y+.01, str(j+1), .060, color, offset)
+                    label(x, y+.012, value, min(.058, (.86-x)/_units(value.upper())),
+                          palette['text'], offset)
+                    if mode == 'layers':
+                        rect(x, y+.057, .34, .006, color, offset)
         start = end
     if events:
         with path.open('a', encoding='utf-8') as overlay:

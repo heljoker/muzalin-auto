@@ -12,12 +12,12 @@ from scene_diagrams import diagram_spec
 
 W, H = 540, 960
 LINES = [
-    ('A heat pump moves warmth from outdoor air into the room.',
-     'flow', 'Where heat goes', ['Outdoor air', 'Refrigerant loop', 'Indoor air']),
+    ('A heat pump moves heat from outdoor air through refrigerant into indoor air.',
+     'flow', 'Where heat goes', ['Outdoor air', 'Refrigerant', 'Indoor air']),
     ('A heater makes heat. A heat pump moves heat.',
-     'compare', 'Two ways to heat a room', ['Heater makes heat', 'Heat pump moves heat']),
-    ('Outside, air passes over metal fins and warms the refrigerant.',
-     'layers', 'Inside the outdoor coil', ['Air passes over fins', 'Metal transfers heat', 'Refrigerant warms']),
+     'compare', 'Two ways to heat a room', ['Heater makes heat', 'Pump moves heat']),
+    ('Air passes over metal fins, which warm the refrigerant.',
+     'layers', 'Inside the outdoor coil', ['Air', 'Metal fins', 'Refrigerant']),
 ]
 KEYWORDS = ['heat', 'refrigerant', 'fins', 'air']
 
@@ -45,7 +45,7 @@ def render(destination, enabled):
             if enabled:
                 fallback = {i for i in fallback if not diagram_spec(scenes[i])}
             subs.build_ass(words, out/'subs.ass', W, H, 37, 241, keywords=KEYWORDS,
-                           coral_ranges=[(10, 15)], scene_durations=[5]*3, centered_scenes=fallback)
+                           coral_ranges=[(10, 15)], scene_durations=[5]*3, centered_scenes=fallback, keyword_pulse=enabled)
         final = build.build_video(scenes, [5]*3, out, dict(width=W,height=H), 'portrait',
                                   {'thematic_diagrams':enabled}, prepare_captions=captions)
         ff('-i', final, '-map', '0:v', '-c:v', 'copy', destination)
@@ -55,7 +55,7 @@ if __name__ == '__main__':
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
     for label, enabled in [('before',False), ('after',True)]:
-        if enabled or not (out/'before.mp4').exists():
+        if enabled or '--reuse-before' not in sys.argv[2:]:
             render(out/(label+'.mp4'), enabled)
     ff('-i',out/'before.mp4','-i',out/'after.mp4','-filter_complex','hstack',
        '-c:v','libx264','-crf','21','-movflags','+faststart',out/'muzalinAI-visual-comparison.mp4')
