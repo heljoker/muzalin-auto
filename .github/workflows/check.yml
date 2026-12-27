@@ -8,7 +8,7 @@ permissions:
 jobs:
   fiber:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,7 +20,6 @@ jobs:
           python-version: '3.12'
       - name: Install dependencies for this scene
         run: |
-          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core)
           python -m pip install 'edge-tts==7.4.3' PyYAML requests
       - name: Check English speech and render two scenes
         env:
@@ -58,6 +57,15 @@ jobs:
               print('Edge probe en-US-AndrewNeural, standard TLS', flush=True)
               words = asyncio.run(asyncio.wait_for(tts._speak(' '.join(phrases),'en-US-AndrewNeural','-5%',voice),30))
               assert words, 'Edge returned audio without word timing'
+              print(f'EDGE_OK {voice.stat().st_size} bytes and {len(words)} word marks', flush=True)
+              subprocess.run(['bash','-ec', '''if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! fc-list | grep -qi dejavu; then
+                if ! timeout 120 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends ffmpeg fonts-dejavu-core; then
+                  timeout 60 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update
+                  timeout 120 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends ffmpeg fonts-dejavu-core
+                fi
+              fi
+              ffprobe -version
+              ffmpeg -hide_banner -filters | grep -E '^[.A-Z ]+ass[[:space:]]' '''],check=True)
               split = next(a for w,a,b in words if re.sub('[^a-z]','',w.lower())=='inside')
               total = tts.duration(voice)
               assert 8 <= total <= 12 and 1.8 <= split <= 3.6, (total, split)
