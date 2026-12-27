@@ -272,7 +272,7 @@ def dispatch_worker(mode, job):
         if p.returncode == 0:
             try:
                 runs = json.loads(p.stdout).get('workflow_runs', [])
-                matches = [r for r in runs if r.get('head_branch') == branch and r.get('name') == expected_name]
+                matches = [r for r in runs if r.get('head_branch') == branch and r.get('display_title', r.get('name')) == expected_name]
                 if len(matches) == 1:
                     return matches[0]['id']
                 if len(matches) > 1:
@@ -295,6 +295,17 @@ def _iso_epoch(value):
 
 class WorkerNotFound(RuntimeError):
     """GitHub вернул HTTP 404 при проверке запуска."""
+
+
+def matches_worker_run(run_id, request_id):
+    if not request_id:
+        return False
+    result = gh('api', 'repos/{owner}/{repo}/actions/runs/' + str(run_id))
+    data = json.loads(result.stdout)
+    return (data.get('path') == '.github/workflows/worker.yml'
+            and data.get('event') == 'workflow_dispatch'
+            and data.get('head_branch') == (os.environ.get('GITHUB_REF_NAME') or 'main')
+            and data.get('display_title') == 'worker-' + request_id)
 
 
 def worker_status(run_id):

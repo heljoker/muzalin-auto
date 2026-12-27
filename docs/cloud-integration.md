@@ -74,3 +74,26 @@ Combined discovery passed 136 tests locally. The synthetic Short after the previ
 (63 s, 1080×1920, 30 fps, stereo 48 kHz, 9,000,665 bytes). The original synthetic Long run completed in
 131.93 s (360 s, 1920×1080, 30 fps, stereo 48 kHz). Machine times include synthetic content only.
 Review the current check workflow for each commit separately. No Plus savings are inferred.
+
+## Targeted acceptance after review
+
+1. In a trusted, disposable development checkout record the exact PR commit. Run the
+   legacy_guards, poll_controls, voice_binding, decisions and core test modules with
+   unittest discovery. A stopped unknown dispatch must not adopt an unrelated run.
+   A verified matching run must retain Stop through cancellation. Missing request IDs
+   require manual reconciliation. Never infer absence from a timeout.
+2. Leave unknown-format uploads private. For a legacy voice-only Short confirm the
+   soundtrack and manually check rights and claims before a separate publication decision.
+   Old unbound voice artifacts must be regenerated after a confirmed pre-upload failure.
+3. On the actual Mac check the CLI, FFmpeg, ffprobe and font selection, then run the
+   offline scripts above. Check both layouts, second hook and final question by eye.
+   Check narration and the music mix on a phone and headphones.
+4. Keep unapproved music outside the catalog. Confirm ownership, per-platform scope,
+   attribution and hashes before adding a record. A catalog is not evidence of legal rights.
+5. Only after separate authorization, use a separate test bot, private chat, test channel,
+   isolated credentials, state directory and artifact storage. No production token, queue,
+   second production poller or scheduled workflow. Disable public publishing at the adapter
+   boundary. Exercise a single test update, duplicate delivery, cancellation, restart and
+   private upload with synthetic media. Match the single private ID in Studio, inspect
+   claims manually and choose Keep private. If isolation cannot be guaranteed, stay offline.
+6. No merge or live cutover from these tests. Record results and known gaps before deployment.

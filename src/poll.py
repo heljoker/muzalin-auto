@@ -711,7 +711,8 @@ def on_callback(cb, cfg, state):
         return
     if act == 'claims_ok' and job.get('status') == 'await_ready' and job.get('kind') == 'short':
         if (not job.get('video_id') or parts[2:] != [job['video_id']]
-                or not job.get('approve_mix') or job['approve_mix'] != job.get('mix_hash')):
+                or (job.get('mix_run') and (not job.get('approve_mix') or job['approve_mix'] != job.get('mix_hash')))
+                or (not job.get('mix_run') and job.get('voice_only_for') != job['video_id'])):
             return
         job['claims_for'] = job['video_id']
         save_state(state)
@@ -727,8 +728,8 @@ def on_callback(cb, cfg, state):
         job['voice_only_for'] = job['video_id']
         save_state(state)
         common.persist('music: voice-only decision')
-        tg.send('Без музыки. Проверьте права и претензии в Studio. Публикация требует отдельного решения.',
-                [[{'text': 'Опубликовать', 'callback_data': 'publish:' + job['id'] + ':' + job['video_id']}],
+        tg.send('Проверьте права и отсутствие претензий в Studio. Публикация требует отдельного решения.',
+                [[{'text': 'Проверено, претензий нет', 'callback_data': 'claims_ok:' + job['id'] + ':' + job['video_id']}],
                  [{'text': 'Оставить приватным', 'callback_data': 'keep_private:' + job['id']}]])
         return
     if act == 'finish_edit' and job.get('status') == 'await_script_edit':
@@ -762,6 +763,9 @@ def on_callback(cb, cfg, state):
             if not job.get('video_id'):
                 tg.send('Нет идентификатора приватного видео. Публикация заблокирована.')
                 return
+            if job.get('kind') not in ('short', 'long'):
+                tg.send('Неизвестен формат старого задания. Оставьте видео приватным и проверьте его в Studio.')
+                return
             if job.get('kind') == 'short' and job.get('mix_run'):
                 if not job.get('approve_mix') or job['approve_mix'] != job.get('mix_hash'):
                     tg.send('Версия звука не подтверждена. Публикация заблокирована.')
@@ -771,7 +775,7 @@ def on_callback(cb, cfg, state):
                             [[{'text': 'Проверено, претензий нет', 'callback_data': 'claims_ok:' + ref + ':' + job['video_id']}],
                              [{'text': 'Оставить приватным', 'callback_data': 'keep_private:' + ref}]])
                     return
-            elif job.get('kind') == 'short' and (job.get('voice_only_for') != job['video_id'] or parts[2:] != [job['video_id']]):
+            elif job.get('kind') == 'short' and (job.get('voice_only_for') != job['video_id'] or job.get('claims_for') != job['video_id'] or parts[2:] != [job['video_id']]):
                 tg.send('Для Shorts нет подтверждённой музыкальной дорожки. Видео остаётся приватным.',
                         [[{'text': 'Без музыки', 'callback_data': 'voice_only:' + ref + ':' + job['video_id']}],
                          [{'text': 'Оставить приватным', 'callback_data': 'keep_private:' + ref}]])
@@ -897,6 +901,7 @@ def _stop(state):
     control = state.setdefault('control', {})
     if control.get('dispatch_uncertain') and not state.get('worker'):
         control['stopped'] = True
+        control['stop_pending'] = True
         save_state(state)
         common.persist('control: stopped while dispatch uncertain')
         tg.send('Остановка зафиксирована, но задание с неопределённым запуском сохранено. Сначала проверьте GitHub Actions. Используйте /adopt_worker RUN_ID или /confirm_no_worker; иначе безопасно очистить состояние нельзя.')
@@ -1198,6 +1203,9 @@ def on_message(msg, cfg, state):
             else:
                 run_id = int(parts[1])
                 try:
+                    if not common.matches_worker_run(run_id, job.get('dispatch_request_id')):
+                        tg.send('Не удалось подтвердить соответствие запуска заданию. Привязка отменена.')
+                        return
                     status, conclusion = common.worker_status(run_id)
                     if status == 'completed':
                         tg.send('Этот worker уже завершён. Coordinator проверит его результат после снятия неопределённости.')
@@ -1209,6 +1217,10 @@ def on_message(msg, cfg, state):
                     state['control'].pop('dispatch_uncertain', None)
                     save_state(state)
                     common.persist('recovery: worker run adopted manually')
+                    if state['control'].get('stop_pending'):
+                        if status != 'completed':
+                            _stop(state)
+                        return
                     tg.send('Запуск worker привязан к заданию. Дальше coordinator будет отслеживать его статус. Run ID: ' + str(run_id))
                 except Exception as e:
                     tg.send('Не удалось проверить указанный run_id: ' + str(e)[:700])
@@ -1220,6 +1232,7 @@ def on_message(msg, cfg, state):
             # This is an explicit user assertion after checking Actions; only then may the queue unblock.
             _archive_active_work(state, 'dispatch_confirmed_not_started')
             state.setdefault('control', {}).pop('dispatch_uncertain', None)
+            state['control'].pop('stop_pending', None)
             state['control']['stopped'] = True
             state['control']['queue_active'] = False
             save_state(state)

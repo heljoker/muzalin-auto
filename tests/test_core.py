@@ -194,7 +194,7 @@ class StateTests(unittest.TestCase):
         job = {'id': 'job1', 'dispatch_request_id': 'request-123'}
         runs = {'workflow_runs': [
             {'id': 10, 'name': 'worker-other-request', 'head_branch': 'main', 'run_number': 99},
-            {'id': 11, 'name': 'worker-request-123', 'head_branch': 'main', 'run_number': 1},
+            {'id': 11, 'name': 'worker', 'display_title': 'worker-request-123', 'head_branch': 'main', 'run_number': 1},
         ]}
         def fake_gh(*args, **kwargs):
             if args[:2] == ('workflow', 'run'):
@@ -519,7 +519,7 @@ class QueueFlowTests(unittest.TestCase):
     def test_publish_callback_confirms_public_and_completes_job(self):
         state = common._default_state()
         state['control']['queue_active'] = True
-        state['current'] = {'id': 'job1', 'status': 'await_ready', 'video_id': 'video1',
+        state['current'] = {'id': 'job1', 'kind': 'long', 'status': 'await_ready', 'video_id': 'video1',
                             'topic': {'title': 'Topic'}, 'draft': {'title': 'Approved', 'scenes': []},
                             'worker_mode': 'render'}
         poll.on_callback(self.callback('publish:job1'), {}, state)
