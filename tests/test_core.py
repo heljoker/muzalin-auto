@@ -477,11 +477,11 @@ class QueueFlowTests(unittest.TestCase):
 
     def test_topic_commands_and_buttons_respect_stop(self):
         state = common._default_state()
-        with patch.object(send_topics, 'offer_topics') as offer:
+        with patch.object(poll, '_request_topics') as offer:
             for text, kind in [('/short', 'short'), (common.BTN_SHORT, 'short'),
                                ('/long', 'long'), (common.BTN_LONG, 'long')]:
                 poll.on_message({'chat': {'id': 123}, 'text': text}, {}, state)
-                offer.assert_called_with(kind, {}, state)
+                offer.assert_called_with(kind, state)
             state['control']['stopped'] = True
             poll.on_message({'chat': {'id': 123}, 'text': '/long'}, {}, state)
             self.assertEqual(offer.call_count, 4)
@@ -712,9 +712,9 @@ class QueueFlowTests(unittest.TestCase):
         poll._stop(state)
         self.assertFalse(state['control']['stopped'])
         self.assertIsNone(state['current'])
-        with patch.object(poll.send_topics, 'offer_topics') as offer:
+        with patch.object(poll, '_request_topics') as offer:
             poll.on_message({'chat': {'id': '123'}, 'text': poll.BTN_SHORT}, {}, state)
-        offer.assert_called_once_with('short', {}, state)
+        offer.assert_called_once_with('short', state)
 
     def test_stopped_worker_completion_cannot_restore_or_requeue_job(self):
         with tempfile.TemporaryDirectory() as td:
