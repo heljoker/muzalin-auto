@@ -20,10 +20,8 @@ from common import NL, WORK, log, set_stage
 
 
 def _has_font():
-    if sys.platform == 'darwin':
-        for directory in (Path.home() / 'Library/Fonts', Path('/Library/Fonts')):
-            if (directory / 'DejaVuSans-Bold.ttf').is_file():
-                return True
+    if build.mac_font():
+        return True
     try:
         result = subprocess.run(['fc-list', '--format=%{family}|%{style}\\n'],
                                 capture_output=True, text=True)
