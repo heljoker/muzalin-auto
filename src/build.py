@@ -5,6 +5,7 @@ import math
 from hashlib import file_digest
 
 from shot_beats import plan
+from shot_type import append_type, select_type
 from concurrent.futures import ThreadPoolExecutor
 
 from common import NL, ROOT, log, set_stage, increment_usage
@@ -30,13 +31,15 @@ def _scene_frame_counts(durs):
         rendered += count
 
 
-def _search_assets(scenes, orientation, width, cfg, frame_counts=None, rich=None, approved_stills=None):
+def _search_assets(scenes, orientation, width, cfg, frame_counts=None, rich=None, approved_stills=None, typography=None):
     assets, reasons, used = [], [], set()
     for index, scene in enumerate(scenes):
         reason = ''
         asset = None
         mode = mechanism_for(scene) if orientation == 'portrait' else None
-        if approved_stills and scene.get('visual_query') in approved_stills:
+        if typography and index in typography:
+            reason = "type_overlay"
+        elif approved_stills and scene.get('visual_query') in approved_stills:
             reason = 'approved_still'
         elif rich and index in rich:
             reason = 'rich_cutaway'
@@ -69,7 +72,8 @@ def _portrait_shots(scenes, durs, words):
             for shot in plan(local, duration, scene['storyboard'], scene.get('visual_query', '')):
                 expanded.append(dict(scene, narration=shot['phrase'] or scene['narration'],
                                      visual_query=shot['query'], shot_prompt=shot['prompt'],
-                                     visual_type='realistic', mechanism=None))
+                                     visual_type='realistic', mechanism=None,
+                                     typography=shot.get('typography')))
                 lengths.append(shot['end']-shot['start'])
                 parents.append(i)
         else:
@@ -104,7 +108,21 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                 rich[i] = mode, first
                 offsets[mode] = first + count
                 remaining -= count
-    assets, reasons = _search_assets(scenes, orientation, W, cfg, frame_counts, rich, approved_stills)
+    typography = {}
+    if orientation == 'portrait' and words and prepare_captions is not None:
+        elapsed, used_phrases = 0., set()
+        for i, (scene, duration) in enumerate(zip(scenes, durs)):
+            end = elapsed + duration
+            phrase = ' '.join(scene.get('narration', '').casefold().split())
+            if scene.get('shot_prompt') and phrase not in used_phrases and i not in rich:
+                variant = scene.get('typography')
+                selected = select_type(variant, words, elapsed, end)
+                if selected:
+                    typography[i] = (variant, selected, end)
+                    used_phrases.add(phrase)
+            elapsed = end
+    assets, reasons = _search_assets(scenes, orientation, W, cfg, frame_counts, rich,
+                                     approved_stills, typography)
 
     set_stage('download_video_assets')
     clips = {}
@@ -129,7 +147,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
         # Explicit frame counts align picture cuts with the TTS timeline.
         encoding = ['-frames:v', str(frames), '-an', '-c:v', 'libx264', '-preset', 'ultrafast',
                     '-crf', '20', '-pix_fmt', 'yuv420p', out]
-        still = approved_stills.get(scenes[i].get('visual_query')) if orientation == 'portrait' else None
+        still = approved_stills.get(scenes[i].get('visual_query')) if orientation == 'portrait' and i not in typography else None
         local = still[1] if still else workdir / clips[i] if i in clips else None
         source_id = still[0] if still else (assets[i].provider, assets[i].asset_id) if i in clips else None
         if local is not None and orientation == 'portrait':
@@ -185,11 +203,12 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
          'asset_id': approved_stills[sc['visual_query']][0] if i in clips and not assets[i] else assets[i].asset_id if i in clips else 'scene-%02d' % i,
          'license': 'User-approved fixture' if i in clips and not assets[i] else assets[i].license_name if i in clips else 'Original muzalinAI graphic',
          'source_url': assets[i].url if i in clips and assets[i] else '',
-         'fallback_reason': '' if i in clips else reasons[i],
+         'fallback_reason': '' if i in clips or i in typography else reasons[i],
+         'typography': typography[i][0] if i in typography else None,
          'storyboard_status': ('validated_span' if sc.get('shot_prompt') else 'fallback_span')
                               if 'shot_prompt' in sc else 'scene',
          'visual_gap_seconds': (max(0, round(durs[i] - (SIMPLE_INSERT_SECONDS if mechanism_for(sc) not in (None, 'capacitive_touch') else 0), 3))
-                                if orientation == 'portrait' and i not in clips and i not in rich else 0)}
+                                if orientation == 'portrait' and i not in clips and i not in rich and i not in typography else 0)}
         for i, sc in enumerate(scenes)
     ], ensure_ascii=False, indent=2), encoding='utf-8')
     set_stage('concatenate_scene_segments')
@@ -199,10 +218,12 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     # Финальный проход: субтитры + голос (+ тихая фоновая музыка, если задана)
     if prepare_captions is not None:
         set_stage('prepare_kinetic_subtitles')
-        prepare_captions(set(parents) - {parents[i] for i in clips})
+        prepare_captions(set(parents) - {parents[i] for i in clips.keys() | typography.keys()})
     if orientation == 'portrait' and prepare_captions is not None:
         append_mechanisms(workdir / 'subs.ass', [scene if i not in clips and i not in rich else {}
                           for i, scene in enumerate(scenes)], durs, W, H, palette)
+    if typography:
+        append_type(workdir / 'subs.ass', typography.values(), W, H, palette)
     set_stage('encode_final_video')
     cmd = ['ffmpeg', '-y', '-i', 'silent.mp4', '-i', 'narration.mp3']
     fc = '[0:v]ass=subs.ass[v]'

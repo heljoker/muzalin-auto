@@ -44,6 +44,7 @@ def plan(words, duration, storyboard, fallback_query=""):
                 or normalize(candidate["phrase"]) != normalize(str(shot.get("phrase", "")))):
             break
         seen.add(signature)
+        candidate["typography"] = shot.get("typography")
         output.append(candidate)
         cursor = last
     if cursor == len(words):
