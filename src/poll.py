@@ -501,13 +501,17 @@ def on_callback(cb, cfg, state):
         log('Повторный Telegram callback пропущен:', callback_id)
         tg.answer_callback(callback_id)
         return
+    # An acknowledgement confirms receipt only. Keep the durable guard before actions.
+    try:
+        tg.answer_callback(callback_id)
+    except Exception as exc:
+        log('Ошибка подтверждения Telegram:', type(exc).__name__)
     # Durable at-most-once guard: record the callback before any state transition or
     # external side effect. If processing is interrupted, the user can press the button again.
     processed.append(callback_id)
     state['processed_callbacks'] = processed[-500:]
     save_state(state)
     common.persist('telegram: callback accepted')
-    tg.answer_callback(callback_id)
     parts = (cb.get('data') or '').split(':')
     if len(parts) < 2:
         return
@@ -945,6 +949,7 @@ def on_message(msg, cfg, state):
             return
         kind = 'short' if text == BTN_SHORT or text.startswith('/short') else 'long'
         try:
+            tg.send('Команда получена. Проверяю возможность подбора тем.')
             send_topics.offer_topics(kind, cfg, state)
             save_state(state)
             common.persist('topics: %s offered' % kind)

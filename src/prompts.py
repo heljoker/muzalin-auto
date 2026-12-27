@@ -52,7 +52,7 @@ Requirements:
 - Total narration: {words_min}-{words_max} words. It will be read aloud at a normal pace and must last {min_seconds}-{max_seconds} seconds.
 - The FIRST spoken word must be a compelling, topic-relevant number, written as digits or an English number word. The opening hook must begin with that number and immediately make a specific, truthful promise or reveal. The number must be verifiable or an honest count inherent to the explanation; never invent statistics for impact.
 - Use exactly one opening_hook scene, and it must be scene 1. Its first sentence starts with the number.
-- Use exactly one mid_hook scene. Its narration starts with a fresh curiosity gap, surprising consequence, challenging question or meaningful reveal. Place the start of this scene around 28-32 seconds into the spoken video; aim for roughly 70-80 spoken words before it, then let actual voice timing determine the final position.
+- Use exactly one mid_hook scene. Its narration starts with a fresh curiosity gap, surprising consequence, challenging question or meaningful reveal. Place the start of this scene around 25-35 seconds into the spoken video; aim for roughly 70-80 spoken words before it, then let actual voice timing determine the final position.
 - Finish with exactly two scenes: audience_question followed by final_cta. The audience_question asks viewers a specific, thoughtful question connected to the topic and their everyday lives, explicitly inviting replies in the comments. The final_cta is the final spoken scene and explicitly asks viewers to like the video, subscribe to the channel, and share it with friends.
 - All other scenes use role body. Do not merge the audience question and final CTA into one scene. Do not add a sign-off after the CTA.
 - No clickbait lies, unsupported claims, filler, or generic engagement bait. The question must genuinely relate to the topic.
@@ -68,7 +68,7 @@ Return JSON with keys: title (max 90 chars, curiosity but honest), description (
 
 # 3) Добавка, если ролик вышел не той длины
 FIX = '''
-Your previous script was about {actual} seconds when read aloud. The target is {lo}-{hi} seconds, which is {words_min}-{words_max} words. Rewrite the whole script to fit while preserving: a numbered first-word opening_hook, one mid_hook at 28-32 seconds, a final audience_question explicitly inviting comments, and a final_cta asking viewers to like, subscribe and share. Keep all role labels and JSON format. Never invent the opening number. Previous narration:
+Your previous script was about {actual} seconds when read aloud. The target is {lo}-{hi} seconds, which is {words_min}-{words_max} words. Rewrite the whole script to fit while preserving: a numbered first-word opening_hook, one mid_hook at 25-35 seconds, a final audience_question explicitly inviting comments, and a final_cta asking viewers to like, subscribe and share. Keep all role labels and JSON format. Never invent the opening number. Previous narration:
 {previous}
 '''
 
