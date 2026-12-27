@@ -9,6 +9,7 @@ REQUIRED = {
     'piston_compression': (r'pistons?', r'cylinders?', r'compress(?:es|ed|ing|ion)?'),
     'belt_drive': (r'belts?', r'pulleys?', r'turn(?:s|ed|ing)?|rotat(?:es|ed|ing|ion)'),
     'heat_pump_cycle': (r'heat pumps?', r'refrigerant', r'heat|compress(?:or|es|ion)|valves?|coils?'),
+    'capacitive_touch': (r'touchscreens?|touch screens?|phones?|smartphones?', r'mutual.capacitance', r'electrodes?|transmit(?:ter|s)?|receiv(?:er|es)|controller'),
     'optical_fiber': (r'(?:optical |optic )?fib(?:er|re)s?', r'light|pulse(?:s)?', r'core|cladding|reflect(?:s|ion)|receiv(?:er|es)'),
 }
 SIMPLE_INSERT_SECONDS = 2.75
@@ -47,7 +48,7 @@ def append_mechanisms(path, scenes, durations, width, height, palette):
         duration = min(duration, SIMPLE_INSERT_SECONDS)
         end = start + duration
         mode = mechanism_for(scene)
-        if not mode:
+        if not mode or mode == 'capacitive_touch':
             start = scene_end
             continue
 

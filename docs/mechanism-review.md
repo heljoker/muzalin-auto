@@ -66,3 +66,22 @@ In the cutaway, trace a pulse through the core to a detector. Return to the
 same connector. Use a real authorized close-up for the outer shape and identify
 the optical cross-section as qualitative. This richer IT layout is a design
 plan, separate from the existing short ray diagram.
+
+## Projected-capacitive touchscreen cutaway
+
+The second rich model shows the same phone from the outside and through its
+glass and electrode layers. At the highlighted TX/RX crossing, the approaching
+finger reduces the apparent mutual capacitance. The nearby controller detects
+the change and the display marks the location. The field arcs and contrast are
+qualitative, and the spacing is exaggerated for readability.
+Model reference: Microchip, Mutual Capacitance
+https://onlinedocs.microchip.com/oxy/GUID-7EC2A1B7-D9CD-4812-9F14-AE4A958E4C2F-en-US-8/GUID-2DE8250A-F32E-45BC-8AC7-0E5F4A752865.html
+
+Review command: python -B tools/rich_preview.py NEW_DIRECTORY capacitive_touch
+This uses build_video with one scripted scene and fixture timings, and strips
+the fixture audio. The Linux run produced an 11-second 720x1280 MP4 that
+decoded in full. Measured wall time was 13.07 seconds and total CPU time was
+23.49 seconds. Peak RSS was 52 MiB for Python and 329 MiB for the largest
+child. These are local fixture measurements. Both rich models share the
+existing 12-second Shorts budget. The touch model applies to scenes that
+explicitly describe the mutual-capacitance mechanism.

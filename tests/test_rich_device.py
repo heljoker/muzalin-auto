@@ -38,3 +38,19 @@ class RichCutaway(unittest.TestCase):
             self.assertEqual(build._search_assets(scenes,'portrait',360,{},[210,150]),
                              ([None,None],['stock_unavailable','stock_unavailable']))
             self.assertEqual(find.call_count, 2)
+
+
+class TouchscreenCutaway(unittest.TestCase):
+    def test_only_mutual_capacitance_phone_scenes_select_cutaway(self):
+        base = dict(visual_type='animated', mechanism='capacitive_touch')
+        scene = dict(base,narration='A phone touchscreen measures mutual capacitance between electrodes.')
+        self.assertEqual(mechanism_for(scene),'capacitive_touch')
+        self.assertIsNone(mechanism_for(dict(base,narration='A phone measures self-capacitance on each electrode.')))
+        self.assertIsNone(mechanism_for(dict(scene,visual_type='realistic')))
+
+    def test_received_coupling_falls_then_recovers(self):
+        from touch_device import coupling_indicator, render_touch, touch_amount
+        self.assertEqual(touch_amount(2),0)
+        self.assertLess(coupling_indicator(7),coupling_indicator(2))
+        self.assertEqual(coupling_indicator(10),coupling_indicator(2))
+        self.assertNotEqual(render_touch(4).tobytes(),render_touch(7).tobytes())

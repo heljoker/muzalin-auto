@@ -126,10 +126,16 @@ def render(t):
     cw=W/zoom; ch=H/zoom; left=max(0,min(W-cw,cx-cw/2)); top=max(0,min(H-ch,cy-ch/2)); im=im.crop((int(left),int(top),int(left+cw),int(top+ch))).resize((W,H),Image.Resampling.LANCZOS)
     return im
 
-def render_segment(destination, width, height, first_frame, count):
+def render_segment(destination, width, height, first_frame, count, mode="heat_pump_cycle"):
     """Encode a continuous excerpt from the approved 12-second camera path."""
     if first_frame < 0 or count < 1 or first_frame + count > RICH_FRAMES:
         raise ValueError("Rich cutaway outside authored camera path")
+    renderer = render
+    if mode == 'capacitive_touch':
+        from touch_device import render_touch
+        renderer = render_touch
+    elif mode != 'heat_pump_cycle':
+        raise ValueError("Unsupported rich cutaway")
     args = ['ffmpeg', '-nostdin', '-v', 'error', '-y', '-f', 'rawvideo',
             '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
             '-vf', f'scale={width}:{height}:flags=lanczos,setsar=1',
@@ -138,11 +144,11 @@ def render_segment(destination, width, height, first_frame, count):
     with subprocess.Popen(args, stdin=subprocess.PIPE) as proc:
         try:
             for frame in range(first_frame, first_frame + count):
-                proc.stdin.write(render(frame / FPS).tobytes())
+                proc.stdin.write(renderer(frame / FPS).tobytes())
             proc.stdin.close()
         except BaseException:
             if proc.poll() is None:
                 proc.kill()
             raise
         if proc.wait() != 0:
-            raise RuntimeError("Could not encode rich heat-pump cutaway")
+            raise RuntimeError("Could not encode rich device cutaway")

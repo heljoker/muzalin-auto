@@ -35,7 +35,7 @@ def _search_assets(scenes, orientation, width, cfg, frame_counts=None, rich=None
         mode = mechanism_for(scene) if orientation == 'portrait' else None
         if rich and index in rich:
             reason = 'rich_cutaway'
-        elif mode and (frame_counts is None or frame_counts[index] <= round(SIMPLE_INSERT_SECONDS * FPS)):
+        elif mode and mode != 'capacitive_touch' and (frame_counts is None or frame_counts[index] <= round(SIMPLE_INSERT_SECONDS * FPS)):
             reason = 'mechanism_cutaway'
         elif not mode and scene.get('visual_type') == 'infographic':
             reason = 'infographic'
@@ -64,11 +64,15 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     rich = {}
     if orientation == 'portrait':
         from rich_device import RICH_FRAMES
-        first = 0
+        offsets = {}
+        remaining = RICH_FRAMES
         for i, (scene, count) in enumerate(zip(scenes, frame_counts)):
-            if mechanism_for(scene) == 'heat_pump_cycle' and first + count <= RICH_FRAMES:
-                rich[i] = first
-                first += count
+            mode = mechanism_for(scene)
+            if mode in ('heat_pump_cycle','capacitive_touch') and count <= remaining:
+                first = offsets.get(mode, 0)
+                rich[i] = mode, first
+                offsets[mode] = first + count
+                remaining -= count
     assets, reasons = _search_assets(scenes, orientation, W, cfg, frame_counts, rich)
 
     set_stage('download_video_assets')
@@ -105,7 +109,8 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                 log('Клип сцены', i, 'не декодируется; использую фон')
         if i in rich:
             from rich_device import render_segment
-            render_segment(workdir / out, W, H, rich[i], frames)
+            mode, first = rich[i]
+            render_segment(workdir / out, W, H, first, frames, mode=mode)
         elif i not in clips:
             log('Сцена', i, ': фирменный анимированный фон (' + reasons[i] + ')')
             source, filters = background_filters(W, H, palette, i)
@@ -121,7 +126,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
          'license': assets[i].license_name if i in clips else 'Original muzalinAI graphic',
          'source_url': assets[i].url if i in clips else '',
          'fallback_reason': reasons[i],
-         'visual_gap_seconds': (max(0, round(durs[i] - (SIMPLE_INSERT_SECONDS if mechanism_for(sc) else 0), 3))
+         'visual_gap_seconds': (max(0, round(durs[i] - (SIMPLE_INSERT_SECONDS if mechanism_for(sc) not in (None, 'capacitive_touch') else 0), 3))
                                 if orientation == 'portrait' and i not in clips and i not in rich else 0)}
         for i, sc in enumerate(scenes)
     ], ensure_ascii=False, indent=2), encoding='utf-8')
