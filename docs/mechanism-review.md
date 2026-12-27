@@ -40,3 +40,29 @@ The isolated full-size sample uses offline Flite SLT after Edge rejected the TLS
 certificate. The upload adapter is mocked. No authorized stock clip was found for
 this sample. Mixed stock plus graphics, natural neural speech, and a live bot
 deployment are outside this acceptance result.
+
+## Approved rich heating cutaway
+
+The render geometry and 12-second camera path in rich_device.py come from the
+approved project Library source libfile_fe04b5bcb338819180e0fae0aee93808.
+Five unencoded frames were compared pixel-for-pixel against that source.
+The same model can span adjacent supported heating scenes. The total authored
+footage budget is 12 seconds per Short. This template only represents heating
+mode, with a distinct outdoor unit, room, exchanger coils, compressor, inline
+expansion restriction and separate air and refrigerant paths.
+
+Other mechanism inserts are limited to 2.75 seconds. Longer scenes first seek
+the specific subject in the existing stock path. When a clip cannot be obtained,
+the existing abstract background remains and asset_manifest.json records the
+seconds without a supported scene visual as visual_gap_seconds. Do not treat
+these seconds as substantive imagery. The caption renderer is unchanged.
+
+Review command: python -B tools/rich_preview.py NEW_DIRECTORY
+It uses one scripted scene, no network and a silent final MP4.
+
+Next IT storyboard for review: start on a physical fiber connector and matching
+cable, then follow the same cable into a cutaway with jacket, cladding and core.
+In the cutaway, trace a pulse through the core to a detector. Return to the
+same connector. Use a real authorized close-up for the outer shape and identify
+the optical cross-section as qualitative. This richer IT layout is a design
+plan, separate from the existing short ray diagram.

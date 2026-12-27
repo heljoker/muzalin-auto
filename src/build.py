@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from common import NL, ROOT, log, set_stage, increment_usage
 from footage import download, find_clip
-from mechanism import append_mechanisms, mechanism_for
+from mechanism import SIMPLE_INSERT_SECONDS, append_mechanisms, mechanism_for
 from graphics import FPS, background_filters
 from visual_style import get_palette
 
@@ -27,14 +27,17 @@ def _scene_frame_counts(durs):
         rendered += count
 
 
-def _search_assets(scenes, orientation, width, cfg):
+def _search_assets(scenes, orientation, width, cfg, frame_counts=None, rich=None):
     assets, reasons, used = [], [], set()
-    for scene in scenes:
+    for index, scene in enumerate(scenes):
         reason = ''
         asset = None
-        if orientation == 'portrait' and mechanism_for(scene):
+        mode = mechanism_for(scene) if orientation == 'portrait' else None
+        if rich and index in rich:
+            reason = 'rich_cutaway'
+        elif mode and (frame_counts is None or frame_counts[index] <= round(SIMPLE_INSERT_SECONDS * FPS)):
             reason = 'mechanism_cutaway'
-        elif scene.get('visual_type') == 'infographic':
+        elif not mode and scene.get('visual_type') == 'infographic':
             reason = 'infographic'
         else:
             try:
@@ -57,7 +60,16 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
             not math.isfinite(d) or d <= 0 for d in durs):
         raise ValueError('Каждая сцена должна иметь положительную длительность озвучки')
     set_stage('search_video_assets')
-    assets, reasons = _search_assets(scenes, orientation, W, cfg)
+    frame_counts = list(_scene_frame_counts(durs))
+    rich = {}
+    if orientation == 'portrait':
+        from rich_device import RICH_FRAMES
+        first = 0
+        for i, (scene, count) in enumerate(zip(scenes, frame_counts)):
+            if mechanism_for(scene) == 'heat_pump_cycle' and first + count <= RICH_FRAMES:
+                rich[i] = first
+                first += count
+    assets, reasons = _search_assets(scenes, orientation, W, cfg, frame_counts, rich)
 
     set_stage('download_video_assets')
     clips = {}
@@ -77,7 +89,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     set_stage('render_scene_segments')
     parts = []
     vf = 'scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,fps=%d,setsar=1' % (W, H, W, H, FPS)
-    for i, frames in enumerate(_scene_frame_counts(durs)):
+    for i, frames in enumerate(frame_counts):
         out = 's%02d.mp4' % i
         # Explicit frame counts align picture cuts with the TTS timeline.
         encoding = ['-frames:v', str(frames), '-an', '-c:v', 'libx264', '-preset', 'ultrafast',
@@ -91,7 +103,10 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                 clips.pop(i)
                 increment_usage('video_asset_render_failures')
                 log('Клип сцены', i, 'не декодируется; использую фон')
-        if i not in clips:
+        if i in rich:
+            from rich_device import render_segment
+            render_segment(workdir / out, W, H, rich[i], frames)
+        elif i not in clips:
             log('Сцена', i, ': фирменный анимированный фон (' + reasons[i] + ')')
             source, filters = background_filters(W, H, palette, i)
             run(['ffmpeg', '-y', '-f', 'lavfi', '-i', source, '-vf', filters] + encoding, workdir)
@@ -105,7 +120,9 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
          'asset_id': assets[i].asset_id if i in clips else 'scene-%02d' % i,
          'license': assets[i].license_name if i in clips else 'Original muzalinAI graphic',
          'source_url': assets[i].url if i in clips else '',
-         'fallback_reason': reasons[i]}
+         'fallback_reason': reasons[i],
+         'visual_gap_seconds': (max(0, round(durs[i] - (SIMPLE_INSERT_SECONDS if mechanism_for(sc) else 0), 3))
+                                if orientation == 'portrait' and i not in clips and i not in rich else 0)}
         for i, sc in enumerate(scenes)
     ], ensure_ascii=False, indent=2), encoding='utf-8')
     set_stage('concatenate_scene_segments')
@@ -117,7 +134,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
         set_stage('prepare_kinetic_subtitles')
         prepare_captions(set(range(len(scenes))) - clips.keys())
     if orientation == 'portrait' and prepare_captions is not None:
-        append_mechanisms(workdir / 'subs.ass', [scene if i not in clips else {}
+        append_mechanisms(workdir / 'subs.ass', [scene if i not in clips and i not in rich else {}
                           for i, scene in enumerate(scenes)], durs, W, H, palette)
     set_stage('encode_final_video')
     cmd = ['ffmpeg', '-y', '-i', 'silent.mp4', '-i', 'narration.mp3']

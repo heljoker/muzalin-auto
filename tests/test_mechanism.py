@@ -62,4 +62,4 @@ class Mechanisms(unittest.TestCase):
             self.assertIn('Dialogue: 1,0:00:00.10,',ass)
             self.assertIn('Dialogue: 1,0:00:02.10,',ass)
             self.assertIn(r'\fscy115',ass)
-            self.assertEqual([row['fallback_reason'] for row in json.loads((out/'asset_manifest.json').read_text())], ['mechanism_cutaway']*2)
+            self.assertEqual([row['fallback_reason'] for row in json.loads((out/'asset_manifest.json').read_text())], ['rich_cutaway', 'mechanism_cutaway'])

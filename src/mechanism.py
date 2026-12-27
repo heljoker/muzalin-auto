@@ -11,6 +11,8 @@ REQUIRED = {
     'heat_pump_cycle': (r'heat pumps?', r'refrigerant', r'heat|compress(?:or|es|ion)|valves?|coils?'),
     'optical_fiber': (r'(?:optical |optic )?fib(?:er|re)s?', r'light|pulse(?:s)?', r'core|cladding|reflect(?:s|ion)|receiv(?:er|es)'),
 }
+SIMPLE_INSERT_SECONDS = 2.75
+
 FOCI = {
     'heat_pump_cycle': {'evaporator': r'outdoor|evaporator', 'compressor': r'compressor',
                         'condenser': r'indoor|condenser', 'valve': r'expansion valve'},
@@ -24,6 +26,8 @@ def mechanism_for(scene):
             not isinstance(mode,str) or mode not in REQUIRED):
         return None
     spoken = str(scene.get('narration','')).casefold()
+    if mode == 'heat_pump_cycle' and re.search(r'\b(?:cooling mode|reversing valve|cools)\b', spoken):
+        return None
     if not all(re.search(r'\b(?:' + pattern + r')\b', spoken) for pattern in REQUIRED[mode]):
         return None
     return mode
@@ -39,10 +43,12 @@ def append_mechanisms(path, scenes, durations, width, height, palette):
     events = []
     start = 0.0
     for scene, duration in zip(scenes, durations):
+        scene_end = start + duration
+        duration = min(duration, SIMPLE_INSERT_SECONDS)
         end = start + duration
         mode = mechanism_for(scene)
         if not mode:
-            start = end
+            start = scene_end
             continue
 
         def draw(points, colour, origin=(0, 0), motion=None, offset=0, until=None):
@@ -108,7 +114,7 @@ def append_mechanisms(path, scenes, durations, width, height, palette):
                     for i in range(5):
                         x=.28+((i/5+sign*k/phases*2)%1)*.39
                         draw(box(.026,.007),'accent',(x,y),offset=offset,until=stop)
-        start = end
+        start = scene_end
     if events:
         with path.open('a', encoding='utf-8') as out:
             out.write('\n'.join(events)+'\n')
