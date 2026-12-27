@@ -1,10 +1,12 @@
-# Cloud integration checkpoint
+# Cloud integration checkpoint · PR 45
 
-Base 9a8a611. Draft for review only. No merge, release, migration or live testing.
-Includes the reviewed subsets in #34–44. Use this branch for combined tests.
-The two independent changes to tests/test_core.py were combined locally.
+Base 9a8a611. Review branch only. No production deployment or live account checks.
+Use this branch for combined testing, including the changes from #34–44.
 
-## Reproduce in a disposable clone (Python 3.12, FFmpeg 7.1.6, DejaVu Sans Bold)
+## Reproduce in a disposable checkout
+
+Use Python 3.12, FFmpeg with libass, libx264, AAC, blackdetect, freezedetect,
+silencedetect, loudnorm and sidechaincompress, ffprobe and DejaVu Sans Bold.
 
     python -m venv ../env
     ../env/bin/pip install -r requirements.txt
@@ -12,31 +14,63 @@ The two independent changes to tests/test_core.py were combined locally.
     ../env/bin/python -B tools/offline_short.py
     ../env/bin/python -B tools/offline_long.py
 
-The combined suite ran 124 tests successfully. Synthetic smoke renders call prepare_voice
-and render_draft with a tone, generated timings, local fixtures and mocked YouTube upload.
-They exercise media assembly, stream decoding and duration gates only.
-They do not represent publishable narration or editorial acceptance.
+The existing check.yml push workflow runs discovery. The full-size scripts are separate.
+They use synthetic tones, generated timestamps and local fixtures. They never start a poller.
+Short returns a local file before upload. Long replaces the private upload endpoint with a mock.
+These smoke tests do not establish editorial quality, human response times or throughput.
 
-| Fixture | MP4 | Wall seconds | Largest child RSS (KiB, Linux) | Working set on disk at finish (bytes) |
-|---|---|---:|---:|---:|
-| Short, seven fallback scenes | 63 s, 1080×1920, 30 fps, stereo 48 kHz | 78.98 | 1922276 | 48383428 |
-| Long, six synthetic chapters with preview | 360 s, 1920×1080, 30 fps, stereo 48 kHz | 131.93 | 1961916 | 27753702 |
+## Coordinator
 
-Long overlapped some unit testing. Do not compare these results as production benchmarks.
-Plus quota, billing and human review duration are unknown.
+- /scene 2 New narration changes one scene before approval. Long numbering follows flattened paragraphs.
+  A new revision invalidates earlier buttons. /day and /week use UTC and count completed jobs.
+  Configured Long days add a second shortlist after the Shorts slot if the queue clears within
+  the catch-up window. No Long days were selected. A shortlist does not guarantee three videos.
+- Duplicate Telegram update IDs and callback IDs are ignored. Stop keeps topic history.
+  Restart cannot automatically retry an ambiguous upload. An uncertain outcome requires reconciliation.
+- /topic and /longtopic accept subjects and exact links in configured feeds only.
+  Keep a single poller. No webhook migration. Group use requires separate owner configuration.
 
-## Open before deployment
+## Evidence and visual review
 
-- A1: verify Mac font selection, plugin Full and operator hook trust in a fresh session.
-- B: verify delivery and restart with a disposable integration environment. Group chats need owner ID configuration.
-  Scene-specific regeneration and scheduled dual-format planning remain open. No webhook migration.
-- C: numeric matching only supports literal quantities. Require independent source, context and claim review.
-- D: fingerprints cover one render. Persistent asset history, additional motion templates, selective caching
-  and hardware comparison remain open.
-- E: local remix only. Supply cleared tracks and verify the rights record manually. Wire mix choice,
-  preview replacement and explicit claim checks before enabling music. Do not deploy the voice-only
-  decision path for mixed videos.
-- F: no external account or billing checks, live distributions, week-long acceptance or retention data.
-  Confirm the account cannot incur charges. Never run a second poller.
+The source checks flag unmatched numbers, repetition and prototype availability language.
+Only set editorial_free_route_confirmed to true after validating account-level cost controls.
+That enables a separate review request for news via pinned Cloudflare models. The code checks
+line coverage and verbatim excerpts. It cannot establish the primary source, factual correctness,
+or independence of the model provider. Evergreen topics remain manual. Never approve automatically.
 
-Rollback by closing draft branches without merging. Do not restore or change production state.
+For repeated local renders of one job in its own trusted directory, local_scene_cache: true
+preserves silent segments, asset_manifest.json and scene_history.jsonl. Exact filters, frame count,
+asset and output hashes govern reuse. GitHub Actions does not persist this cache. Search and final
+encoding still repeat. Role-driven backgrounds support focus, signal, timeline, comparison and dialogue.
+The QA gate reports 1.5 s black, 8 s silent or 15 s nearly static intervals. These thresholds need
+editorial calibration. They do not prove intelligibility, synchronization or readability.
+
+## Audio decision
+
+The Short worker retains an audio-ready preview and the original narration as a temporary artifact.
+The coordinator binds each edit to the current run and draft. Use /preview while the artifact is valid.
+The existing two-day retention window remains a limit. A preview of 48 MB or larger is held.
+Level and replacement use stream copy and fresh audio from narration. Long keeps its own configuration.
+
+Only use a trusted local music/tracks.json array with file, sha256, title, author, source, rights,
+attribution and a platforms object containing explicit true values for youtube, instagram and tiktok.
+Supply the same cleared catalog on the rendering node. Never put restricted tracks in public Git.
+No tracks are bundled. Catalog metadata is an operator assertion, not a license check.
+With no eligible track select Без музыки, review the resulting preview and explicitly confirm rights
+before a private upload. A changed hash or revoked catalog record blocks approval.
+After private upload, inspect Studio manually and confirm no claims before a separate publication click.
+Do not deploy without a controlled account test. No API automatically verifies claims.
+
+## Open
+
+Verify Mac, trusted plugin activation and interactive review. Confirm zero-cost accounts, approved music,
+listening and device checks, expired artifacts and controlled cross-platform delivery. Measure actual quotas
+and week-long acceptance separately. No live distribution or retention data. Roll back by closing the
+unmerged branch. Do not alter production state.
+
+## Verification log
+
+Combined discovery passed 136 tests locally. The synthetic Short after the preview split ran in 89.30 s
+(63 s, 1080×1920, 30 fps, stereo 48 kHz, 9,000,665 bytes). The original synthetic Long run completed in
+131.93 s (360 s, 1920×1080, 30 fps, stereo 48 kHz). Machine times include synthetic content only.
+Review the current check workflow for each commit separately. No Plus savings are inferred.

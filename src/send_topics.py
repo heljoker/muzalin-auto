@@ -262,14 +262,24 @@ def scheduled_kind(cfg, state, now=None):
                       second=0, microsecond=0)
     if now < due or (now - due).total_seconds() > float(s.get('catchup_hours', 8)) * 3600:
         return None
-    if state.get('sched_done') == now.date().isoformat():
+    today = now.date().isoformat()
+    if state.get('sched_done') == today or any(state.get(k) for k in ('current','worker','queue','proposal')):
         return None
-    return 'long' if now.weekday() in (s.get('long_weekdays') or []) else 'short'
+    offered = state.get('scheduled_offers', {})
+    done = offered.get('formats', []) if offered.get('date') == today else []
+    if 'short' not in done:
+        return 'short'
+    if now.weekday() in (s.get('long_weekdays') or []) and 'long' not in done:
+        return 'long'
+    return None
 
 
-def run_scheduled(cfg, state, kind):
-    state['sched_done'] = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
-    if state.get('current') or state.get('queue') or state.get('proposal'):
-        tg.send('Напоминание: сначала завершите текущий ролик или очередь. Новые темы не отправляю.')
+def run_scheduled(cfg, state, kind, now=None):
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    if not kind or scheduled_kind(cfg, state, now) != kind:
         return False
+    today = now.date().isoformat()
+    if state.get('scheduled_offers', {}).get('date') != today:
+        state['scheduled_offers'] = {'date': today, 'formats': []}
+    state['scheduled_offers']['formats'].append(kind)
     return offer_topics(kind, cfg, state)

@@ -1371,10 +1371,11 @@ def main():
             if kind and not state.get('proposal'):
                 try:
                     send_topics.run_scheduled(cfg, state, kind)
+                except Exception as exc:
+                    log('Ошибка подбора тем', type(exc).__name__)
+                finally:
                     save_state(state)
                     common.persist('state: scheduled topics')
-                except Exception:
-                    log(traceback.format_exc())
         try:
             updates = tg.get_updates(state.get('tg_offset', 0), LONG_POLL_SECONDS if loop else 0)
             failures = 0

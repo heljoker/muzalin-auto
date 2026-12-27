@@ -81,3 +81,24 @@ class PlanAndEdit(unittest.TestCase):
         self.p.consume_update(update,{},restored)
         self.p.send_topics.offer_topics.assert_called_once()
         self.assertEqual(restored['tg_offset'],19)
+
+    def test_dual_schedule_and_queue(self):
+        import datetime
+        import send_topics
+        cfg={'schedule':{'long_weekdays':[1,5]}}
+        monday=datetime.datetime(2026,12,21,4,tzinfo=datetime.timezone.utc)
+        calls=[]
+        with patch.object(send_topics,'offer_topics',side_effect=lambda kind,cfg,state: calls.append(kind)):
+            state={}
+            for day in range(7):
+                now=monday+datetime.timedelta(days=day)
+                state['current']={'status':'await_mix'}
+                self.assertIsNone(send_topics.scheduled_kind(cfg,state,now))
+                state['current']=None
+                for _ in range(3):
+                    kind=send_topics.scheduled_kind(cfg,state,now)
+                    send_topics.run_scheduled(cfg,state,kind,now)
+                    state=json.loads(json.dumps(state))
+            self.assertEqual(calls.count('short'),7)
+            self.assertEqual(calls.count('long'),2)
+            self.assertIsNone(send_topics.scheduled_kind(cfg,{'sched_done':now.date().isoformat()},now))
