@@ -29,3 +29,16 @@ class FinalGate(unittest.TestCase):
                 else:
                     with self.assertRaisesRegex(RuntimeError, '120'):
                         pipeline.verify_video(video)
+
+    def test_black_silent_and_frozen_intervals(self):
+        with tempfile.TemporaryDirectory() as td:
+            video=Path(td)/'gate.mp4'
+            for effect, sound, reason in [('drawbox=enable=gte(t\\,2):color=black:t=fill','sine','чёрный'),
+                                          ('null','anullsrc','тишина'),
+                                          ('tpad=stop_mode=clone:stop_duration=16','sine','неподвижный')]:
+                subprocess.run(['ffmpeg','-y','-v','error','-f','lavfi','-i',
+                                'testsrc2=s=480x270:r=30:d=9','-f','lavfi','-i',sound,
+                                '-vf',effect,'-c:v','libx264','-preset','ultrafast',
+                                '-c:a','aac','-shortest',str(video)],check=True)
+                with self.subTest(reason=reason), self.assertRaisesRegex(RuntimeError,reason):
+                    pipeline.verify_video(video)

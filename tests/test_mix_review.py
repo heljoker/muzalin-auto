@@ -104,3 +104,45 @@ class MixIntegration(unittest.TestCase):
                         self.assertEqual(final['video_id'],'private')
                         self.assertEqual(mix.digest(out/'final.mp4'),job['mix_hash'])
                         upload.assert_called_once()
+
+class WorkerBoundary(unittest.TestCase):
+    def test_no_catalog_to_explicit_private_decision(self):
+        import os
+        with tempfile.TemporaryDirectory() as td, patch.object(worker.common,'ROOT',Path(td)), \
+                patch.object(worker.common,'load_config',return_value={'short':dict(width=640,height=360,min_seconds=2,max_seconds=4)}), \
+                patch.object(worker.common,'increment_usage'),patch.object(worker.common,'apply_usage_baseline'), \
+                patch.object(mix.pipeline.yt,'upload',return_value='fixture') as upload, \
+                patch.object(mix.pipeline,'prepare_voice') as tts:
+            root=Path(td)
+            job=dict(id='j',kind='short',topic={'title':'fixture'},draft={'description':'test'},voice_artifact_run_id=1)
+            voice=root/'1'
+            voice.mkdir()
+            (voice/'result.json').write_text(json.dumps(dict(ok=True,mode='voice',job_id='j',draft_id=worker._draft_id(job))))
+            (voice/'audio_manifest.json').write_text('{}')
+            subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','sine=duration=3',voice/'narration.mp3'],check=True)
+            def download(*args,**kwargs):
+                shutil.copytree(root/args[2],args[-1])
+            def picture(job,cfg,out):
+                subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc2=s=640x360:r=30:d=3',
+                                '-i',out/'narration.mp3','-c:v','libx264','-c:a','aac',out/'final.mp4'],check=True)
+                return {'title':'fixture','kind':'short'}
+            with patch.object(worker.common,'gh',side_effect=download),patch.object(mix.pipeline,'render_draft',side_effect=picture) as build:
+                for run in (2,3,4):
+                    with patch.dict(os.environ,{'WORKER_MODE':'render','WORKER_JOB_JSON':json.dumps(job)}):
+                        worker.main()
+                    folder=root/str(run)
+                    (root/'worker-output').rename(folder)
+                    meta=json.loads((folder/'result.json').read_text())['meta']
+                    if run==4:
+                        self.assertEqual(meta['video_id'],'fixture')
+                        self.assertFalse((folder/'narration.mp3').exists())
+                        break
+                    self.assertTrue(meta['review_mix'])
+                    self.assertTrue((folder/'narration.mp3').is_file())
+                    upload.assert_not_called()
+                    job.update(mix_run=run,mix_hash=meta['mix_hash'],voice_only=True)
+                    if run==3:
+                        job['approve_mix']=meta['mix_hash']
+                build.assert_called_once()
+                tts.assert_not_called()
+                upload.assert_called_once()

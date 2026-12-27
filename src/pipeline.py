@@ -292,11 +292,19 @@ def verify_video(path, min_seconds=0, max_seconds=None, expected_width=None,
              str(max_seconds if max_seconds is not None else '∞'), width, height,
              str(expected_width or 'any'), str(expected_height or 'any'), fps,
              float(min_fps), sample_rate, channels))
-    decoded = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-i', str(path),
+    decoded = subprocess.run(['ffmpeg', '-nostdin', '-nostats', '-v', 'info', '-xerror', '-i', str(path),
+                              '-vf', 'blackdetect=d=1.5:pix_th=0.03,freezedetect=n=-50dB:d=15',
+                              '-af', 'silencedetect=n=-60dB:d=8',
                               '-map', '0:v:0', '-map', '0:a:0', '-f', 'null', '-'],
-                             capture_output=True, timeout=1200)
+                             capture_output=True, text=True, errors='replace', timeout=1200)
     if decoded.returncode:
         raise RuntimeError('Ошибка декодирования готового видео или звука')
+    for marker, message in [('black_start:', 'чёрный экран от 1,5 с'),
+                            ('lavfi.freezedetect.freeze_start:', 'неподвижный кадр от 15 с'),
+                            ('silence_start:', 'тишина от 8 с')]:
+        match = re.search(re.escape(marker) + r'\s*([0-9.]+)', decoded.stderr or '')
+        if match:
+            raise RuntimeError('Проверьте видео на %s с — %s' % (match.group(1), message))
     log('Проверка видео пройдена:', path.stat().st_size, 'bytes;', round(duration, 2),
         'sec;', '%dx%d' % (width, height), '%.2f fps' % fps, '%d Hz/%dch' % (sample_rate, channels))
     return duration
