@@ -1,5 +1,6 @@
 # Озвучка: Edge-TTS (слова получают тайминг для субтитров), при отказе сервиса запасные голоса, затем gTTS.
 import asyncio
+import math
 import subprocess
 
 import edge_tts
@@ -27,7 +28,10 @@ async def _speak_retry(i, sc, voice, rate, workdir, delays):
     # delays содержит только интервалы между попытками. После отказа сразу меняем голос.
     for k in range(len(delays) + 1):
         try:
-            return await _speak(sc['narration'], voice, rate, workdir / ('a%02d.mp3' % i))
+            path = workdir / ('a%02d.mp3' % i)
+            words = await _speak(sc['narration'], voice, rate, path)
+            await asyncio.to_thread(duration, path)
+            return words
         except Exception as e:
             log('TTS', voice, 'сцена', i, 'попытка', k + 1, type(e).__name__)
             if k == len(delays):
@@ -80,7 +84,10 @@ def _synth_any(scenes, cfg, workdir):
 def duration(path):
     out = subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
                                    '-of', 'default=nw=1:nk=1', str(path)])
-    return float(out.decode('utf-8', errors='replace').strip())
+    seconds = float(out.decode('utf-8', errors='replace').strip())
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise ValueError('Некорректная длительность озвучки')
+    return seconds
 
 def synth_scenes(scenes, cfg, workdir):
     all_words_per_scene = _synth_any(scenes, cfg, workdir)

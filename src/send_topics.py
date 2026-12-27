@@ -197,23 +197,22 @@ def _proposal_buttons(proposal):
     return buttons
 
 
-def offer_topics(kind, cfg, state, query=None):
-    if state.get('current') or state.get('queue') or state.get('proposal'):
-        tg.send('Сначала завершите текущую очередь. Новые темы пока не создаю.')
-        return False
+def blocked_topics(state):
+    return [{key: item.get(key) for key in ('title', 'angle', 'status')}
+            for item in _registry(state) if item.get('status') in ('used', 'rejected')]
+
+
+def collect_topics(kind, cfg, blocked, query=None):
     items = _gather_news(cfg)
     # Only match a link against the configured feed. Never fetch a URL from chat.
     link = query if query and '://' in query else None
     if link:
         items = [item for item in items if item.get('link') == link]
         if not items:
-            tg.send('Ссылки нет в свежей ленте. Укажите тему словами.')
-            return False
+            return []
     # Повторяем подбор тем на одном снимке новостей и трендов, экономя квоту YouTube.
     trending = None
     news_text = news.format_for_prompt(items) or 'none available'
-    registry = _registry(state)
-    blocked = [x for x in registry if x.get('status') in ('used', 'rejected')]
     unique = []
     # До трёх ограниченных попыток добираем ровно пять тем после всех фильтров.
     for _ in range(3):
@@ -241,19 +240,35 @@ def offer_topics(kind, cfg, state, query=None):
                     break
         if len(unique) == 5:
             break
-    if len(unique) != 5:
-        tg.send('Не удалось собрать пять новых тем, прошедших проверку источников и повторов. Неполный список не отправлен; попробуйте позже.')
+    return unique if len(unique) == 5 else []
+
+
+def offer_topics(kind, cfg, state, query=None):
+    if any(state.get(key) for key in ('current', 'queue', 'proposal')):
+        tg.send('Сначала завершите текущую очередь. Новые темы пока не создаю.')
         return False
-    proposal_id = uuid.uuid4().hex[:12]
+    unique = collect_topics(kind, cfg, blocked_topics(state), query)
+    if not unique:
+        tg.send('Не удалось собрать пять новых тем. Попробуйте позже.')
+        return False
+    apply_proposal(kind, state, unique, uuid.uuid4().hex[:12])
+    send_proposal(state['proposal'])
+    return True
+
+
+def apply_proposal(kind, state, unique, proposal_id):
     state['proposal'] = {'id': proposal_id, 'kind': kind, 'topics': unique, 'selected': [],
                          'resolved': [], 'created': time.time()}
     state.setdefault('offered', []).extend(t['title'] for t in unique)
+ 
+
+def send_proposal(proposal):
+    unique = proposal['topics']
     lines = ['Выберите темы и отметьте действие для выбранных:', '']
     for i, topic in enumerate(unique):
         mark = ' [новость]' if topic.get('kind') == 'news' else ''
         lines.append('%d. %s%s\n   %s' % (i + 1, topic['title'], mark, topic['angle']))
-    tg.send(NL.join(lines), _proposal_buttons(state['proposal']))
-    return True
+    tg.send(NL.join(lines), _proposal_buttons(proposal))
 
 def scheduled_kind(cfg, state, now=None):
     now = now or datetime.datetime.now(datetime.timezone.utc)

@@ -97,3 +97,16 @@ Review the current check workflow for each commit separately. No Plus savings ar
    private upload with synthetic media. Match the single private ID in Studio, inspect
    claims manually and choose Keep private. If isolation cannot be guaranteed, stay offline.
 6. No merge or live cutover from these tests. Record results and known gaps before deployment.
+
+## Integration checkpoint
+
+Merged the verified Mac font and synthetic Long fixture changes with the current Shorts voice
+hotfix and asynchronous topic selection. Shorts accept a second hook from 25 to 35 seconds
+inclusive. Long retains its midpoint rule. Topic requests include the optional subject and
+respect separate scheduled format slots. All requests share one coordinator.
+
+A clean index after a failed push may still contain an unpushed snapshot commit. Persistence
+checks the local tracking ref and retries that commit before allowing the pending operation.
+The regression uses two disposable Git repositories and a real push failure. Git saves and
+Actions dispatch still run synchronously. Live Telegram latency and the production migration
+remain separate acceptance checks.

@@ -190,15 +190,21 @@ def persist(message='state'):
         add_usage = _git('add', 'usage.json')
         if add_usage.returncode:
             raise RuntimeError('git add usage failed: ' + add_usage.stderr[-700:])
+    branch = os.environ.get('GITHUB_REF_NAME') or 'main'
     diff = _git('diff', '--cached', '--quiet')
     if diff.returncode == 0:
-        return False
-    if diff.returncode != 1:
+        # A prior push may have failed after we committed the same snapshot.
+        ahead = _git('rev-list', '--count', 'refs/remotes/origin/' + branch + '..HEAD')
+        if ahead.returncode:
+            raise RuntimeError('Не удалось проверить несохранённые коммиты координатора.')
+        if int(ahead.stdout.strip()) == 0:
+            return False
+    elif diff.returncode == 1:
+        commit = _git('commit', '-m', message)
+        if commit.returncode:
+            raise RuntimeError('git commit error: ' + commit.stderr[-700:])
+    else:
         raise RuntimeError('git diff --cached failed: ' + diff.stderr[-500:])
-    commit = _git('commit', '-m', message)
-    if commit.returncode:
-        raise RuntimeError('git commit error: ' + commit.stderr[-700:])
-    branch = os.environ.get('GITHUB_REF_NAME') or 'main'
     for attempt in range(4):
         pull = _git('pull', '--rebase', 'origin', branch)
         if pull.returncode:

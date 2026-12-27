@@ -28,3 +28,16 @@ class PortableMedia(unittest.TestCase):
             font.touch()
             pipeline.ensure_ffmpeg()
         run.assert_not_called()
+
+    def test_render_loads_only_selected_font(self):
+        with tempfile.TemporaryDirectory(prefix="work space ") as tmp:
+            root = Path(tmp)
+            font = root / "DejaVuSans-Bold.ttf"
+            font.touch()
+            with patch.object(pipeline.build, "mac_font", return_value=font):
+                with pipeline.build.caption_filter(root) as vf:
+                    directory = root / vf.split(":fontsdir=")[1]
+                    self.assertTrue((directory / font.name).samefile(font))
+                    self.assertEqual(len(list(directory.iterdir())), 1)
+                self.assertFalse(directory.exists())
+            self.assertTrue(font.exists())

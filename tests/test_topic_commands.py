@@ -16,7 +16,8 @@ class TopicCommands(unittest.TestCase):
         self.state['current'] = None
         self.event('/longtopic optics', sender=51)
         self.event('/longtopic optics')
-        self.p.send_topics.offer_topics.assert_called_once_with('long', {}, self.state, 'optics')
+        self.assertEqual(self.state['topic_request']['kind'], 'long')
+        self.assertEqual(self.state['topic_request']['query'], 'optics')
 
     def test_unknown_url_does_not_trigger_article_or_model(self):
         with patch.object(send_topics,'_gather_news',return_value=[]), patch.object(send_topics.tg,'send'), \

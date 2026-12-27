@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 class Controls(unittest.TestCase):
     def setUp(self):
-        names = 'common llm long_form pipeline send_topics tg requests yt'.split()
+        names = 'common llm long_form pipeline send_topics topic_task tg requests yt'.split()
         deps = {name: Mock() for name in names}
         deps['common'].env.return_value = '42'
         deps['common'].NL = '\n'

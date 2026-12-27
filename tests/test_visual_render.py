@@ -91,6 +91,17 @@ class StockFallbackTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'FFmpeg required')
 class OfflineRenderTests(unittest.TestCase):
+    def test_long_fixture_has_no_black_flash_on_repeat(self):
+        from tools.offline_long import fixture
+        with tempfile.TemporaryDirectory() as td:
+            clip = Path(td) / 'loop.mp4'
+            fixture('https://example.invalid/101827', clip)
+            result = subprocess.run(
+                ['ffmpeg', '-nostats', '-stream_loop', '1', '-i', str(clip),
+                 '-vf', 'blackdetect=d=0.01:pix_th=0.03', '-f', 'null', '-'],
+                capture_output=True, check=True, text=True)
+            self.assertNotIn('black_start:', result.stderr)
+
     def test_real_ffmpeg_render_with_valid_missing_and_corrupt_footage(self):
         for orientation, width, height in [('portrait', 480, 854), ('landscape', 854, 480)]:
             with self.subTest(orientation=orientation), tempfile.TemporaryDirectory() as td:

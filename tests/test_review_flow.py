@@ -74,12 +74,14 @@ class PlanAndEdit(unittest.TestCase):
         self.p._start_worker.assert_called_once()
 
     def test_duplicate_command_after_serialized_restart(self):
+        self.p.send_topics.blocked_topics.return_value = []
         self.state.update(current=None,queue=[])
         update={'update_id':18,'message':{'chat':{'id':42},'from':{'id':42},'text':'/short'}}
         self.p.consume_update(update,{},self.state)
         restored=json.loads(json.dumps(self.state))
         self.p.consume_update(update,{},restored)
-        self.p.send_topics.offer_topics.assert_called_once()
+        self.assertEqual(restored['topic_request'], self.state['topic_request'])
+        self.p.send_topics.blocked_topics.assert_called_once()
         self.assertEqual(restored['tg_offset'],19)
 
     def test_dual_schedule_and_queue(self):

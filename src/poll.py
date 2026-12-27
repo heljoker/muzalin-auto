@@ -1,4 +1,5 @@
 # Telegram coordinator. Только этот процесс владеет state.json; worker возвращает результаты через artifacts.
+import datetime
 import json
 import os
 import shutil
@@ -11,6 +12,7 @@ import llm
 import long_form
 import pipeline
 import send_topics
+from topic_task import TopicTask
 import tg
 import requests
 import yt
@@ -605,13 +607,17 @@ def on_callback(cb, cfg, state):
         log('Повторный Telegram callback пропущен:', callback_id)
         tg.answer_callback(callback_id)
         return
+    # An acknowledgement confirms receipt only. Keep the durable guard before actions.
+    try:
+        tg.answer_callback(callback_id)
+    except Exception as exc:
+        log('Ошибка подтверждения Telegram:', type(exc).__name__)
     # Durable at-most-once guard: record the callback before any state transition or
     # external side effect. If processing is interrupted, the user can press the button again.
     processed.append(callback_id)
     state['processed_callbacks'] = processed[-500:]
     save_state(state)
     common.persist('telegram: callback accepted')
-    tg.answer_callback(callback_id)
     parts = (cb.get('data') or '').split(':')
     if len(parts) < 2:
         return
@@ -898,6 +904,7 @@ def _archive_active_work(state, reason):
 
 
 def _stop(state):
+    state.pop('topic_request', None)
     control = state.setdefault('control', {})
     if control.get('dispatch_uncertain') and not state.get('worker'):
         control['stopped'] = True
@@ -935,6 +942,12 @@ def _stop(state):
 
 
 def _restart(state, cfg):
+    if state.get('topic_request'):
+        state.pop('topic_request')
+        save_state(state)
+        common.persist('topics: cancelled on restart')
+        tg.send('Прежний подбор отменён. Запросите темы снова.')
+        return
     control = state.setdefault('control', {})
     worker = state.get('worker')
     if control.get('dispatch_uncertain') and not worker:
@@ -1121,6 +1134,70 @@ def _plan(state, now, weekly):
     if weekly:
         rows.append(f'Long за неделю {longs}/2. Дни не назначены.')
     return NL.join(rows)
+def _topic_busy(state):
+    return any(state.get(key) for key in ('current', 'queue', 'proposal', 'worker'))
+
+
+def _request_topics(kind, state, scheduled=False, query=None):
+    if state.get('control', {}).get('stopped') or _topic_busy(state) or state.get('topic_request'):
+        if not scheduled:
+            if state.get('proposal'):
+                send_topics.send_proposal(state['proposal'])
+            else:
+                tg.send('Подбор уже идёт или очередь занята. Проверьте /status.')
+        return
+    if not scheduled:
+        tg.send('Команда получена. Подбираю темы.')
+    state['topic_request'] = {'id': uuid.uuid4().hex[:12], 'kind': kind,
+                              'blocked': send_topics.blocked_topics(state), 'query': query}
+    if scheduled:
+        today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+        if state.get('scheduled_offers', {}).get('date') != today:
+            state['scheduled_offers'] = {'date': today, 'formats': []}
+        state['scheduled_offers']['formats'].append(kind)
+    save_state(state)
+    common.persist('topics: request accepted')
+
+
+def _tick_topics(cfg, state, task):
+    request = state.get('topic_request')
+    if task is not None:
+        current = request and task.request['id'] == request['id']
+        if current and task.process.poll() is None:
+            return task
+        try:
+            if task.process.poll() is None:
+                task.process.kill()
+                task.process.wait()
+            common.merge_worker_usage(task.path, task.baseline, 'topics-' + task.request['id'])
+            if current:
+                try:
+                    result = task.result()
+                    topics = result['topics']
+                    valid = result['id'] == request['id'] and send_topics._topics_ok(topics)
+                except (OSError, ValueError, KeyError, TypeError):
+                    valid = False
+                state.pop('topic_request')
+                if (valid and not _topic_busy(state) and not state.get('control', {}).get('stopped')
+                        and request['blocked'] == send_topics.blocked_topics(state)):
+                    send_topics.apply_proposal(request['kind'], state, topics, request['id'])
+                save_state(state)
+                common.persist('topics: result processed')
+                try:
+                    if (state.get('proposal') or {}).get('id') == request['id']:
+                        send_topics.send_proposal(state['proposal'])
+                    else:
+                        tg.send('Подбор завершился без списка. Попробуйте запросить темы ещё раз.')
+                except Exception as exc:
+                    log('Telegram topic delivery:', type(exc).__name__)
+                return None
+        finally:
+            task.close()
+    if request and not _topic_busy(state) and not state.get('control', {}).get('stopped'):
+        # Confirm the request is durable before launching external work.
+        common.persist('topics: ready for computation')
+        return TopicTask(request, cfg, common.usage_snapshot())
+    return None
 
 
 def on_message(msg, cfg, state):
@@ -1138,20 +1215,13 @@ def on_message(msg, cfg, state):
         if state.get('control', {}).get('stopped') or state.get('worker'):
             tg.send('Подбор тем сейчас недоступен.')
             return
-        if send_topics.offer_topics('long' if text.startswith('/longtopic') else 'short', cfg, state, query):
-            save_state(state)
-            common.persist('topics: custom selection')
+        _request_topics('long' if text.startswith('/longtopic') else 'short', state, query=query)
     elif text in (BTN_SHORT, BTN_LONG) or text in ('/short', '/long'):
         if state.get('control', {}).get('stopped'):
             tg.send('Система остановлена. Сначала нажмите «Рестарт».')
             return
         kind = 'short' if text == BTN_SHORT or text == '/short' else 'long'
-        try:
-            send_topics.offer_topics(kind, cfg, state)
-            save_state(state)
-            common.persist('topics: %s offered' % kind)
-        except Exception:
-            tg.send('Не удалось получить темы:' + NL + traceback.format_exc()[-1200:])
+        _request_topics(kind, state)
     elif text == BTN_STOP or text == '/stop':
         _stop(state)
     elif text == BTN_RESTART or text == '/restart':
@@ -1252,6 +1322,7 @@ def on_message(msg, cfg, state):
     elif text == '/status':
         worker = state.get('worker')
         tg.send('Система: ' + ('ОСТАНОВЛЕНА' if state.get('control', {}).get('stopped') else 'работает') + NL +
+                'Подбор тем: ' + ('идёт' if state.get('topic_request') else 'нет') + NL +
                 'Текущий ролик: ' + (job.get('status') if job else 'нет') + NL +
                 'Очередь: ' + str(len(state.get('queue', []))) + NL +
                 'Worker: ' + (str(worker.get('run_id')) if worker else 'нет') + NL + 'Неопределённый запуск: ' + ('ДА' if state.get('control', {}).get('dispatch_uncertain') else 'нет') + NL +
@@ -1377,45 +1448,45 @@ def main():
         common.persist('migration: interrupted job')
 
     tg.send_menu('Бот запущен. /status — состояние. «Стоп» сбрасывает текущий цикл; «Рестарт» возобновляет сохранённое задание после ошибки.')
-    while True:
-        cfg = load_config()
-        if not state.get('control', {}).get('stopped'):
-            kind = send_topics.scheduled_kind(cfg, state)
-            if kind and not state.get('proposal'):
-                try:
-                    send_topics.run_scheduled(cfg, state, kind)
-                except Exception as exc:
-                    log('Ошибка подбора тем', type(exc).__name__)
-                finally:
-                    save_state(state)
-                    common.persist('state: scheduled topics')
-        try:
-            updates = tg.get_updates(state.get('tg_offset', 0), LONG_POLL_SECONDS if loop else 0)
-            failures = 0
-        except Exception as e:
-            failures += 1
-            log('Telegram getUpdates:', repr(e)[:300])
-            if not loop or failures >= 20:
-                raise
-            time.sleep(min(5 * failures, 60))
-            continue
-        for update in updates:
-            consume_update(update, cfg, state)
-        try:
-            _worker_finished(state)
-            if not state.get('control', {}).get('stopped'):
-                _resume_current(state)
-                _notify_queue_finished(state)
-        except Exception:
-            log('Worker coordinator error:', traceback.format_exc())
-        if not loop or time.time() >= deadline:
-            break
-        if time.time() - last_pull > 3600:
-            last_pull = time.time()
-            common.pull_latest()
-            if common.code_fingerprint() != fingerprint:
-                log('Код обновился: завершаю цикл, следующий запуск возьмёт новую версию.')
+    topic_task = None
+    try:
+        while True:
+            cfg = load_config()
+            if not state.get('topic_request') and not _topic_busy(state) and not state.get('control', {}).get('stopped'):
+                kind = send_topics.scheduled_kind(cfg, state)
+                if kind:
+                    _request_topics(kind, state, scheduled=True)
+            topic_task = _tick_topics(cfg, state, topic_task)
+            try:
+                updates = tg.get_updates(state.get('tg_offset', 0), (2 if topic_task else LONG_POLL_SECONDS) if loop else 0)
+                failures = 0
+            except Exception as e:
+                failures += 1
+                log('Telegram getUpdates:', repr(e)[:300])
+                if not loop or failures >= 20:
+                    raise
+                time.sleep(min(5 * failures, 60))
+                continue
+            for update in updates:
+                consume_update(update, cfg, state)
+            try:
+                _worker_finished(state)
+                if not state.get('control', {}).get('stopped'):
+                    _resume_current(state)
+                    _notify_queue_finished(state)
+            except Exception:
+                log('Worker coordinator error:', traceback.format_exc())
+            if not loop or time.time() >= deadline:
                 break
+            if time.time() - last_pull > 3600:
+                last_pull = time.time()
+                common.pull_latest()
+                if common.code_fingerprint() != fingerprint:
+                    log('Код обновился: завершаю цикл, следующий запуск возьмёт новую версию.')
+                    break
+    finally:
+        if topic_task is not None:
+            topic_task.close()
     save_state(state)
     common.persist('state: poll exit')
 

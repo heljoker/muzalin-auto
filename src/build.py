@@ -1,5 +1,9 @@
 # Сборка ролика: клипы -> нарезка под озвучку -> склейка -> голос + субтитры (+ музыка).
 import hashlib
+import sys
+import tempfile
+from contextlib import contextmanager
+from pathlib import Path
 import os
 import json
 import subprocess
@@ -10,6 +14,27 @@ from common import NL, ROOT, log, set_stage, increment_usage
 from footage import download, find_clip
 from graphics import FPS, background_filters
 from visual_style import get_palette
+
+def mac_font():
+    if sys.platform == 'darwin':
+        for folder in (Path.home() / 'Library/Fonts', Path('/Library/Fonts')):
+            font = folder / 'DejaVuSans-Bold.ttf'
+            if font.is_file():
+                return font
+
+
+@contextmanager
+def caption_filter(workdir):
+    # CoreText may not discover a user font in an isolated HOME.
+    font = mac_font()
+    if not font:
+        yield 'ass=subs.ass'
+        return
+    with tempfile.TemporaryDirectory(dir=workdir) as tmp:
+        folder = Path(tmp)
+        (folder / font.name).symlink_to(font)
+        yield 'ass=subs.ass:fontsdir=' + folder.name
+
 
 def run(cmd, cwd):
     increment_usage('ffmpeg_commands')
@@ -168,18 +193,19 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
         prepare_captions(set(range(len(scenes))) - clips.keys())
     set_stage('encode_final_video')
     cmd = ['ffmpeg', '-y', '-i', 'silent.mp4', '-i', 'narration.mp3']
-    fc = '[0:v]ass=subs.ass[v]'
-    amap = '1:a'
-    music = cfg.get('music_file') if orientation != 'portrait' else None
-    if music and (ROOT / music).exists():
-        cmd += ['-stream_loop', '-1', '-i', str(ROOT / music)]
-        fc += ';[2:a]volume=%s[m];[1:a][m]amix=inputs=2:duration=first[a]' % cfg.get('music_volume', 0.1)
-        amap = '[a]'
-    cmd += ['-filter_complex', fc, '-map', '[v]', '-map', amap, '-c:v', 'libx264', '-preset', 'veryfast',
-            '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k',
-            '-ar', '48000', '-ac', '2', '-shortest',
-            '-movflags', '+faststart', 'final.mp4']
-    run(cmd, workdir)
+    with caption_filter(workdir) as captions:
+        fc = f'[0:v]{captions}[v]'
+        amap = '1:a'
+        music = cfg.get('music_file') if orientation != 'portrait' else None
+        if music and (ROOT / music).exists():
+            cmd += ['-stream_loop', '-1', '-i', str(ROOT / music)]
+            fc += ';[2:a]volume=%s[m];[1:a][m]amix=inputs=2:duration=first[a]' % cfg.get('music_volume', 0.1)
+            amap = '[a]'
+        cmd += ['-filter_complex', fc, '-map', '[v]', '-map', amap, '-c:v', 'libx264', '-preset', 'veryfast',
+                '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k',
+                '-ar', '48000', '-ac', '2', '-shortest',
+                '-movflags', '+faststart', 'final.mp4']
+        run(cmd, workdir)
     if local:
         with (workdir / 'scene_history.jsonl').open('a', encoding='utf-8') as history:
             history.write(json.dumps([{**r, 'asset_sha256': fingerprints[i] if i in clips else ''}
