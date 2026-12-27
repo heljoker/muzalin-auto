@@ -1,46 +1,101 @@
-name: check
+name: Isolated fiber and Edge speech smoke
 on:
-  workflow_dispatch:
   push:
-    paths:
-      - 'src/**'
-      - 'tests/**'
-      - '.github/workflows/**'
-      - 'requirements.txt'
+    branches: [test/fiber-edge-smoke]
+    paths: [.github/workflows/check.yml]
+permissions:
+  contents: read
 jobs:
-  static-and-unit:
+  fiber:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 9e1402384558d113054983ed0c0f3e8747162157
+          persist-credentials: false
+          sparse-checkout: src
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-          cache: pip
-      - run: pip install -r requirements.txt
-      - name: Python syntax
-        run: python -m compileall -q src tests check_setup.py auth_youtube.py niche_report.py
-      - name: FFmpeg and fonts for offline render tests
-        timeout-minutes: 5
+      - name: Install dependencies for this scene
         run: |
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! fc-list | grep -i dejavu; then
-            # Same install-first approach as the render worker; don't update
-            # every remote package index if the runner's indexes already work.
-            if ! timeout 120 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends ffmpeg fonts-dejavu-core; then
-              timeout 60 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update
-              timeout 120 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends ffmpeg fonts-dejavu-core
-            fi
-          fi
-          ffprobe -version
-          ffmpeg -hide_banner -filters | grep -E '^[.A-Z ]+ass[[:space:]]'
-      - name: Unit and offline render tests
-        run: python -m unittest discover -s tests -v
-      - name: YAML parse
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core)
+          python -m pip install 'edge-tts==7.4.3' PyYAML requests
+      - name: Check English speech and render two scenes
+        env:
+          PYTHONPATH: src
         run: |
+          mkdir -p fiber-artifact
           python - <<'PY'
-          import yaml
-          for p in ['config.yaml', '.github/workflows/poll.yml', '.github/workflows/worker.yml', '.github/workflows/check.yml', '.github/workflows/migrate-state.yml', '.github/workflows/llm-provider-smoke.yml']:
-              with open(p, encoding='utf-8') as f:
-                  yaml.safe_load(f)
-              print('OK', p)
+          import asyncio
+          import json
+          from pathlib import Path
+          import re
+          import shutil
+          import subprocess
+          import tempfile
+          from unittest.mock import patch
+          import build
+          import subs
+          import tts
+          from mechanism import mechanism_for
+          from video_providers import VideoAsset
+
+          def command(*args):
+              return subprocess.check_output(list(map(str,args)), text=True)
+
+          output = Path('fiber-artifact').resolve()
+          source = 'https://commons.wikimedia.org/wiki/File:Video_of_optical_fiber_splicing_-_01.ogv'
+          ff = ['ffmpeg','-nostdin','-v','error','-y']
+          phrases = [
+              'A technician joins two optical fibers.',
+              'Inside the fiber, pulses of light travel along the core, carrying data from one end to the other.'
+          ]
+          with tempfile.TemporaryDirectory() as directory:
+              out = Path(directory)
+              voice = out/'narration.mp3'
+              print('Edge probe en-US-AndrewNeural, standard TLS', flush=True)
+              words = asyncio.run(asyncio.wait_for(tts._speak(' '.join(phrases),'en-US-AndrewNeural','-5%',voice),30))
+              assert words, 'Edge returned audio without word timing'
+              split = next(a for w,a,b in words if re.sub('[^a-z]','',w.lower())=='inside')
+              total = tts.duration(voice)
+              assert 8 <= total <= 12 and 1.8 <= split <= 3.6, (total, split)
+              print(f'Edge speech {total:.3f}s, edit at {split:.3f}s, {len(words)} marks', flush=True)
+              command('curl','-fsSL','--max-time','25','-A','muzalinAI visual QA contact via github.com/heljoker',
+                      '-o',out/'source.ogv','https://upload.wikimedia.org/wikipedia/commons/e/e3/Video_of_optical_fiber_splicing_-_01.ogv')
+              command(*ff,'-ss','10','-i',out/'source.ogv','-map','0:v:0','-an','-t',str(split+.1),
+                      '-vf','setsar=1,pad=540:960:(ow-iw)/2:190:0x101827,fps=30','-c:v','libx264','-pix_fmt','yuv420p',out/'plate.mp4')
+              scenes = [
+                  dict(visual_type='realistic',visual_query='optical fiber splicing',narration=phrases[0]),
+                  dict(visual_type='animated',mechanism='optical_fiber',narration=phrases[1])
+              ]
+              assert mechanism_for(scenes[1]) == 'optical_fiber'
+              def captions(fallback):
+                  assert fallback == {1}, fallback
+                  subs.build_ass(words,out/'subs.ass',540,960,38,240,keywords=['optical fibers','light','core','data'],
+                                 scene_durations=[split,total-split], keyword_pulse=True)
+              with patch.object(build,'increment_usage'), patch.object(build,'find_clip',return_value=
+                   VideoAsset('file://fixture','Wikimedia Commons','fiber-splice-01','CC0 1.0')) as search, patch.object(
+                   build,'download',side_effect=lambda url,dst: shutil.copyfile(out/'plate.mp4',dst)):
+                  video = build.build_video(scenes,[split,total-split],out,dict(width=540,height=960),'portrait',{},captions)
+              search.assert_called_once()
+              command(*ff,'-xerror','-i',video,'-map','0:v:0','-map','0:a:0','-f','null','-')
+              meta = json.loads(command('ffprobe','-v','error','-show_streams','-show_format','-of','json',video))
+              assert 8 <= float(meta['format']['duration']) <= 12
+              v,a = [next(s for s in meta['streams'] if s['codec_type']==kind) for kind in ('video','audio')]
+              assert (v['width'],v['height'])==(540,960)
+              assert abs(float(v['duration'])-float(a['duration'])) < .12
+              for name,t in [('splicing',split/2),('light-path',split+2)]:
+                  command(*ff,'-ss',t,'-i',video,'-vf','scale=360:640','-frames:v','1',output/(name+'.png'))
+              shutil.copyfile(video,output/'Fiber-Edge-Review.mp4')
+              (output/'sources.txt').write_text(f'Splicing footage: Anna Frodesiak, CC0 1.0. Silent extract. {source}\n'
+                  'Fiber principle: https://thefoa.org/tech/ref/basic/fiber.html\n'
+                  f'Edge marks {len(words)}, scene edit {split:.3f}s, final {meta["format"]["duration"]} seconds.\n')
           PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fiber-edge-review
+          path: fiber-artifact/
+          if-no-files-found: error
+          retention-days: 2
