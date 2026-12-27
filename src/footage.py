@@ -1,3 +1,4 @@
+from visual_terms import terms
 # Поиск и скачивание видеоклипов на Pixabay (Pexels закрыл выдачу ключей).
 import hashlib
 import json
@@ -89,13 +90,17 @@ def find_clip(query, orientation, target_width, used, cfg=None):
     # Не подставляем общий запрос technology: он быстро повторяет
     # нерелевантные кадры. При отсутствии точного/упрощённого результата — фон.
     query = str(query or '').strip()
+    requested = terms(query)
     for q in dict.fromkeys([query, ' '.join(query.split()[:2])]):
         if not q:
             continue
         hits = _cached_hits(q, key)
         # Клипы нужной ориентации вперёд (сортировка стабильная: порядок популярности внутри групп сохраняется)
-        hits.sort(key=lambda h: _is_vertical(h) != want_vertical)
-        for h in hits:
+        ranked = [(len(requested & terms(h.get('tags', ''))), h) for h in hits]
+        ranked.sort(key=lambda p: (-p[0], _is_vertical(p[1]) != want_vertical))
+        for score, h in ranked:
+            if score < min(2, max(1, len(requested))):
+                continue
             if str(h['id']) in used:
                 continue    # один и тот же клип дважды не берём
             vertical = _is_vertical(h)

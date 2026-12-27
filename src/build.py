@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from common import NL, ROOT, log, set_stage, increment_usage
 from footage import download, find_clip
+from mechanism import append_mechanisms
 from graphics import FPS, background_filters
 from visual_style import get_palette
 
@@ -113,6 +114,9 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     if prepare_captions is not None:
         set_stage('prepare_kinetic_subtitles')
         prepare_captions(set(range(len(scenes))) - clips.keys())
+    if orientation == 'portrait' and prepare_captions is not None:
+        append_mechanisms(workdir / 'subs.ass', [scene if i not in clips else {}
+                          for i, scene in enumerate(scenes)], durs, W, H, palette)
     set_stage('encode_final_video')
     cmd = ['ffmpeg', '-y', '-i', 'silent.mp4', '-i', 'narration.mp3']
     fc = '[0:v]ass=subs.ass[v]'
