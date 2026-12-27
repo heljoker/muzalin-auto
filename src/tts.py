@@ -30,7 +30,6 @@ async def _speak_retry(i, sc, voice, rate, workdir, delays):
         try:
             path = workdir / ('a%02d.mp3' % i)
             words = await _speak(sc['narration'], voice, rate, path)
-            # A nonempty stream can still be an unreadable MP3. Retry this scene only.
             await asyncio.to_thread(duration, path)
             return words
         except Exception as e:
