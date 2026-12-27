@@ -367,7 +367,7 @@ def render_draft(job, cfg, output_dir=None):
                        scene_durations=audio['durs'], centered_scenes=fallback_scenes, keyword_pulse=True)
 
     final = build.build_video(script['scenes'], audio['durs'], out, s, 'portrait', cfg,
-                              prepare_captions=prepare_captions)
+                              prepare_captions=prepare_captions, words=audio['words'])
     set_stage('verify_final_video')
     verified_duration = verify_video(final, min_seconds=s['min_seconds'], max_seconds=s.get('max_seconds'), expected_width=s['width'], expected_height=s['height'], min_fps=29.5)
     preview = final if final.stat().st_size < 48000000 else build.make_preview(out)
