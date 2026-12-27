@@ -16,10 +16,11 @@ from video_providers import VideoAsset
 
 
 def fixture(url, target):
+    # The two-second loop must stay animated without fading to black at each cut.
     color = url.rsplit('/',1)[1]
     subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i',
                     f'color=c={color}:s=640x360:r=30:d=2','-vf',
-                    "drawgrid=w=64:h=60:color=white@0.12,drawbox=x=60:y=50:w=500:h=250:t=3:c=cyan,fade=in:d=1",
+                    "drawgrid=w=64:h=60:color=white@0.12,drawbox=x=60:y=50:w=500:h=250:t=3:c=cyan,eq=brightness='0.04*(1-cos(PI*t))':eval=frame",
                     '-c:v','libx264',str(target)],check=True)
 
 
