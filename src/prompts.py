@@ -63,7 +63,7 @@ Requirements:
 - Split the narration into 7-10 scenes. Each scene has role (opening_hook, body, mid_hook, audience_question, or final_cta), narration, visual_type (realistic, animated, or infographic), and visual_query: 2-4 English words for a visual search (concrete visible things).
 - Do not mention inside the narration that the video is AI generated.
 
-- Optional mechanism: use piston_compression only when the narration says piston, cylinder, and compress. Use belt_drive only when narration says belt, pulley, and turn. Use infographic for these cutaways. Omit mechanism for all other scenes. Show the physical action and result in narration.
+- Optional mechanism: use piston_compression only when the narration says piston, cylinder, and compress. Use belt_drive only when narration says belt, pulley, and turn. Use heat_pump_cycle for a heating-mode heat pump and refrigerant circuit. Use optical_fiber when explaining how light travels through the core or reaches a receiver. Use infographic or animated for these cutaways. Repeat the specific part and action in each cutaway narration. Omit mechanism for all other scenes. Show the physical action and result in narration.
 Return JSON with keys: title (max 90 chars, curiosity but honest), description (2-3 sentences that naturally use the 5 SEO phrases, then an empty line, then 3-5 hashtags, the last one must be #Shorts), keywords (exactly 5 SEO keyword phrases), tags (list of 8-12 YouTube tags), scenes (list of objects with keys role, narration, visual_query and visual_type and optional mechanism), fact_notes (list of strings: each factual claim used and how a human can verify it).
 '''
 

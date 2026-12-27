@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from common import NL, ROOT, log, set_stage, increment_usage
 from footage import download, find_clip
-from mechanism import append_mechanisms
+from mechanism import append_mechanisms, mechanism_for
 from graphics import FPS, background_filters
 from visual_style import get_palette
 
@@ -32,7 +32,9 @@ def _search_assets(scenes, orientation, width, cfg):
     for scene in scenes:
         reason = ''
         asset = None
-        if scene.get('visual_type') == 'infographic':
+        if orientation == 'portrait' and mechanism_for(scene):
+            reason = 'mechanism_cutaway'
+        elif scene.get('visual_type') == 'infographic':
             reason = 'infographic'
         else:
             try:

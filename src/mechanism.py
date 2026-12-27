@@ -1,20 +1,38 @@
 """Two bounded, text-free engineering cutaways for portrait scenes."""
+import re
+
+from mechanism_layouts import heat_pump, optical_fiber
 from subs import _ts
 from visual_style import ass_colour
-from visual_terms import terms
 
 REQUIRED = {
-    'piston_compression': {'piston', 'cylinder', 'compress'},
-    'belt_drive': {'belt', 'pulley', 'turn'},
+    'piston_compression': (r'pistons?', r'cylinders?', r'compress(?:es|ed|ing|ion)?'),
+    'belt_drive': (r'belts?', r'pulleys?', r'turn(?:s|ed|ing)?|rotat(?:es|ed|ing|ion)'),
+    'heat_pump_cycle': (r'heat pumps?', r'refrigerant', r'heat|compress(?:or|es|ion)|valves?|coils?'),
+    'optical_fiber': (r'(?:optical |optic )?fib(?:er|re)s?', r'light|pulse(?:s)?', r'core|cladding|reflect(?:s|ion)|receiv(?:er|es)'),
+}
+FOCI = {
+    'heat_pump_cycle': {'evaporator': r'outdoor|evaporator', 'compressor': r'compressor',
+                        'condenser': r'indoor|condenser', 'valve': r'expansion valve'},
+    'optical_fiber': {'boundary': r'cladding|boundary', 'receiver': r'receiver'},
 }
 
 
 def mechanism_for(scene):
     mode = scene.get('mechanism')
-    if not isinstance(mode, str) or mode not in REQUIRED:
+    if (scene.get('visual_type') not in ('infographic','animated') or
+            not isinstance(mode,str) or mode not in REQUIRED):
         return None
-    spoken = terms(scene.get('narration', ''))
-    return mode if REQUIRED[mode] <= spoken else None
+    spoken = str(scene.get('narration','')).casefold()
+    if not all(re.search(r'\b(?:' + pattern + r')\b', spoken) for pattern in REQUIRED[mode]):
+        return None
+    return mode
+
+
+def focus_for(scene, mode):
+    focus = scene.get('mechanism_focus')
+    pattern = FOCI.get(mode, {}).get(focus) if isinstance(focus, str) else None
+    return focus if pattern and re.search(r'\b(?:' + pattern + r')\b', scene.get('narration',''), re.I) else None
 
 
 def append_mechanisms(path, scenes, durations, width, height, palette):
@@ -30,7 +48,7 @@ def append_mechanisms(path, scenes, durations, width, height, palette):
         def draw(points, colour, origin=(0, 0), motion=None, offset=0, until=None):
             x, y = (round(origin[0]*width), round(origin[1]*height))
             first = start + offset
-            last = min(end, until if until is not None else end)
+            last = min(end, start + until) if until is not None else end
             if _ts(first) >= _ts(last):
                 return
             position = r'\pos(%d,%d)' % (x,y)
@@ -47,7 +65,10 @@ def append_mechanisms(path, scenes, durations, width, height, palette):
             return [(0,0),(w,0),(w,h),(0,h)]
 
         draw(box(1,1), 'background')
-        if mode == 'piston_compression':
+        if mode in ('heat_pump_cycle', 'optical_fiber'):
+            layout = heat_pump if mode == 'heat_pump_cycle' else optical_fiber
+            layout(draw, box, duration, focus_for(scene, mode))
+        elif mode == 'piston_compression':
             draw([(.19,.23),(.25,.19),(.79,.19),(.73,.23)], 'muted')
             draw(box(.54,.31), 'surface', (.19,.23))
             draw(box(.43,.25), 'background', (.245,.255))
@@ -59,10 +80,10 @@ def append_mechanisms(path, scenes, durations, width, height, palette):
                     col,row = i%6,i//6
                     y=.270 + row*(.076-.060*v)
                     draw(box(.018,.009), 'accent_secondary' if v>.6 else 'accent',
-                         (.278+.058*col,y), offset=begin, until=start+stop)
+                         (.278+.058*col,y), offset=begin, until=stop)
                 # The rigid piston closes the gas chamber from below.
-                draw(box(.41,.025), 'text', (.255,.448-.135*v), offset=begin, until=start+stop)
-                draw(box(.10,.125+.135*v), 'muted', (.407,.472-.135*v), offset=begin, until=start+stop)
+                draw(box(.41,.025), 'text', (.255,.448-.135*v), offset=begin, until=stop)
+                draw(box(.10,.125+.135*v), 'muted', (.407,.472-.135*v), offset=begin, until=stop)
         else:
             import math
             # Identical pulleys shown in cross-section with a taut belt.
@@ -78,7 +99,7 @@ def append_mechanisms(path, scenes, durations, width, height, palette):
                 draw(box(.042,.024),'surface',(cx-.021,.342))
             phases = min(96, max(8, round(duration*18)))
             for k in range(phases):
-                offset, stop = k*duration/phases, start+(k+1)*duration/phases
+                offset, stop = k*duration/phases, (k+1)*duration/phases
                 angle = k/phases * math.tau*2
                 for cx in (.28,.68):
                     draw(box(.043,.022),'accent_secondary', (cx+.099*math.cos(angle),.351+.056*math.sin(angle)),
