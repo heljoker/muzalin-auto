@@ -137,8 +137,8 @@ def _start_worker(state, job, mode):
         raise RuntimeError('Не удалось подтвердить сохранение намерения запуска')
     # No mutable references into coordinator state cross the thread boundary.
     snapshot = json.loads(json.dumps(job))
-    if mode == 'render' and job.get('kind') == 'short' and not job.get('mix_run'):
-        snapshot['recent_visual_assets'] = recent_assets(state, job['id'])
+    if mode == 'render' and job.get('kind') in ('short', 'long') and not job.get('mix_run'):
+        snapshot['recent_visual_assets'] = recent_assets(state, job['id'], job['kind'])
     try:
         future = _dispatch_pool.submit(common.dispatch_worker, mode, snapshot)
     except Exception:

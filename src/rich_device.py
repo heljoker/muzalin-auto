@@ -136,9 +136,13 @@ def render_segment(destination, width, height, first_frame, count, mode="heat_pu
         renderer = render_touch
     elif mode != 'heat_pump_cycle':
         raise ValueError("Unsupported rich cutaway")
+    scale = f'scale={width}:{height}:flags=lanczos'
+    if width > height:
+        scale += (f':force_original_aspect_ratio=decrease:force_divisible_by=2,'
+                  f'pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=0x101827')
     args = ['ffmpeg', '-nostdin', '-v', 'error', '-y', '-f', 'rawvideo',
             '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
-            '-vf', f'scale={width}:{height}:flags=lanczos,setsar=1',
+            '-vf', scale + ',setsar=1',
             '-an', '-c:v', 'libx264', '-preset', 'ultrafast',
             '-crf', '20', '-pix_fmt', 'yuv420p', str(destination)]
     with subprocess.Popen(args, stdin=subprocess.PIPE) as proc:

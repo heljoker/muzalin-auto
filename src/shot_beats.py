@@ -106,10 +106,10 @@ class ShotAssets:
         return True
 
 
-def recent_assets(state, current_id):
-    """Compact worker exclusion list from the three most recent archived Shorts."""
+def recent_assets(state, current_id, kind="short"):
+    """Compact worker exclusion list from the three most recent archived videos of the same format."""
     jobs = [job for key in ('completed', 'legacy_jobs') for job in state.get(key, [])
-            if isinstance(job, dict) and job.get('id') != current_id and job.get('kind') == 'short'
+            if isinstance(job, dict) and job.get('id') != current_id and job.get('kind') == kind
             and isinstance(job.get('assets'), list) and job['assets']]
     def timestamp(job):
         value = job.get('archived_at', job.get('completed_at', 0))

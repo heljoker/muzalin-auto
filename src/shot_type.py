@@ -32,6 +32,8 @@ def append_type(path, visuals, width, height, palette):
             text = _safe(word)
             scale = 120 if variant == 'emphasis' and i == focus else 100
             size = min(round(width*.095), int(width*.66 / (max(1, _units(text))*scale/100)))
+            if width > height:
+                size = min(size, round(height * .063))
             colour = ass_colour(palette['accent_secondary' if i == focus else 'accent'])
             tags = (r'\an5\pos(%d,%d)\fs%d\1c%s\alpha&H00&\fad(60,55)' % (x, y, size, colour))
             if scale != 100:

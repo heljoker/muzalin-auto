@@ -89,7 +89,7 @@ def _render_segment(workdir, cmd, asset_hash, previous):
 
 
 def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, excluded=(),
-                   library=None, blocked_hashes=()):
+                   library=None, blocked_hashes=(), *, planned_long=False):
     assets, reasons, used = [], [], set()
     graphic_reasons = graphic_reasons or {}
     local_ids, local_hashes = set(), set(blocked_hashes)
@@ -107,7 +107,7 @@ def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, exclud
             reason = 'infographic'
         else:
             try:
-                options = {'require_relevance': True} if orientation == 'portrait' else {}
+                options = {'require_relevance': True} if orientation == 'portrait' or planned_long else {}
                 if excluded:
                     options['excluded'] = excluded
                 query = scene.get('visual_query', '')
@@ -130,7 +130,25 @@ def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, exclud
     return assets, reasons
 
 
-def _portrait_shots(scenes, durs, words, title=""):
+def _mostly_green(path):
+    """Reject dominant saturated green in sampled frames, not green objects."""
+    sample = subprocess.run(
+        ['ffmpeg', '-v', 'error', '-i', str(path), '-vf',
+         'fps=2:start_time=0,scale=32:18,format=rgb24', '-f', 'rawvideo', '-'],
+        capture_output=True, check=True, timeout=15).stdout
+    frame_bytes = 32 * 18 * 3
+    if not sample:
+        raise RuntimeError('Не удалось проверить цвет видеокадра')
+    for start in range(0, len(sample), frame_bytes):
+        pixels = memoryview(sample)[start:start + frame_bytes]
+        green = sum(g >= 110 and g - r >= 65 and g - b >= 65
+                    for r, g, b in zip(pixels[::3], pixels[1::3], pixels[2::3]))
+        if green >= .65 * 32 * 18:
+            return True
+    return False
+
+
+def _visual_shots(scenes, durs, words, title="", *, planned_long=False):
     expanded, lengths, parents = [], [], []
     elapsed = 0.
     for i, (scene, duration) in enumerate(zip(scenes, durs)):
@@ -169,6 +187,16 @@ def _portrait_shots(scenes, durs, words, title=""):
             if row['visual_query'] and shot_subject and not shot_subject & terms(row['visual_query']):
                 # Keep the anchor even when the provider shortens the query.
                 row['visual_query'] = min(shot_subject) + ' ' + row['visual_query']
+            if planned_long and not mechanism_for(row):
+                # Require a subject spoken in this beat. A title alone cannot
+                # justify a stock clip for an unrelated phrase.
+                phrase = shot['phrase']
+                evidence = opening_subject(title, phrase, row['visual_query'])
+                query_terms = terms(row['visual_query'])
+                if not (evidence & query_terms and len(query_terms) >= 2):
+                    row.update(visual_query='', _visual_query_gap=True)
+                else:
+                    row['_opening_subject'] = evidence & query_terms
             expanded.append(row)
             lengths.append(shot['end']-shot['start'])
             parents.append(i)
@@ -184,13 +212,15 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
             not math.isfinite(d) or d <= 0 for d in durs):
         raise ValueError('Каждая сцена должна иметь положительную длительность озвучки')
     portrait = orientation == 'portrait' and words is not None
+    planned_long = orientation == 'landscape' and words is not None
+    planned = portrait or planned_long
     parents = list(range(len(scenes)))
-    if portrait:
-        scenes, durs, parents = _portrait_shots(scenes, durs, words, title)
+    if planned:
+        scenes, durs, parents = _visual_shots(scenes, durs, words, title, planned_long=planned_long)
     counts = list(_scene_frame_counts(durs))
     rich, typography, graphic_reasons = {}, {}, {}
     fallback_type = {}
-    if portrait and prepare_captions is not None:
+    if planned and prepare_captions is not None:
         from rich_device import RICH_FRAMES
         remaining = RICH_FRAMES
         offsets, used_phrases = {}, set()
@@ -207,7 +237,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                 graphic_reasons[i] = 'rich_cutaway'
             elif mode and mode != 'capacitive_touch' and duration <= SIMPLE_INSERT_SECONDS:
                 graphic_reasons[i] = 'mechanism_cutaway'
-            elif scene.get('shot_prompt') and phrase not in used_phrases:
+            elif (scene.get('shot_prompt') or planned_long) and phrase not in used_phrases:
                 variant = scene.get('typography')
                 selected = select_type(variant, words, elapsed, end)
                 if selected:
@@ -220,12 +250,12 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                         fallback_type[i] = (phrase, selected, end)
             elapsed = end
     set_stage('search_video_assets')
-    blocked_ids = {(row[0], row[1]) for row in recent} if portrait else set()
-    blocked_hashes = {row[2] for row in recent} if portrait else set()
-    if portrait:
+    blocked_ids = {(row[0], row[1]) for row in recent} if planned else set()
+    blocked_hashes = {row[2] for row in recent} if planned else set()
+    if planned:
         library = LocalVideoLibrary.from_config(cfg, workdir)
         assets, reasons = _search_assets(scenes, orientation, W, cfg, graphic_reasons, blocked_ids,
-                                         library, blocked_hashes)
+                                         library, blocked_hashes, planned_long=planned_long)
     else:
         assets, reasons = _search_assets(scenes, orientation, W, cfg)
 
@@ -256,7 +286,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                 if digest in blocked_hashes:
                     reasons[i] = 'recent_content'
                     continue
-                if digest in fingerprints.values() or (portrait and source in used_sources):
+                if digest in fingerprints.values() or (planned and source in used_sources):
                     reasons[i] = 'duplicate_content'
                     continue
                 used_sources.add(source)
@@ -292,7 +322,10 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
             try:
                 cmd = ['ffmpeg', '-y', '-stream_loop', '-1', '-i', clips[i], '-vf', vf] + encoding
                 record = _render_segment(workdir, cmd, fingerprints[i], prior)
-            except RuntimeError:
+                if planned_long and _mostly_green(workdir / out):
+                    reasons[i] = 'suspected_chroma_key'
+                    clips.pop(i)
+            except (RuntimeError, subprocess.SubprocessError):
                 # A corrupt/truncated stock clip must not kill the whole video.
                 reasons[i] = 'render_failed'
                 clips.pop(i)
@@ -322,10 +355,12 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
         {**records[i], 'scene': parents[i], 'visual_type': sc.get('visual_type', 'realistic'),
          **({'shot': i, 'duration': durs[i], 'query': sc.get('visual_query', ''),
              'typography': typography[i][0] if i in typography else None,
+             'editorial_coverage': bool(i in clips or i in rich
+                                        or graphic_reasons.get(i) == 'mechanism_cutaway'),
              'visual_gap_seconds': round(max(0, durs[i] - (
                  SIMPLE_INSERT_SECONDS if i in graphic_reasons and graphic_reasons[i] == 'mechanism_cutaway' else 0
              )), 3) if i not in clips and i not in rich and i not in typography else 0}
-            if portrait else {}),
+            if planned else {}),
          'provider': assets[i].provider if i in clips else 'generated_graphic',
          'asset_id': assets[i].asset_id if i in clips else 'scene-%02d' % i,
          'license': assets[i].license_name if i in clips else 'Original muzalinAI graphic',
@@ -341,7 +376,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     # Финальный проход: субтитры + голос (+ тихая фоновая музыка, если задана)
     if prepare_captions is not None:
         set_stage('prepare_kinetic_subtitles')
-        if portrait:
+        if planned:
             covered = clips.keys() | rich.keys() | typography.keys()
             covered |= {i for i, reason in graphic_reasons.items() if reason == 'mechanism_cutaway'}
             fallback = set(parents) - {parents[i] for i in covered}
