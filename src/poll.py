@@ -18,6 +18,7 @@ from shot_beats import recent_assets
 import tg
 import requests
 import yt
+import youtube_schedule
 from common import (BTN_LONG, BTN_SHORT, BTN_STOP, BTN_RESTART, NL, env,
                     load_config, load_state, log, save_state)
 
@@ -561,6 +562,9 @@ def _worker_finished(state):
                        'Проверка/настройка публикации: ' + yt.studio_url(meta['video_id']))
             buttons = [[{'text': '🌐 Опубликовать', 'callback_data': 'publish:' + job['id']}],
                        [{'text': '🔒 Оставить приватным', 'callback_data': 'keep_private:' + job['id']}]]
+            if job.get('kind') == 'long' and youtube_schedule.allowed():
+                buttons.insert(1, [{'text': 'Права проверены · планирование',
+                                    'callback_data': 'claims_ok:' + job['id'] + ':' + job['video_id']}])
             tg.send_video(preview, caption, buttons)
             # Telegram уже получил превью; временный artifact больше не нужен.
             if common.delete_worker_artifact(worker['run_id']):
@@ -636,6 +640,117 @@ def _accept_edit(text, cfg, state, job):
         save_state(state)
         common.persist('script: edit rejected')
         tg.send('Не удалось преобразовать редакцию. Исходный сценарий сохранён. Попробуйте отправить текст яснее.' + NL + traceback.format_exc()[-1000:])
+
+
+def _finish_publication(state, job, decision):
+    if job.get('artifact_run_id'):
+        common.delete_worker_artifact(job['artifact_run_id'])
+    job['status'] = 'completed'
+    job['completed_at'] = time.time()
+    for temporary_key in ('worker_mode', 'updated', 'edit_started', 'edit_parts',
+                          'artifact_run_id', 'voice_artifact_run_id', 'voice_seconds', '_usage_baseline', 'error', 'last_worker_conclusion'):
+        job.pop(temporary_key, None)
+    state.setdefault('completed', []).append(job.copy())
+    state.setdefault('history', []).append(job['topic']['title'])
+    state['current'] = None
+    save_state(state)
+    common.persist('job: ' + job['publication_decision'])
+    tg.send(decision + NL + 'Перехожу к следующему заданию, если оно есть.')
+    _start_next(state)
+
+
+def _can_schedule(state, job):
+    if (not youtube_schedule.allowed() or not job or job.get('status') != 'await_ready'
+            or job.get('kind') not in ('short', 'long') or not job.get('video_id')
+            or job.get('claims_for') != job['video_id'] or job.get('publication_decision')
+            or state.get('worker') or state.get('control', {}).get('stopped')
+            or state.get('control', {}).get('stop_pending')
+            or state.get('control', {}).get('dispatch_uncertain')):
+        return False
+    if job['kind'] == 'short':
+        if job.get('mix_run'):
+            return bool(job.get('approve_mix') and job['approve_mix'] == job.get('mix_hash'))
+        return job.get('voice_only_for') == job['video_id']
+    return True
+
+
+def _schedule_command(state, job, text):
+    if not _can_schedule(state, job) or (job.get('schedule_intent') or {}).get('phase') == 'sending':
+        tg.send('Расписание недоступно. Для ожидающего ответа используйте /schedule_status.')
+        return
+    try:
+        publish_at = youtube_schedule.normalize_time(text, future=True)
+    except ValueError as error:
+        tg.send(str(error))
+        return
+    nonce = uuid.uuid4().hex[:12]
+    binding = f"{job['id']}:{job['video_id']}:{nonce}"
+    if len(('sconfirm:' + binding).encode()) > 64:
+        tg.send('Для этого видео задайте расписание напрямую в Studio.')
+        return
+    job['schedule_intent'] = dict(video_id=job['video_id'], publish_at=publish_at,
+                                  phase='draft', nonce=nonce)
+    save_state(state)
+    common.persist('schedule: draft')
+    tg.send(f"Видео {job['video_id']} станет публичным {publish_at} (UTC). "
+            'Подтвердите время и то, что видео ранее не публиковалось.',
+            [[{'text': 'Подтвердить расписание', 'callback_data': 'sconfirm:' + binding}],
+             [{'text': 'Отменить намерение', 'callback_data': 'scancel:' + binding}]])
+
+
+def _reconcile_schedule(state, job):
+    intent = (job or {}).get('schedule_intent') or {}
+    if (not _can_schedule(state, job) or intent.get('phase') != 'sending'
+            or intent.get('video_id') != job.get('video_id')):
+        tg.send('Нет ожидающего подтверждения расписания для текущего видео.')
+        return
+    try:
+        matches = youtube_schedule.is_scheduled(intent['video_id'], intent['publish_at'])
+    except Exception:
+        matches = False
+    if matches:
+        _complete_schedule(state, job, intent)
+    else:
+        tg.send(f"Расписание для {intent['video_id']} пока не подтверждено. "
+                'Проверьте точный ID и время в Studio. Повторная запись заблокирована.')
+
+
+def _complete_schedule(state, job, intent):
+    intent['phase'] = 'scheduled'
+    job['publication_decision'] = 'scheduled'
+    _finish_publication(state, job, f"YouTube подтвердил расписание для {intent['video_id']} "
+                                    f"на {intent['publish_at']} (UTC).")
+
+
+def _confirm_schedule(state, cfg, job, intent):
+    if not _can_schedule(state, job):
+        tg.send('Для этого видео расписание больше недоступно.')
+        return
+    if intent['phase'] == 'sending':
+        _reconcile_schedule(state, job)
+        return
+    if intent['phase'] != 'draft':
+        return
+    try:
+        youtube_schedule.normalize_time(intent['publish_at'], future=True)
+    except ValueError as error:
+        tg.send(str(error))
+        return
+    intent['phase'] = 'sending'
+    save_state(state)
+    # An interrupted write or a replay may only reconcile this exact ID and time.
+    if common.persist('schedule: authorized') is False:
+        tg.send('Не удалось сохранить разрешение. Расписание не отправлено.')
+        return
+    try:
+        matches = youtube_schedule.schedule(intent['video_id'], intent['publish_at'],
+                                            synthetic_disclosure=cfg.get('synthetic_disclosure', True))
+    except Exception:
+        matches = False
+    if matches:
+        _complete_schedule(state, job, intent)
+    else:
+        _reconcile_schedule(state, job)
 
 
 def on_callback(cb, cfg, state):
@@ -760,17 +875,42 @@ def on_callback(cb, cfg, state):
     if act in ('quieter', 'louder', 'replace_music', 'no_music', 'accept_mix'):
         _change_mix(state, job, act, parts)
         return
-    if act == 'claims_ok' and job.get('status') == 'await_ready' and job.get('kind') == 'short':
+    if act in ('sconfirm', 'scancel'):
+        intent = job.get('schedule_intent') or {}
+        if (not intent or intent.get('video_id') != job.get('video_id')
+                or parts[2:] != [intent.get('video_id'), intent.get('nonce')]):
+            tg.send('Кнопка относится к другому видео или расписанию.')
+            return
+        if act == 'scancel':
+            if intent.get('phase') == 'draft':
+                job.pop('schedule_intent')
+                save_state(state)
+                common.persist('schedule: cancelled locally')
+                tg.send('Намерение отменено.')
+            else:
+                tg.send('Запрос уже отправлен. Проверьте расписание через /schedule_status или Studio.')
+            return
+        _confirm_schedule(state, cfg, job, intent)
+        return
+    if act == 'schedule_help' and parts[2:] == [job.get('video_id')] and _can_schedule(state, job):
+        tg.send(f"Введите /schedule и дату ISO 8601 для {job['video_id']}, "
+                'например /schedule 2027-01-05T18:30:00+07:00.')
+        return
+    if act == 'claims_ok' and job.get('status') == 'await_ready' and job.get('kind') in ('short', 'long'):
         if (not job.get('video_id') or parts[2:] != [job['video_id']]
-                or (job.get('mix_run') and (not job.get('approve_mix') or job['approve_mix'] != job.get('mix_hash')))
-                or (not job.get('mix_run') and job.get('voice_only_for') != job['video_id'])):
+                or (job['kind'] == 'short' and job.get('mix_run')
+                    and (not job.get('approve_mix') or job['approve_mix'] != job.get('mix_hash')))
+                or (job['kind'] == 'short' and not job.get('mix_run')
+                    and job.get('voice_only_for') != job['video_id'])):
             return
         job['claims_for'] = job['video_id']
         save_state(state)
         common.persist('music: owner reviewed claims')
-        tg.send('Проверка отмечена. Публикация требует отдельного решения.',
-                [[{'text': 'Опубликовать', 'callback_data': 'publish:' + ref + ':' + job['video_id']}],
-                 [{'text': 'Оставить приватным', 'callback_data': 'keep_private:' + ref}]])
+        buttons = [[{'text': 'Опубликовать', 'callback_data': 'publish:' + ref + ':' + job['video_id']}],
+                   [{'text': 'Оставить приватным', 'callback_data': 'keep_private:' + ref}]]
+        if _can_schedule(state, job):
+            buttons.insert(1, [{'text': 'Запланировать', 'callback_data': 'schedule_help:' + ref + ':' + job['video_id']}])
+        tg.send('Проверка отмечена. Публикация требует отдельного решения.', buttons)
         return
     if act == 'voice_only' and not job.get('mix_run') and job.get('kind') == 'short' and job.get('status') == 'await_ready':
         if not job.get('video_id') or parts[2:] != [job['video_id']]:
@@ -810,6 +950,9 @@ def on_callback(cb, cfg, state):
         save_state(state)
         common.persist('script: edit requested')
     elif act in ('publish', 'keep_private') and job.get('status') == 'await_ready':
+        if job.get('schedule_intent'):
+            tg.send('Сначала отмените черновик расписания или проверьте отправленный запрос через /schedule_status.')
+            return
         if act == 'publish':
             if not job.get('video_id'):
                 tg.send('Нет идентификатора приватного видео. Публикация заблокирована.')
@@ -853,20 +996,7 @@ def on_callback(cb, cfg, state):
             job['publication_decision'] = 'kept_private'
             job['private_decision_at'] = time.time()
             decision = 'Видео оставлено приватным. Публикация и удаление не выполнялись.'
-        if job.get('artifact_run_id'):
-            common.delete_worker_artifact(job['artifact_run_id'])
-        job['status'] = 'completed'
-        job['completed_at'] = time.time()
-        for temporary_key in ('worker_mode', 'updated', 'edit_started', 'edit_parts',
-                              'artifact_run_id', 'voice_artifact_run_id', 'voice_seconds', '_usage_baseline', 'error', 'last_worker_conclusion'):
-            job.pop(temporary_key, None)
-        state.setdefault('completed', []).append(job.copy())
-        state.setdefault('history', []).append(job['topic']['title'])
-        state['current'] = None
-        save_state(state)
-        common.persist('job: ' + job['publication_decision'])
-        tg.send(decision + NL + 'Перехожу к следующему заданию, если оно есть.')
-        _start_next(state)
+        _finish_publication(state, job, decision)
 
     else:
         tg.send('Действие недоступно при статусе: ' + str(job.get('status')))
@@ -981,6 +1111,7 @@ def _stop(state):
         tg.send('Запрошена остановка worker. GitHub Actions ещё должен подтвердить завершение; до этого текущая задача и run_id сохраняются, новый worker не запускается. Уже загруженные видео не удаляются. После подтверждения остановки можно нажать «Рестарт». ' +
                  ('Запрос отмены принят API.' if cancelled else 'Не удалось подтвердить запрос отмены; coordinator продолжит отслеживать worker.'))
         return
+    intent = ((state.get('current') or {}).get('schedule_intent') or {})
     _archive_active_work(state, 'stopped_by_user')
     control.pop('stop_pending', None)
     control['stopped'] = False
@@ -988,7 +1119,11 @@ def _stop(state):
     control['queue_finished_notified'] = False
     save_state(state)
     common.persist('control: stopped and reset')
-    tg.send('Остановка выполнена. Текущая задача и очередь сброшены; загруженные видео сохранены приватными. Для нового задания выберите «▶ Шортс сейчас» или «▶ Длинное видео сейчас».')
+    if intent.get('phase') == 'sending':
+        tg.send(f"Остановка выполнена. Попытка для {intent['video_id']} сохранена в архиве. "
+                'Проверьте и при необходимости измените расписание в YouTube Studio.')
+    else:
+        tg.send('Остановка выполнена. Текущая задача и очередь сброшены; загруженные видео сохранены приватными. Для нового задания выберите «▶ Шортс сейчас» или «▶ Длинное видео сейчас».')
 
 
 
@@ -1275,6 +1410,10 @@ def on_message(msg, cfg, state):
     job = state.get('current')
     if text == '/start' or text == '/menu':
         tg.send_menu('/topic /longtopic /scene /day /week /queue /history /usage /status /preview — управление выпусками. Выберите формат ролика или используйте «Стоп»/«Рестарт».')
+    elif text.split()[:1] == ['/schedule']:
+        _schedule_command(state, job, text.partition(' ')[2].strip())
+    elif text == '/schedule_status':
+        _reconcile_schedule(state, job)
     elif text.split()[:1] in (['/topic'], ['/longtopic']):
         query = text.partition(' ')[2].strip()
         if not 3 <= len(query) <= 240 or not query.isprintable():

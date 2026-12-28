@@ -11,12 +11,15 @@ from googleapiclient.http import MediaFileUpload
 
 from common import NL, env, log
 
-def client():
-    creds = Credentials(None, refresh_token=env('YT_REFRESH_TOKEN'),
+def _credentials():
+    return Credentials(None, refresh_token=env('YT_REFRESH_TOKEN'),
                         token_uri='https://oauth2.googleapis.com/token',
                         client_id=env('YT_CLIENT_ID'), client_secret=env('YT_CLIENT_SECRET'),
                         scopes=['https://www.googleapis.com/auth/youtube'])
-    return build('youtube', 'v3', credentials=creds, cache_discovery=False)
+
+
+def client():
+    return build('youtube', 'v3', credentials=_credentials(), cache_discovery=False)
 
 def studio_url(video_id):
     return 'https://studio.youtube.com/video/' + video_id + '/edit'
