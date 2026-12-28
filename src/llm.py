@@ -17,11 +17,14 @@ SUFFIX = ('Return ONLY the JSON object, starting with { and ending with }. '
 
 # Модели из конфигурации дополнительно сверяются с этим allowlist.
 OPENROUTER_BASE = 'https://openrouter.ai/api/v1'
-OPENROUTER_MODEL = 'openai/gpt-oss-120b:free'
+OPENROUTER_MODELS = (
+    'nvidia/nemotron-3.5-super-vl:free',
+    'nvidia/nemotron-3.5-lightning:free',
+)
 OPENROUTER_KEY_ENV = 'OPENROUTER_API_KEY'
 
 FREE_MODEL_ALLOWLIST = {
-    'openrouter': frozenset({OPENROUTER_MODEL}),
+    'openrouter': frozenset(OPENROUTER_MODELS),
     'cloudflare': frozenset({
         '@cf/openai/gpt-oss-120b',
         '@cf/openai/gpt-oss-20b',
@@ -30,6 +33,7 @@ FREE_MODEL_ALLOWLIST = {
 
 _session = requests.Session()
 _blocked = {}      # провайдер -> время (unix), до которого его не трогаем
+_unavailable_models = set()  # pinned free routes rejected for this worker
 _dead = set()      # провайдеры с неверным ключом: до конца запуска не трогаем
 
 
@@ -112,7 +116,11 @@ def active_providers(cfg):
             continue
         if name == 'openrouter' and (p.get('key_env') != OPENROUTER_KEY_ENV
                 or p.get('base_url') != OPENROUTER_BASE
-                or p.get('models') != [OPENROUTER_MODEL]):
+                or not isinstance(p.get('models'), list)
+                or not p['models']
+                or any(not isinstance(model, str) or model not in OPENROUTER_MODELS
+                       for model in p['models'])
+                or len(set(p['models'])) != len(p['models'])):
             continue
         key = os.environ.get(p.get('key_env', ''))
         if not key:
@@ -220,7 +228,24 @@ def _record_token_usage(provider, model, response_data):
     USAGE_FILE.write_text(json.dumps(u, ensure_ascii=False), encoding='utf-8')
 
 
+def _upstream_rate_limited(response):
+    """Only a structured error explicitly attributed to an upstream can fail over."""
+    try:
+        error = response.json()['error']
+        metadata = error['metadata']
+        name = metadata['provider_name']
+        message = error['message']
+        raw = metadata.get('raw', '')
+        return (error['code'] == 429 and isinstance(name, str) and bool(name.strip())
+                and isinstance(message, str) and message.strip().casefold() == 'provider returned error'
+                and not re.search(r'account|daily|per[ _-]day|requests?[ _-]limit|credits?|billing|quota',
+                                  str(raw), re.I))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def _try_model(p, model, prompt, temperature, max_tokens, check):
+    pinned_reserve = p['name'] == 'openrouter' and model in OPENROUTER_MODELS
     token_key = 'max_tokens'
     reasoning_effort = p['name'] != 'openrouter'
     thinking_enabled = True
@@ -243,15 +268,15 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
         # chat-template switch for direct-answer workloads.
         if p['name'] == 'requesty':
             body['chat_template_kwargs'] = {'enable_thinking': thinking_enabled}
-        if p['name'] == 'openrouter' and model == OPENROUTER_MODEL:
+        if pinned_reserve:
             # The application's key is excluded from BYOK by the owner.
             body['provider'] = {
                 'max_price': {'prompt': 0, 'completion': 0, 'request': 0},
                 'ignore': ['groq', 'google', 'google-ai-studio', 'google-vertex', 'gemini'],
             }
-        if p['name'] == 'openrouter' and model != OPENROUTER_MODEL:
+        if p['name'] == 'openrouter' and not pinned_reserve:
             body['chat_template_kwargs'] = {'enable_thinking': False}
-        if p['name'] == 'openrouter' and model != OPENROUTER_MODEL:
+        if p['name'] == 'openrouter' and not pinned_reserve:
             # The free router can select reasoning-heavy models such as Nemotron.
             # Explicitly request direct output; low reasoning still consumed the full budget.
             body['reasoning'] = {'effort': 'none'}
@@ -276,7 +301,10 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
                     hour=0, minute=0, second=0, microsecond=0)
                 _blocked[p['name']] = midnight.timestamp()
                 raise _Stop('суточная бесплатная квота Cloudflare исчерпана')
-            if p['name'] == 'openrouter' and model == OPENROUTER_MODEL:
+            if pinned_reserve:
+                if not daily and _upstream_rate_limited(r):
+                    _unavailable_models.add(model)
+                    raise _Skip('HTTP 429: лимит вышестоящего провайдера модели')
                 _blocked[p['name']] = time.time() + max(60, min(wait, 3600))
                 raise _Stop('бесплатный резерв OpenRouter временно недоступен: HTTP 429')
             if daily or wait > 45:
@@ -285,7 +313,16 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
             time.sleep(min(max(wait, 3), 45))
             continue
         if 300 <= code < 400:
+            if pinned_reserve:
+                _dead.add(p['name'])
+                raise _Stop('HTTP %d: перенаправление запрещено' % code)
             raise _Skip('HTTP %d: перенаправление запрещено' % code)
+        if pinned_reserve and code == 404:
+            _unavailable_models.add(model)
+            raise _Skip('HTTP 404: бесплатная модель недоступна')
+        if pinned_reserve and code == 402:
+            _dead.add(p['name'])
+            raise _Stop('HTTP 402: бесплатный резерв недоступен для аккаунта')
         if code in (401, 403):
             _dead.add(p['name'])
             raise _Stop('HTTP %d: проверьте ключ и разрешения. %s' % (code, r.text[:120]))
@@ -395,6 +432,9 @@ def _ask_provider(p, prompt, temperature, max_tokens, check):
             raise RuntimeError('Requesty: среди закреплённых моделей нет подтверждённой бесплатной')
     last = 'нет разрешённых бесплатных моделей'
     for model in models:
+        if p['name'] == 'openrouter' and model in _unavailable_models:
+            last = 'бесплатные модели недоступны в этом worker'
+            continue
         attempts = 2 if p['name'] == 'openrouter' and model == 'openrouter/free' else 1
         for attempt in range(attempts):
             try:
