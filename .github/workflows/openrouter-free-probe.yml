@@ -1,0 +1,46 @@
+name: OpenRouter free availability probe
+on:
+  push:
+    branches: [test/openrouter-free-status-1228]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Synthetic JSON only
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect())
+          key = os.environ.get("OPENROUTER_API_KEY")
+          if not key:
+              raise SystemExit("Existing secret unavailable to this workflow")
+          for model in ("z-ai/glm-5.3:free", "nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3.5-lightning:free"):
+              body = dict(model=model, max_tokens=512, temperature=0.2,
+                          messages=[dict(role="user", content='Return only this JSON object: {"ok":true}')],
+                          response_format=dict(type="json_object"),
+                          provider=dict(max_price=dict(prompt=0, completion=0, request=0),
+                                        ignore=["groq","google","google-ai-studio","google-vertex","gemini"]))
+              if model.startswith("z-ai/"):
+                  body["reasoning"] = dict(effort="low")
+              req = urllib.request.Request("https://openrouter.ai/api/v1/chat/completions",
+                    data=json.dumps(body).encode(),
+                    headers={"Authorization": "Bearer "+key, "Content-Type": "application/json"})
+              code, ok = 0, False
+              try:
+                  with opener.open(req, timeout=35) as response:
+                      code = response.status
+                      obj = json.loads(response.read(1024*1024))
+                      ok = json.loads(obj["choices"][0]["message"]["content"]) == {"ok": True}
+              except urllib.error.HTTPError as error:
+                  code = error.code
+              except Exception:
+                  pass
+              print(model, code, ok, flush=True)
+          PY
