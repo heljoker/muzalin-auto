@@ -19,6 +19,7 @@ import tg
 import requests
 import yt
 import youtube_schedule
+from buffer_report import format_buffer
 from common import (BTN_LONG, BTN_SHORT, BTN_STOP, BTN_RESTART, NL, env,
                     load_config, load_state, log, save_state)
 
@@ -1414,7 +1415,7 @@ def on_message(msg, cfg, state):
     text = (msg.get('text') or '').strip()
     job = state.get('current')
     if text == '/start' or text == '/menu':
-        tg.send_menu('/topic /longtopic /scene /day /week /queue /history /usage /status /preview — управление выпусками. Выберите формат ролика или используйте «Стоп»/«Рестарт».')
+        tg.send_menu('/topic /longtopic /scene /day /week /queue /history /buffer /usage /status /preview — управление выпусками. Выберите формат ролика или используйте «Стоп»/«Рестарт».')
     elif text.split()[:1] == ['/schedule']:
         _schedule_command(state, job, text.partition(' ')[2].strip())
     elif text == '/schedule_status':
@@ -1520,6 +1521,12 @@ def on_message(msg, cfg, state):
             save_state(state)
             common.persist('recovery: user confirmed no worker run')
             tg.send('Подтверждение принято. Неопределённое задание архивировано без статуса «Использовано». Система остаётся остановленной; нажмите «Рестарт» для нового чистого цикла.')
+    elif text.split()[:1] == ['/buffer']:
+        option = text.split()[1:]
+        if option in ([], ['7'], ['14']):
+            tg.send(format_buffer(state, int(option[0]) if option else 7))
+        else:
+            tg.send('Используйте /buffer 7 или /buffer 14.')
     elif text in ('/queue', '/history', '/day', '/week'):
         if text == '/history':
             titles = [str(x) for x in state.get('history', [])[-15:]]
