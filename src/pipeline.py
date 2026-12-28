@@ -383,6 +383,11 @@ def prepare_voice(job, cfg, output_dir):
     set_stage('validate_voice_duration')
     audio = tts.enforce_min_duration(job['draft']['scenes'], audio, out, cfg['short']['min_seconds'])
     mid_start = _mid_hook_start(scenes, audio['durs'])
+    if audio.get('words') and (22.6 <= mid_start <= 24.4 or 35.6 <= mid_start <= 37.4):
+        hook_index = next(i for i, scene in enumerate(scenes) if scene.get('role') == 'mid_hook')
+        audio = tts.adjust_mid_hook_pauses(audio, out, hook_index, 24.0, 36.0,
+                                          cfg['short']['min_seconds'], cfg['short'].get('max_seconds', 90))
+        mid_start = _mid_hook_start(scenes, audio['durs'])
     if not 24.0 <= mid_start <= 36.0:
         raise RuntimeError('Второй хук начинается на %.1f сек., а должен начинаться на 24–36 сек. Исправьте распределение сцен и повторите этап озвучки.' % mid_start)
     duration = sum(audio['durs'])
