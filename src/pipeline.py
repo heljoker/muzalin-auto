@@ -419,10 +419,10 @@ def render_draft(job, cfg, output_dir=None):
         subs.build_ass(audio['words'], out / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'],
                        keywords=script.get('keywords', []), palette=get_palette(cfg),
                        coral_ranges=_coral_ranges(script['scenes'], audio['durs']),
-                       scene_durations=audio['durs'], centered_scenes=fallback_scenes)
+                       scene_durations=audio['durs'], centered_scenes=fallback_scenes, keyword_pulse=True)
 
     final = build.build_video(script['scenes'], audio['durs'], out, s, 'portrait', cfg,
-                              prepare_captions=prepare_captions)
+                              prepare_captions=prepare_captions, words=audio['words'])
     set_stage('verify_final_video')
     verified_duration = verify_video(final, min_seconds=s['min_seconds'], max_seconds=s.get('max_seconds'), expected_width=s['width'], expected_height=s['height'], min_fps=29.5)
     asset_manifest = json.loads((out / 'asset_manifest.json').read_text(encoding='utf-8')) if (out / 'asset_manifest.json').exists() else []

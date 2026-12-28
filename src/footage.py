@@ -9,6 +9,7 @@ import requests
 
 from common import ROOT, log, increment_usage
 from video_providers import VideoAsset, registry, validate_asset
+from visual_terms import terms
 
 HEADERS = {'User-Agent': 'muzalinAI-bot/1.0'}
 CACHE_DIR = ROOT / '.cache' / 'pixabay'
@@ -68,7 +69,7 @@ def _cached_hits(query, key):
         log('Pixabay недоступен:', type(exc).__name__)
         return []
 
-def find_clip(query, orientation, target_width, used, cfg=None):
+def find_clip(query, orientation, target_width, used, cfg=None, *, require_relevance=False):
     increment_usage('video_search_queries')
     video_cfg = (cfg or {}).get('video_sources') or {}
     provider_name = str(video_cfg.get('ai_provider') or os.environ.get('VIDEO_PROVIDER', '')).strip()
@@ -89,12 +90,19 @@ def find_clip(query, orientation, target_width, used, cfg=None):
     # Не подставляем общий запрос technology: он быстро повторяет
     # нерелевантные кадры. При отсутствии точного/упрощённого результата — фон.
     query = str(query or '').strip()
+    requested = terms(query) if require_relevance else set()
     for q in dict.fromkeys([query, ' '.join(query.split()[:2])]):
         if not q:
             continue
         hits = _cached_hits(q, key)
         # Клипы нужной ориентации вперёд (сортировка стабильная: порядок популярности внутри групп сохраняется)
-        hits.sort(key=lambda h: _is_vertical(h) != want_vertical)
+        if require_relevance:
+            scored = [(len(requested & terms(h.get('tags', ''))), h) for h in hits]
+            scored.sort(key=lambda entry: (-entry[0], _is_vertical(entry[1]) != want_vertical))
+            minimum = min(2, max(1, len(requested)))
+            hits = [h for score, h in scored if score >= minimum]
+        else:
+            hits.sort(key=lambda h: _is_vertical(h) != want_vertical)
         for h in hits:
             if str(h['id']) in used:
                 continue    # один и тот же клип дважды не берём

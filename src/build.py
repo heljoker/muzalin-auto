@@ -14,6 +14,9 @@ from common import NL, ROOT, log, set_stage, increment_usage
 from footage import download, find_clip
 from graphics import FPS, background_filters
 from visual_style import get_palette
+from mechanism import SIMPLE_INSERT_SECONDS, append_mechanisms, mechanism_for
+from shot_beats import plan
+from shot_type import append_type, select_type
 
 def mac_font():
     if sys.platform == 'darwin':
@@ -82,16 +85,21 @@ def _render_segment(workdir, cmd, asset_hash, previous):
             'reused': hit}
 
 
-def _search_assets(scenes, orientation, width, cfg):
+def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None):
     assets, reasons, used = [], [], set()
-    for scene in scenes:
+    graphic_reasons = graphic_reasons or {}
+    for index, scene in enumerate(scenes):
         reason = ''
         asset = None
-        if scene.get('visual_type') == 'infographic':
+        if index in graphic_reasons:
+            reason = graphic_reasons[index]
+        elif scene.get('visual_type') == 'infographic' and not (
+                orientation == 'portrait' and mechanism_for(scene)):
             reason = 'infographic'
         else:
             try:
-                asset = find_clip(scene.get('visual_query', ''), orientation, width, used, cfg)
+                options = {'require_relevance': True} if scene.get('shot_prompt') else {}
+                asset = find_clip(scene.get('visual_query', ''), orientation, width, used, cfg, **options)
                 if asset is None:
                     reason = 'stock_unavailable'
             except Exception as exc:
@@ -103,17 +111,74 @@ def _search_assets(scenes, orientation, width, cfg):
     return assets, reasons
 
 
-def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=None):
+def _portrait_shots(scenes, durs, words):
+    expanded, lengths, parents = [], [], []
+    elapsed = 0.
+    for i, (scene, duration) in enumerate(zip(scenes, durs)):
+        end = elapsed + duration
+        local = [(word, start-elapsed, min(stop, end)-elapsed)
+                 for word, start, stop in words if elapsed <= start < end and stop <= end + .001]
+        if isinstance(scene.get('storyboard'), list) and not mechanism_for(scene):
+            for shot in plan(local, duration, scene['storyboard'], scene.get('visual_query', '')):
+                expanded.append(dict(scene, narration=shot['phrase'] or scene['narration'],
+                                     visual_query=shot['query'], shot_prompt=shot['prompt'],
+                                     visual_type='realistic', mechanism=None,
+                                     typography=shot.get('typography')))
+                lengths.append(shot['end']-shot['start'])
+                parents.append(i)
+        else:
+            expanded.append(scene)
+            lengths.append(duration)
+            parents.append(i)
+        elapsed = end
+    return expanded, lengths, parents
+
+
+def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=None, *, words=None):
     W, H = fmt['width'], fmt['height']
     palette = get_palette(cfg)
     if not scenes or len(scenes) != len(durs) or any(
             not math.isfinite(d) or d <= 0 for d in durs):
         raise ValueError('Каждая сцена должна иметь положительную длительность озвучки')
+    portrait = orientation == 'portrait' and words is not None
+    parents = list(range(len(scenes)))
+    if portrait:
+        scenes, durs, parents = _portrait_shots(scenes, durs, words)
+    counts = list(_scene_frame_counts(durs))
+    rich, typography, graphic_reasons = {}, {}, {}
+    if portrait and prepare_captions is not None:
+        from rich_device import RICH_FRAMES
+        remaining = RICH_FRAMES
+        offsets, used_phrases = {}, set()
+        elapsed = 0.
+        for i, (scene, count, duration) in enumerate(zip(scenes, counts, durs)):
+            mode = mechanism_for(scene)
+            end = elapsed + duration
+            phrase = ' '.join(scene.get('narration', '').casefold().split())
+            if mode in ('heat_pump_cycle', 'capacitive_touch') and count <= remaining:
+                first = offsets.get(mode, 0)
+                rich[i] = mode, first
+                offsets[mode] = first + count
+                remaining -= count
+                graphic_reasons[i] = 'rich_cutaway'
+            elif mode and mode != 'capacitive_touch' and duration <= SIMPLE_INSERT_SECONDS:
+                graphic_reasons[i] = 'mechanism_cutaway'
+            elif scene.get('shot_prompt') and phrase not in used_phrases:
+                variant = scene.get('typography')
+                selected = select_type(variant, words, elapsed, end)
+                if selected:
+                    typography[i] = variant, selected, end
+                    used_phrases.add(phrase)
+                    graphic_reasons[i] = 'type_overlay'
+            elapsed = end
     set_stage('search_video_assets')
-    assets, reasons = _search_assets(scenes, orientation, W, cfg)
+    if portrait:
+        assets, reasons = _search_assets(scenes, orientation, W, cfg, graphic_reasons)
+    else:
+        assets, reasons = _search_assets(scenes, orientation, W, cfg)
 
     set_stage('download_video_assets')
-    clips, fingerprints = {}, {}
+    clips, fingerprints, used_sources = {}, {}, set()
     jobs = [(i, asset) for i, asset in enumerate(assets) if asset]
     with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
         futures = [(i, pool.submit(download, asset.url, workdir / ('c%02d.mp4' % i))) for i, asset in jobs]
@@ -122,9 +187,11 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                 fut.result()
                 filename = 'c%02d.mp4' % i
                 digest = _digest(workdir / filename)
-                if digest in fingerprints.values():
+                source = (assets[i].provider, assets[i].asset_id)
+                if digest in fingerprints.values() or (portrait and source in used_sources):
                     reasons[i] = 'duplicate_content'
                     continue
+                used_sources.add(source)
                 fingerprints[i] = digest
                 clips[i] = filename
                 increment_usage('video_assets_downloaded')
@@ -147,7 +214,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     records = []
     parts = []
     vf = 'scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,fps=%d,setsar=1' % (W, H, W, H, FPS)
-    for i, frames in enumerate(_scene_frame_counts(durs)):
+    for i, frames in enumerate(counts):
         prior = previous.get(i, {}) if local else None
         out = 's%02d.mp4' % i
         # Explicit frame counts align picture cuts with the TTS timeline.
@@ -163,7 +230,12 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                 clips.pop(i)
                 increment_usage('video_asset_render_failures')
                 log('Клип сцены', i, 'не декодируется; использую фон')
-        if i not in clips:
+        if i in rich:
+            from rich_device import render_segment
+            mode, first = rich[i]
+            render_segment(workdir / out, W, H, first, frames, mode=mode)
+            record = {}
+        elif i not in clips:
             log('Сцена', i, ': фирменный анимированный фон (' + reasons[i] + ')')
             source, filters = background_filters(W, H, palette, i, scenes[i])
             cmd = ['ffmpeg', '-y', '-f', 'lavfi', '-i', source, '-vf', filters] + encoding
@@ -174,7 +246,13 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     # Record the sources actually encoded, including failed stock renders.
     increment_usage('graphic_scenes', len(scenes) - len(clips))
     manifest.write_text(json.dumps([
-        {**records[i], 'scene': i, 'visual_type': sc.get('visual_type', 'realistic'),
+        {**records[i], 'scene': parents[i], 'visual_type': sc.get('visual_type', 'realistic'),
+         **({'shot': i, 'duration': durs[i], 'query': sc.get('visual_query', ''),
+             'typography': typography[i][0] if i in typography else None,
+             'visual_gap_seconds': round(max(0, durs[i] - (
+                 SIMPLE_INSERT_SECONDS if mechanism_for(sc) not in (None, 'capacitive_touch') else 0
+             )), 3) if i not in clips and i not in rich and i not in typography else 0}
+            if portrait else {}),
          'provider': assets[i].provider if i in clips else 'generated_graphic',
          'asset_id': assets[i].asset_id if i in clips else 'scene-%02d' % i,
          'license': assets[i].license_name if i in clips else 'Original muzalinAI graphic',
@@ -190,7 +268,18 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     # Финальный проход: субтитры + голос (+ тихая фоновая музыка, если задана)
     if prepare_captions is not None:
         set_stage('prepare_kinetic_subtitles')
-        prepare_captions(set(range(len(scenes))) - clips.keys())
+        if portrait:
+            covered = clips.keys() | rich.keys() | typography.keys()
+            covered |= {i for i, scene in enumerate(scenes)
+                        if mechanism_for(scene) not in (None, 'capacitive_touch')}
+            prepare_captions(set(parents) - {parents[i] for i in covered})
+            ass = workdir / 'subs.ass'
+            append_mechanisms(ass, [scene if i not in clips and i not in rich and i not in typography else {}
+                                    for i, scene in enumerate(scenes)], durs, W, H, palette)
+            if typography:
+                append_type(ass, typography.values(), W, H, palette)
+        else:
+            prepare_captions(set(range(len(scenes))) - clips.keys())
     set_stage('encode_final_video')
     cmd = ['ffmpeg', '-y', '-i', 'silent.mp4', '-i', 'narration.mp3']
     with caption_filter(workdir) as captions:
