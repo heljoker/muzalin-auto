@@ -29,6 +29,30 @@ FREE_MODEL_ALLOWLIST = {
     'openrouter': frozenset({'openrouter/free'}),
 }
 
+# Documented rates in neurons per million tokens and total context in tokens.
+_CLOUDFLARE_TEXT_RATES = {
+    '@cf/openai/gpt-oss-120b': (128_000, 31_818, 68_182),
+    '@cf/openai/gpt-oss-20b': (128_000, 18_182, 27_273),
+}
+
+
+def cloudflare_text_reservation(model, *, allow_context_fallback=False):
+    """Return a context-wide estimate for review, or None to deny admission.
+
+    The request max_tokens field does not establish the full billable output
+    including reasoning. There is no validated narrow estimate yet.
+    """
+    if allow_context_fallback is not True or not isinstance(model, str):
+        return None
+    rates = _CLOUDFLARE_TEXT_RATES.get(model)
+    if rates is None:
+        return None
+    context, input_rate, output_rate = rates
+    numerator = context * max(input_rate, output_rate)
+    # Round up, then allow one extra neuron for separate input/output rounding.
+    return (numerator + 999_999) // 1_000_000 + 1
+
+
 _session = requests.Session()
 _blocked = {}      # провайдер -> время (unix), до которого его не трогаем
 _dead = set()      # провайдеры с неверным ключом: до конца запуска не трогаем

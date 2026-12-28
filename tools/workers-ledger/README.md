@@ -9,14 +9,13 @@ API tokens, provider calls, or changes to the Python dispatch path are needed.
 
 In a disposable copy of this directory on Linux with Node 24, run
 
-    npm install --no-save --ignore-scripts --no-audit --no-fund miniflare@4.20260730.0
+    npm ci --ignore-scripts --no-audit --no-fund
     node --test ledger.test.mjs
 
 Miniflare runs workerd with SQLite and a temporary persistent directory.
 The test substitutes a deterministic UTC clock, simulates an aborted SQL
 transaction, restarts the runtime and races requests across the same binding.
-All allowance snapshots and costs are synthetic. CI for the surrounding
-Python application is a separate check.
+All allowance snapshots and costs are synthetic. The dedicated Workers ledger CI runs the same command with locked dependencies.
 
 ## Internal protocol
 

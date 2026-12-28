@@ -1,0 +1,7 @@
+{
+  "name": "muzalin-workers-ledger-check",
+  "private": true,
+  "devDependencies": {
+    "miniflare": "4.20260730.0"
+  }
+}
