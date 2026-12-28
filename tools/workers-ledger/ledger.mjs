@@ -32,6 +32,22 @@ export class NeuronLedger extends DurableObject {
     sql.exec("CREATE TABLE IF NOT EXISTS attempts (id TEXT PRIMARY KEY, day INTEGER NOT NULL)");
   }
 
+  // Connectivity only. Separate replay records never open or charge an AI day.
+  probe(nonce, issued) {
+    return this.storage.transactionSync(() => {
+      const now = Date.now();
+      if (typeof nonce !== "string" || !/^[a-f0-9]{64}$/.test(nonce) ||
+          !integer(issued, now - 29999, now + 5000)) return false;
+      const sql = this.storage.sql;
+      sql.exec("CREATE TABLE IF NOT EXISTS probes (nonce TEXT PRIMARY KEY, expires INTEGER NOT NULL)");
+      sql.exec("CREATE INDEX IF NOT EXISTS probe_expiry ON probes(expires)");
+      sql.exec("DELETE FROM probes WHERE expires <= ?", now);
+      const inserted = sql.exec("INSERT OR IGNORE INTO probes VALUES (?, ?) RETURNING nonce",
+        nonce, issued + 30000);
+      return inserted.toArray().length === 1;
+    });
+  }
+
   // Internal trusted reconciliation only. No automatic opening on a reserve call.
   open(snapshot) {
     return this.storage.transactionSync(() => {

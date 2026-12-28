@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+import { probe } from "./runner.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,7 +11,7 @@ const source = await readFile(new URL("./ledger.mjs", import.meta.url), "utf8");
 const DAY = 86400000;
 const noon = 20500 * DAY + DAY / 2;
 
-// Test-only bridge in the local runtime. The deployed module has no fetch handler.
+// Test-only bridge. Only this fixture can supply synthetic allowance snapshots.
 const bridge = `
 export default {
   async fetch(request, env) {
@@ -114,4 +116,93 @@ test("local workerd SQLite reservations across restarts", async t => {
   await restart(next + DAY - 300000);
   const drain = { ...opening, verifiedMs: next + DAY - 300000 };
   assert.equal(await reserve({ ...text(31, 1), day: opening.day }, drain), false);
+});
+
+test("runner to authenticated gateway to canonical SQLite object", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "probe-"));
+  const gateway = await readFile(new URL("./gateway.mjs", import.meta.url), "utf8");
+  const host = "internal-neuron-ledger.fixture.workers.dev";
+  const endpoint = "https://" + host + "/v1/probe";
+  const runner = { LEDGER_PROBE: "enabled", LEDGER_HOST: host,
+    CLOUDFLARE_ACCOUNT_ID: randomBytes(16).toString("hex"), LEDGER_KEY: randomBytes(32).toString("hex") };
+  let runtime;
+  t.after(async () => {
+    await runtime?.dispose();
+    await rm(directory, { recursive: true, force: true });
+  });
+  async function restart(overrides = {}) {
+    await runtime?.dispose();
+    runtime = new Miniflare({
+      host: "127.0.0.1", durableObjectsPersist: directory,
+      compatibilityDate: "2025-09-01",
+      modules: [
+        { type: "ESModule", path: "gateway.mjs", contents: gateway },
+        { type: "ESModule", path: "ledger.mjs", contents: source },
+      ],
+      bindings: { LEDGER_ACCOUNT: runner.CLOUDFLARE_ACCOUNT_ID, LEDGER_KEY: runner.LEDGER_KEY,
+        LEDGER_HOST: host, LEDGER_PROBE: "enabled", ...overrides },
+      durableObjects: { LEDGER: { className: "NeuronLedger", useSQLite: true } },
+    });
+    await runtime.ready;
+  }
+
+  await restart();
+  const send = (url, options) => runtime.dispatchFetch(url, options);
+  let captured, receipt;
+  assert.equal(await probe(runner, async (url, options) => {
+    assert.equal(url, endpoint);
+    assert.equal(options.redirect, "error");
+    captured = { method: options.method, headers: options.headers };
+    const replies = await Promise.all([send(url, captured), send(url, captured)]);
+    assert.deepEqual(replies.map(r => r.status).sort(), [204, 403]);
+    receipt = replies.find(r => r.status === 204);
+    return receipt;
+  }), true);
+  await restart();
+  assert.equal((await send(endpoint, captured)).status, 403);
+  assert.equal(await probe(runner, async () => receipt), false);
+  for (const field of ["LEDGER_KEY", "CLOUDFLARE_ACCOUNT_ID", "LEDGER_HOST", "LEDGER_PROBE"]) {
+    let called = false;
+    assert.equal(await probe({ ...runner, [field]: "" }, () => { called = true; }), false);
+    assert.equal(called, false);
+  }
+  assert.equal(await probe({ ...runner, LEDGER_KEY: randomBytes(32).toString("hex") }, send), false);
+  assert.equal(await probe({ ...runner, CLOUDFLARE_ACCOUNT_ID: "a".repeat(32) }, send), false);
+  assert.equal(await probe({ ...runner, LEDGER_HOST: host.replace("fixture", "other") }, send), false);
+  for (const auth of ["", "LedgerV1 malformed"]) {
+    const response = await send(endpoint, { method: "POST", headers: { Authorization: auth } });
+    assert.equal(response.status, 403);
+    assert.equal(await response.text(), "");
+  }
+  // Sign an expired challenge offline, then check the actual gateway clock.
+  const expired = Date.now() - 60000;
+  const clock = t.mock.method(Date, "now", () => expired);
+  await probe(runner, async (_, options) => {
+    captured = { method: options.method, headers: options.headers };
+    throw new Error("captured offline");
+  });
+  clock.mock.restore();
+  assert.ok(captured.headers.Authorization.startsWith("LedgerV1 " + expired + "."));
+  assert.equal((await send(endpoint, captured)).status, 403);
+
+  let calls = 0;
+  let acceptedBeforeLoss = false;
+  assert.equal(await probe(runner, async (url, options) => {
+    calls++;
+    captured = { method: options.method, headers: options.headers };
+    for (const suffix of ["?allow=1", "/open", "/reserve"]) {
+      assert.equal((await send(url + suffix, captured)).status, 403);
+    }
+    assert.equal((await send(url, { ...captured, body: "{}" })).status, 403);
+    assert.equal((await send(url, captured)).status, 204);
+    acceptedBeforeLoss = true;
+    throw new Error("lost receipt");
+  }), false);
+  assert.equal(calls, 1);
+  assert.equal(acceptedBeforeLoss, true);
+  assert.equal((await send(endpoint, captured)).status, 403);
+  await restart({ LEDGER_PROBE: "disabled" });
+  assert.equal(await probe(runner, send), false);
+  await restart({ LEDGER_KEY: "" });
+  assert.equal(await probe(runner, send), false);
 });
