@@ -1,4 +1,5 @@
 # Telegram coordinator. Только этот процесс владеет state.json; worker возвращает результаты через artifacts.
+from concurrent.futures import ThreadPoolExecutor
 import datetime
 import json
 import os
@@ -102,10 +103,23 @@ def _progress(job, text):
         log('Ошибка уведомления о прогрессе', type(exc).__name__)
 
 
+# One process-local slot. The persisted worker_* job without a run ID is
+# the recovery record, never an instruction to submit again on startup.
+_dispatch_pool = ThreadPoolExecutor(max_workers=1)
+_dispatch = None
+
+
+def _dispatch_key(job):
+    return (job.get('id'), job.get('worker_mode'), job.get('script_revision'),
+            job.get('dispatch_request_id'))
+
+
 def _start_worker(state, job, mode):
-    if state.get('control', {}).get('stopped'):
-        return False
-    if state.get('worker'):
+    global _dispatch
+    control = state.get('control', {})
+    if (_dispatch or state.get('worker') or state.get('current') is not job
+            or control.get('stopped') or control.get('stop_pending')
+            or control.get('dispatch_uncertain') or job.get('status') in ACTIVE_WORKER_STATES):
         return False
     job.pop('failed_stage', None)
     job['_usage_baseline'] = common.usage_snapshot()
@@ -115,19 +129,60 @@ def _start_worker(state, job, mode):
     job['status'] = {'draft': 'worker_draft', 'voice': 'worker_voice', 'render': 'worker_render'}[mode]
     job['updated'] = time.time()
     save_state(state)
-    common.persist('job: worker queued')
+    if common.persist('job: worker queued') is False:
+        raise RuntimeError('Не удалось подтвердить сохранение намерения запуска')
+    # No mutable references into coordinator state cross the thread boundary.
+    snapshot = json.loads(json.dumps(job))
     try:
-        run_id = common.dispatch_worker(mode, job)
-    except Exception as dispatch_error:
-        # Any failure after dispatch was attempted is ambiguous: the workflow may exist.
-        # Keep the queue blocked until the user adopts the run or confirms it does not exist.
+        future = _dispatch_pool.submit(common.dispatch_worker, mode, snapshot)
+    except Exception:
+        # Thread startup can fail after enqueue. Quarantine the submission.
+        _dispatch_pool.shutdown(wait=False, cancel_futures=True)
         job['status'] = 'dispatch_uncertain'
-        job['error'] = repr(dispatch_error)
+        state.setdefault('control', {})['dispatch_uncertain'] = True
+        save_state(state)
+        common.persist('worker: dispatch submission uncertain')
+        raise
+    _dispatch = (_dispatch_key(job), future)
+    return True
+
+
+def _tick_dispatch(state):
+    global _dispatch
+    if not _dispatch or not _dispatch[1].done():
+        return
+    key, future = _dispatch
+    _dispatch = None
+    job = state.get('current')
+    mode = key[1]
+    if (state.get('worker') or not job or key != _dispatch_key(job)
+            or job.get('status') != 'worker_' + mode):
+        # Never attach/cancel a stale run against a different job or revision.
+        state.setdefault('control', {}).update(stopped=True, dispatch_uncertain=True)
+        save_state(state)
+        common.persist('worker: stale dispatch result')
+        tg.send('Привязка запуска изменилась. Автоматический запуск заблокирован. Проверьте Actions.')
+        return
+    try:
+        run_id = future.result()
+        if type(run_id) is not int or run_id <= 0:
+            raise ValueError('Invalid run ID')
+    except Exception as exc:
+        job['status'] = 'dispatch_uncertain'
+        job['error'] = type(exc).__name__
         state.setdefault('control', {})['dispatch_uncertain'] = True
         save_state(state)
         common.persist('worker: dispatch outcome uncertain')
-        raise
-    state['worker'] = {'run_id': int(run_id), 'job_id': job['id'], 'mode': mode, 'started': time.time()}
+        tg.send('Запуск не подтверждён. Повтор заблокирован. Проверьте Actions → worker перед /adopt_worker RUN_ID или /confirm_no_worker.')
+        return
+    state['worker'] = {'run_id': run_id, 'job_id': job['id'], 'mode': mode, 'started': time.time()}
+    if mode == 'draft':
+        job['generation_started'] = True
+        send_topics.set_topic_status(state, job['topic'], 'used')
+    control = state.get('control', {})
+    if control.get('stop_pending') or control.get('stopped'):
+        _stop(state)  # persists the bound ID before cancellation
+        return
     save_state(state)
     common.persist('job: worker dispatched')
     stage_message = {'draft': 'Готовлю сценарий', 'voice': 'Сценарий утверждён. Начинаю отдельный этап озвучки',
@@ -136,7 +191,6 @@ def _start_worker(state, job, mode):
         stage_message = 'Передаю проверенное видео приватно' if job.get('approve_mix') else 'Обновляю звук'
     _progress(job, stage_message + '. Задание №' + job['id'] + '.')
     save_state(state)
-    return True
 
 
 def _resume_current(state):
@@ -191,28 +245,8 @@ def _start_next(state):
     try:
         if not _start_worker(state, job, 'draft'):
             raise RuntimeError('Worker не был запущен: coordinator занят или остановлен')
-        job['generation_started'] = True
-        send_topics.set_topic_status(state, job['topic'], 'used')
-        save_state(state)
-        common.persist('queue: worker started; topic used')
     except Exception:
         job['error'] = traceback.format_exc()[-5000:]
-        # A run_id may already be saved when a later persistence/Telegram call fails.
-        # In that case dispatch is confirmed and the topic must be marked used.
-        active_worker = state.get('worker')
-        if active_worker and active_worker.get('job_id') == job.get('id') and active_worker.get('run_id'):
-            job['generation_started'] = True
-            send_topics.set_topic_status(state, job['topic'], 'used')
-            save_state(state)
-            try:
-                common.persist('queue: confirmed worker after post-dispatch error')
-            except Exception as persist_error:
-                log('Не удалось сохранить подтверждённый старт worker:', repr(persist_error))
-            tg.send('Worker запущен (run ID сохранён), но coordinator получил ошибку после запуска. Продолжаю отслеживание; повторный запуск не выполняется. ' + job['error'][-700:])
-            return
-        job['status'] = 'failed'
-        # Dispatch can time out after GitHub accepted workflow_dispatch. Keep a blocking
-        # uncertain state rather than risk starting a second worker or falsely marking topic used.
         job['status'] = 'dispatch_uncertain'
         job['generation_started'] = False
         state.setdefault('control', {})['dispatch_uncertain'] = True
@@ -917,6 +951,12 @@ def _stop(state):
     control['stopped_at'] = time.time()
     control['queue_active'] = False
     control['queue_finished_notified'] = False
+    if _dispatch:
+        control['stop_pending'] = True
+        save_state(state)
+        common.persist('control: stop during dispatch')
+        tg.send('Остановка сохранена. Запрошу отмену после подтверждения номера запуска.')
+        return
     worker = state.get('worker')
     if worker:
         # API cancellation is asynchronous. Keep worker/current until Actions confirms completion.
@@ -942,6 +982,9 @@ def _stop(state):
 
 
 def _restart(state, cfg):
+    if _dispatch:
+        tg.send('Ожидаю подтверждение запуска. Повтор не отправлен.')
+        return
     if state.get('topic_request'):
         state.pop('topic_request')
         save_state(state)
@@ -1325,7 +1368,7 @@ def on_message(msg, cfg, state):
                 'Подбор тем: ' + ('идёт' if state.get('topic_request') else 'нет') + NL +
                 'Текущий ролик: ' + (job.get('status') if job else 'нет') + NL +
                 'Очередь: ' + str(len(state.get('queue', []))) + NL +
-                'Worker: ' + (str(worker.get('run_id')) if worker else 'нет') + NL + 'Неопределённый запуск: ' + ('ДА' if state.get('control', {}).get('dispatch_uncertain') else 'нет') + NL +
+                'Worker: ' + (str(worker.get('run_id')) if worker else ('ожидаю ID' if _dispatch else 'нет')) + NL + 'Неопределённый запуск: ' + ('ДА' if state.get('control', {}).get('dispatch_uncertain') else 'нет') + NL +
                 'Стадия последней ошибки: ' + (str(job.get('failed_stage')) if job and job.get('failed_stage') else 'нет') + NL +
                 'Причина: ' + (str(job.get('error', ''))[:350] if job and job.get('error') else 'нет'))
     elif text == '/skip':
@@ -1458,7 +1501,7 @@ def main():
                     _request_topics(kind, state, scheduled=True)
             topic_task = _tick_topics(cfg, state, topic_task)
             try:
-                updates = tg.get_updates(state.get('tg_offset', 0), (2 if topic_task else LONG_POLL_SECONDS) if loop else 0)
+                updates = tg.get_updates(state.get('tg_offset', 0), (2 if topic_task or _dispatch else LONG_POLL_SECONDS) if loop else 0)
                 failures = 0
             except Exception as e:
                 failures += 1
@@ -1470,15 +1513,18 @@ def main():
             for update in updates:
                 consume_update(update, cfg, state)
             try:
-                _worker_finished(state)
+                if _dispatch:
+                    _tick_dispatch(state)
+                else:
+                    _worker_finished(state)
                 if not state.get('control', {}).get('stopped'):
                     _resume_current(state)
                     _notify_queue_finished(state)
             except Exception:
                 log('Worker coordinator error:', traceback.format_exc())
-            if not loop or time.time() >= deadline:
+            if not loop or (time.time() >= deadline and not _dispatch):
                 break
-            if time.time() - last_pull > 3600:
+            if not _dispatch and time.time() - last_pull > 3600:
                 last_pull = time.time()
                 common.pull_latest()
                 if common.code_fingerprint() != fingerprint:
@@ -1487,6 +1533,10 @@ def main():
     finally:
         if topic_task is not None:
             topic_task.close()
+        if _dispatch:
+            # One-shot mode or exceptional exit. Never drop an available ID.
+            _dispatch_pool.shutdown(wait=True)
+            _tick_dispatch(state)
     save_state(state)
     common.persist('state: poll exit')
 
