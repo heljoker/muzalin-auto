@@ -79,7 +79,7 @@ def export(archive, stem, output):
             '-vf', 'yadif=deint=interlaced,setsar=1,fps=30', '-threads', '4', '-c:v', 'libx264',
             '-preset', 'fast', '-pix_fmt', 'yuv420p', '-flags', '+cgop', '-g', '60',
             '-x264-params', 'open-gop=0', '-maxrate', '20M', '-bufsize', '20M',
-            '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2',
+            '-c:a', 'aac', '-b:a', '124k', '-ar', '48000', '-ac', '2',
             '-movflags', '+faststart', '-use_editlist', '0', str(derivative))
         after = probe(derivative)
         video, audio = after['streams']
