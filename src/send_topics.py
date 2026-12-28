@@ -2,10 +2,12 @@
 import datetime
 import difflib
 import json
+import math
 import re
 import time
 import unicodedata
 import uuid
+from typing import NamedTuple
 
 import llm
 import news
@@ -270,31 +272,121 @@ def send_proposal(proposal):
         lines.append('%d. %s%s\n   %s' % (i + 1, topic['title'], mark, topic['angle']))
     tg.send(NL.join(lines), _proposal_buttons(proposal))
 
-def scheduled_kind(cfg, state, now=None):
-    now = now or datetime.datetime.now(datetime.timezone.utc)
-    s = cfg.get('schedule') or {}
-    due = now.replace(hour=int(s.get('topics_hour_utc', 3)), minute=int(s.get('topics_minute_utc', 0)),
-                      second=0, microsecond=0)
-    if now < due or (now - due).total_seconds() > float(s.get('catchup_hours', 8)) * 3600:
+class TopicSlot(NamedTuple):
+    kind: str
+    due: datetime.datetime
+
+    @property
+    def key(self):
+        return f'{self.kind}@{self.due:%H:%M}'
+
+
+def _uses_slots(schedule):
+    return 'short_slots_utc' in schedule or 'long_slots_utc' in schedule
+
+
+def _day_slots(schedule, now):
+    def make(kind, value):
+        if isinstance(value, str) and re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d', value):
+            hour, minute = map(int, value.split(':'))
+            return TopicSlot(kind, now.replace(hour=hour, minute=minute, second=0, microsecond=0))
         return None
+
+    if _uses_slots(schedule):
+        shorts = schedule.get('short_slots_utc')
+        longs = schedule.get('long_slots_utc')
+        candidates = [make('short', value) for value in shorts] if isinstance(shorts, list) else []
+        if isinstance(longs, list):
+            candidates += [make('long', entry.get('time_utc')) for entry in longs
+                           if isinstance(entry, dict) and type(entry.get('weekday')) is int
+                           and entry['weekday'] == now.weekday()]
+    else:
+        try:
+            clock = f"{int(schedule.get('topics_hour_utc', 3)):02}:{int(schedule.get('topics_minute_utc', 0)):02}"
+        except (TypeError, ValueError):
+            return []
+        candidates = [make('short', clock)]
+        if now.weekday() in (schedule.get('long_weekdays') or []):
+            candidates.append(make('long', clock))
+    return sorted({slot for slot in candidates if slot},
+                  key=lambda slot: (slot.due, slot.kind != 'short'))
+
+
+def _claims(state, now, slots):
     today = now.date().isoformat()
-    if state.get('sched_done') == today or any(state.get(k) for k in ('current','worker','queue','proposal')):
+    if state.get('sched_done') == today:
+        return {slot.key for slot in slots}
+    receipt = state.get('scheduled_offers') or {}
+    if receipt.get('date') != today:
+        return set()
+    if 'slots' in receipt:
+        return set(receipt['slots'])
+    # The old format allowed one offer of each kind at the first daily window.
+    return {next((slot.key for slot in slots if slot.kind == kind), '')
+            for kind in receipt.get('formats', [])}
+
+
+def _catchup_seconds(schedule):
+    try:
+        hours = float(schedule.get('catchup_hours', 2 if _uses_slots(schedule) else 8))
+        return min(hours, 24) * 3600 if math.isfinite(hours) else -1
+    except (TypeError, ValueError):
+        return -1
+
+
+def scheduled_slot(cfg, state, now=None):
+    now = (now or datetime.datetime.now(datetime.timezone.utc)).astimezone(datetime.timezone.utc)
+    if (state.get('control', {}).get('stopped') or state.get('control', {}).get('dispatch_uncertain')
+            or any(state.get(key) for key in ('current', 'worker', 'queue', 'proposal', 'topic_request'))):
         return None
-    offered = state.get('scheduled_offers', {})
-    done = offered.get('formats', []) if offered.get('date') == today else []
-    if 'short' not in done:
-        return 'short'
-    if now.weekday() in (s.get('long_weekdays') or []) and 'long' not in done:
-        return 'long'
-    return None
+    schedule = cfg.get('schedule') or {}
+    receipt = state.get('scheduled_offers') or {}
+    last = receipt.get('accepted_at')
+    if (_uses_slots(schedule) and type(last) in (float, int)
+            and now.timestamp() - last < 30 * 60):
+        return None
+    slots = _day_slots(schedule, now)
+    done = _claims(state, now, slots)
+    limit = _catchup_seconds(schedule)
+    return next((slot for slot in slots if slot.key not in done
+                 and 0 <= (now - slot.due).total_seconds() <= limit), None)
+
+
+def record_scheduled_slot(cfg, state, slot, now):
+    slots = _day_slots(cfg.get('schedule') or {}, now)
+    done = _claims(state, now, slots) | {slot.key}
+    state['scheduled_offers'] = {'date': now.date().isoformat(), 'slots': sorted(done - {''}),
+                                 'formats': sorted({s.kind for s in slots if s.key in done}),
+                                 'accepted_at': now.timestamp()}
+
+
+def schedule_status(cfg, state, now=None):
+    now = (now or datetime.datetime.now(datetime.timezone.utc)).astimezone(datetime.timezone.utc)
+    schedule = cfg.get('schedule') or {}
+    slots = _day_slots(schedule, now)
+    limit = _catchup_seconds(schedule)
+    if limit < 0 or not slots:
+        return ''
+    done = _claims(state, now, slots)
+    groups = {'запрошено': [], 'пропущено': [], 'ожидает': []}
+    for slot in slots:
+        label = f"{slot.due:%H:%M} {'Short' if slot.kind == 'short' else 'Long'}"
+        state_label = ('запрошено' if slot.key in done else
+                       'пропущено' if (now - slot.due).total_seconds() > limit else 'ожидает')
+        groups[state_label].append(label)
+    return 'Окна тем сегодня (UTC) — ' + '; '.join(
+        f"{label}: {', '.join(entries)}" for label, entries in groups.items() if entries)
+
+
+def scheduled_kind(cfg, state, now=None):
+    slot = scheduled_slot(cfg, state, now)
+    return slot.kind if slot else None
 
 
 def run_scheduled(cfg, state, kind, now=None):
-    now = now or datetime.datetime.now(datetime.timezone.utc)
-    if not kind or scheduled_kind(cfg, state, now) != kind:
+    now = (now or datetime.datetime.now(datetime.timezone.utc)).astimezone(datetime.timezone.utc)
+    slot = scheduled_slot(cfg, state, now)
+    if not slot or slot.kind != kind:
         return False
-    today = now.date().isoformat()
-    if state.get('scheduled_offers', {}).get('date') != today:
-        state['scheduled_offers'] = {'date': today, 'formats': []}
-    state['scheduled_offers']['formats'].append(kind)
+    record_scheduled_slot(cfg, state, slot, now)
     return offer_topics(kind, cfg, state)

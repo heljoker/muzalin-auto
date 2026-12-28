@@ -1192,7 +1192,7 @@ def _topic_busy(state):
     return any(state.get(key) for key in ('current', 'queue', 'proposal', 'worker'))
 
 
-def _request_topics(kind, state, scheduled=False, query=None):
+def _request_topics(kind, state, scheduled=False, query=None, *, schedule_request=None):
     if state.get('control', {}).get('stopped') or _topic_busy(state) or state.get('topic_request'):
         if not scheduled:
             if state.get('proposal'):
@@ -1204,13 +1204,27 @@ def _request_topics(kind, state, scheduled=False, query=None):
         tg.send('Команда получена. Подбираю темы.')
     state['topic_request'] = {'id': uuid.uuid4().hex[:12], 'kind': kind,
                               'blocked': send_topics.blocked_topics(state), 'query': query}
-    if scheduled:
+    if schedule_request is not None:
+        cfg, slot, now = schedule_request
+        state['topic_request']['slot'] = slot.key
+        send_topics.record_scheduled_slot(cfg, state, slot, now)
+    elif scheduled:
         today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
         if state.get('scheduled_offers', {}).get('date') != today:
             state['scheduled_offers'] = {'date': today, 'formats': []}
         state['scheduled_offers']['formats'].append(kind)
     save_state(state)
     common.persist('topics: request accepted')
+
+
+def _schedule_topics(cfg, state, now=None):
+    now = (now or datetime.datetime.now(datetime.timezone.utc)).astimezone(datetime.timezone.utc)
+    # Avoid asking the scheduler while an existing request or job owns the queue.
+    if state.get('topic_request') or _topic_busy(state) or state.get('control', {}).get('stopped'):
+        return
+    slot = send_topics.scheduled_slot(cfg, state, now)
+    if slot:
+        _request_topics(slot.kind, state, scheduled=True, schedule_request=(cfg, slot, now))
 
 
 def _tick_topics(cfg, state, task):
@@ -1375,13 +1389,15 @@ def on_message(msg, cfg, state):
         tg.send(_usage_report() + NL + 'Plus за 5 часов и неделю — нет данных.')
     elif text == '/status':
         worker = state.get('worker')
+        schedule = send_topics.schedule_status(cfg, state)
+        schedule = NL + schedule if isinstance(schedule, str) and schedule else ''
         tg.send('Система: ' + ('ОСТАНОВЛЕНА' if state.get('control', {}).get('stopped') else 'работает') + NL +
                 'Подбор тем: ' + ('идёт' if state.get('topic_request') else 'нет') + NL +
                 'Текущий ролик: ' + (job.get('status') if job else 'нет') + NL +
                 'Очередь: ' + str(len(state.get('queue', []))) + NL +
                 'Worker: ' + (str(worker.get('run_id')) if worker else ('ожидаю ID' if _dispatch else 'нет')) + NL + 'Неопределённый запуск: ' + ('ДА' if state.get('control', {}).get('dispatch_uncertain') else 'нет') + NL +
                 'Стадия последней ошибки: ' + (str(job.get('failed_stage')) if job and job.get('failed_stage') else 'нет') + NL +
-                'Причина: ' + (str(job.get('error', ''))[:350] if job and job.get('error') else 'нет'))
+                'Причина: ' + (str(job.get('error', ''))[:350] if job and job.get('error') else 'нет') + schedule)
     elif text == '/skip':
         if job and job.get('status') in ('failed', 'rejected') and not state.get('worker'):
             state['history'].append(job['topic']['title'])
@@ -1506,10 +1522,7 @@ def main():
     try:
         while True:
             cfg = load_config()
-            if not state.get('topic_request') and not _topic_busy(state) and not state.get('control', {}).get('stopped'):
-                kind = send_topics.scheduled_kind(cfg, state)
-                if kind:
-                    _request_topics(kind, state, scheduled=True)
+            _schedule_topics(cfg, state)
             topic_task = _tick_topics(cfg, state, topic_task)
             try:
                 updates = tg.get_updates(state.get('tg_offset', 0), (2 if topic_task or _dispatch else LONG_POLL_SECONDS) if loop else 0)
