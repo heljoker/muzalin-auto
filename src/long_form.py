@@ -13,6 +13,7 @@ from common import NL, WORK, set_stage
 from pipeline import (ensure_ffmpeg, news_context, _script_roles_ok, _mid_hook_start,
                       _coral_ranges, _starts_with_number)
 from visual_style import get_palette
+from shot_beats import visual_coverage
 
 
 def _outline_ok(d):
@@ -149,6 +150,27 @@ def prepare_voice(job, cfg, output_dir):
     return {'audio_seconds': round(sum(audio['durs']), 2), 'scenes': len(audio['durs'])}
 
 
+def _check_visual_coverage(assets):
+    # Typographic placeholders still count as editorial gaps.
+    total = sum(row['duration'] for row in assets)
+    gap = longest = uncovered = opening = 0.
+    elapsed = 0.
+    for row in assets:
+        duration = row['duration']
+        if row.get('editorial_coverage'):
+            gap = 0.
+        else:
+            gap += duration
+            uncovered += duration
+            longest = max(longest, gap)
+            opening += max(0., min(duration, 6. - elapsed))
+        elapsed += duration
+    if not assets or opening > 3.001 or longest > 6.001 or uncovered > .25 * total:
+        raise RuntimeError('Видеоряд Long не прошёл проверку: %.1f с без предметных кадров или схем, '
+                           'максимальный непрерывный пробел %.1f с, во вступлении %.1f с. '
+                           'Приватная загрузка не начата.' % (uncovered, longest, opening))
+
+
 def render_draft(job, cfg, output_dir=None):
     ensure_ffmpeg()
     out = output_dir or WORK
@@ -178,26 +200,30 @@ def render_draft(job, cfg, output_dir=None):
         cum.append(cum[-1] + x)
     chapter_lines = [_mmss(cum[idx]) + ' ' + title for idx, title in marks]
     description = d['description'] + NL + NL + NL.join(chapter_lines)
-    def prepare_captions(fallback_scenes):
-        subs.build_ass(audio['words'], out / 'subs.ass', L['width'], L['height'], L['font_size'], L['margin_v'],
+    def prepare_captions(fallback_scenes, *, type_words=()):
+        captions = [row for row in audio['words'] if (row[0], row[1]) not in type_words]
+        subs.build_ass(captions, out / 'subs.ass', L['width'], L['height'], L['font_size'], L['margin_v'],
                        group=5, keywords=d.get('keywords', []), palette=get_palette(cfg),
                        coral_ranges=_coral_ranges(scenes, durs), scene_durations=durs,
-                       centered_scenes=fallback_scenes)
+                       centered_scenes=fallback_scenes, keyword_pulse=True)
 
-    final = build.build_video(scenes, durs, out, L, 'landscape', cfg, prepare_captions=prepare_captions)
+    final = build.build_video(scenes, durs, out, L, 'landscape', cfg, prepare_captions=prepare_captions,
+                              words=audio['words'], title=d['title'], recent=job.get('recent_visual_assets', ()))
     from pipeline import verify_video
     set_stage('verify_final_video')
     verified_duration = verify_video(final, min_seconds=L.get('min_seconds', 360), max_seconds=L.get('max_seconds', 600), expected_width=L['width'], expected_height=L['height'], min_fps=29.5)
+    asset_manifest = json.loads((out / 'asset_manifest.json').read_text(encoding='utf-8'))
+    coverage = visual_coverage(asset_manifest)
+    _check_visual_coverage(asset_manifest)
     preview = build.make_preview(out, 480)
     set_stage('youtube_upload')
     script = {'title': d['title'], 'keywords': d.get('keywords', []), 'tags': d.get('tags', []), 'description': description}
     video_id = yt.upload(final, script, cfg, long_description=description, job_id=job.get('id'), receipt_path=out / 'upload_receipt.json', duration_seconds=verified_duration)
-    asset_manifest = json.loads((out / 'asset_manifest.json').read_text(encoding='utf-8')) if (out / 'asset_manifest.json').exists() else []
     return {'video_id': video_id, 'title': d['title'], 'description': description,
             'seconds': round(verified_duration), 'kind': 'long', 'preview_path': str(preview),
             'warning': '',
             'fact_notes': job.get('fact_notes', []), 'source_url': job['topic'].get('source_url', ''),
-            'assets': asset_manifest}
+            'assets': asset_manifest, 'visual_coverage': coverage}
 
 
 def render(job, cfg, insert_text=''):

@@ -1,0 +1,33 @@
+name: Isolated Long visual review
+on:
+  push:
+    branches: [review/long-visual-standard]
+    paths: ['tools/long_process_review.py', '.github/workflows/long-visual-review.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - name: Render isolated public-topic fixture
+        env:
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          VISUAL_REVIEW_DIR: /tmp/long-process-review
+        run: python tools/long_process_review.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: long-process-review
+          path: |
+            /tmp/long-process-review/output/final.mp4
+            /tmp/long-process-review/Process-Frames.png
+            /tmp/long-process-review/evidence.json
+            /tmp/long-process-review/output/asset_manifest.json
+          retention-days: 2

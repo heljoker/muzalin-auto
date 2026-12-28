@@ -9,7 +9,7 @@ import requests
 
 from common import ROOT, log, increment_usage
 from video_providers import VideoAsset, registry, validate_asset
-from visual_terms import terms
+from visual_terms import matches_subject_phrase, terms
 
 HEADERS = {'User-Agent': 'muzalinAI-bot/1.0'}
 CACHE_DIR = ROOT / '.cache' / 'pixabay'
@@ -69,7 +69,7 @@ def _cached_hits(query, key):
         log('Pixabay недоступен:', type(exc).__name__)
         return []
 
-def find_clip(query, orientation, target_width, used, cfg=None, *, require_relevance=False, excluded=(), subject=None):
+def find_clip(query, orientation, target_width, used, cfg=None, *, require_relevance=False, excluded=(), subject=None, subject_phrase=None):
     increment_usage('video_search_queries')
     video_cfg = (cfg or {}).get('video_sources') or {}
     provider_name = str(video_cfg.get('ai_provider') or os.environ.get('VIDEO_PROVIDER', '')).strip()
@@ -100,9 +100,12 @@ def find_clip(query, orientation, target_width, used, cfg=None, *, require_relev
         if require_relevance:
             scored = []
             for hit in hits:
-                tags = terms(hit.get('tags', ''))
+                labels = str(hit.get('tags') or '')
+                if subject_phrase and not matches_subject_phrase(subject_phrase, labels):
+                    continue
+                tags = terms(labels)
                 if not subject or subject & tags:
-                    scored.append((len(requested & tags), hit))
+                    scored.append((max(2, len(requested & tags)) if subject_phrase else len(requested & tags), hit))
             scored.sort(key=lambda entry: (-entry[0], _is_vertical(entry[1]) != want_vertical))
             minimum = min(2, max(1, len(requested)))
             hits = [h for score, h in scored if score >= minimum]

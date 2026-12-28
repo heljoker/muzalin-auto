@@ -53,3 +53,30 @@ def spoken_query(phrase, narration, anchor, original_query):
     if not anchor_word or not cues:
         return ''
     return f'{anchor_word} {cues[0]}'
+
+
+# Match complete subject phrases so unrelated tags cannot imply a device.
+_LONG_SUBJECT_PHRASES = (
+    re.compile(r'\bliving room\b', re.I),
+    re.compile(r'\b(?:wall|light|wall light) switches?\b|\b(?:wall|light|wall light) switch\b', re.I),
+    re.compile(r'\b(?:thread )?border routers?\b', re.I),
+)
+
+
+def long_subject_phrase(query, narration):
+    """Return a recognized subject only when query and speech agree."""
+    for pattern in _LONG_SUBJECT_PHRASES:
+        match = pattern.search(query)
+        if match and pattern.search(narration):
+            return match.group().lower()
+    return ''
+
+
+def matches_subject_phrase(subject, tags):
+    for pattern in _LONG_SUBJECT_PHRASES:
+        if pattern.fullmatch(subject):
+            if subject.endswith('switch') and re.search(
+                    r'\b(?:network|ethernet) switch\b|\b(?:network|ethernet) switches\b', tags, re.I):
+                return False
+            return bool(pattern.search(tags))
+    return False
