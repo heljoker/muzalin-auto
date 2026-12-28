@@ -1,14 +1,19 @@
 # Короткие ролики: генерация сценария и рендер выполняются отдельными worker-запусками.
 import json
+import math
 import re
 import shutil
+import sys
+from pathlib import Path
 import subprocess
 
 import build
+import editorial
 import llm
 import news
 import prompts
 import subs
+from shot_beats import visual_coverage
 import tts
 import yt
 from visual_style import get_palette
@@ -16,16 +21,22 @@ from common import NL, WORK, log, set_stage
 
 
 def _has_font():
+    if build.mac_font():
+        return True
     try:
-        out = subprocess.run(['fc-list'], capture_output=True, text=True).stdout
+        result = subprocess.run(['fc-list', '--format=%{family}|%{style}\\n'],
+                                capture_output=True, text=True)
     except FileNotFoundError:
         return False
-    return 'dejavu' in out.lower()
+    return any(line.casefold() == 'dejavu sans|bold' for line in result.stdout.splitlines())
 
 
 def ensure_ffmpeg():
     if shutil.which('ffmpeg') and shutil.which('ffprobe') and _has_font():
         return
+    if sys.platform != 'linux' or not shutil.which('apt-get') or not shutil.which('sudo'):
+        raise RuntimeError('Для сборки нужны ffmpeg, ffprobe и DejaVu Sans Bold '
+                           '(на macOS установите DejaVuSans-Bold.ttf в ~/Library/Fonts)')
     log('Ставлю ffmpeg и шрифт...')
     install = ['sudo', 'apt-get', 'install', '-y', '--no-install-recommends', 'ffmpeg', 'fonts-dejavu-core']
     if subprocess.run(install).returncode != 0:
@@ -93,7 +104,7 @@ def _script_roles_ok(scenes):
         return False
     question = str(scenes[-2].get('narration', '')).casefold()
     cta = str(scenes[-1].get('narration', '')).casefold()
-    if not re.search(r'\bcomments?\b', question):
+    if '?' not in question or not re.search(r'\bcomments?\b', question):
         return False
     if not all(re.search(r'\b%s\b' % word, cta) for word in ('like', 'subscribe', 'share')) or not re.search(r'\bfriends?\b', cta):
         return False
@@ -160,6 +171,8 @@ def _script_validation_errors(data):
 
     if len(scenes) >= 2:
         question = scenes[-2].get('narration', '') if isinstance(scenes[-2], dict) else ''
+        if '?' not in str(question):
+            errors.append('audience_question: нужен вопрос зрителю со знаком ?')
         if not re.search(r'\bcomments?\b', str(question).casefold()):
             errors.append('audience_question: вопрос должен явно приглашать отвечать в comments')
         cta = scenes[-1].get('narration', '') if isinstance(scenes[-1], dict) else ''
@@ -241,7 +254,7 @@ def verify_video(path, min_seconds=0, max_seconds=None, expected_width=None,
                  expected_height=None, min_fps=0):
     """Проверяет контейнер, длительность, разрешение, частоту кадров и аудиопоток."""
     proc = subprocess.run(['ffprobe', '-v', 'error', '-show_entries',
-                           'format=duration:stream=codec_type,width,height,r_frame_rate,sample_rate,channels,codec_name',
+                           'format=duration:stream=duration,codec_type,width,height,r_frame_rate,sample_rate,channels,codec_name',
                            '-of', 'json', str(path)],
                           capture_output=True, text=True, encoding='utf-8', errors='replace')
     if proc.returncode != 0:
@@ -257,12 +270,17 @@ def verify_video(path, min_seconds=0, max_seconds=None, expected_width=None,
         fps = float(fps_parts[0]) / float(fps_parts[1]) if len(fps_parts) == 2 else float(fps_parts[0])
         sample_rate = int(audio['sample_rate'])
         channels = int(audio['channels'])
+        lengths = [float(stream.get('duration', duration)) for stream in (video, audio)]
+        if not all(math.isfinite(x) and x > 0 for x in (duration, fps, *lengths)):
+            raise ValueError('Non-finite or empty stream')
+        if abs(lengths[0] - lengths[1]) > .12:
+            raise RuntimeError('Длительность видео и аудио отличается более чем на 120 мс')
     except (ValueError, KeyError, TypeError, StopIteration, ZeroDivisionError) as exc:
         raise RuntimeError('Некорректные метаданные готового видео или отсутствует аудио/видео поток') from exc
     too_long = max_seconds is not None and duration > float(max_seconds) + 0.001
     wrong_size = ((expected_width is not None and width != int(expected_width)) or
                   (expected_height is not None and height != int(expected_height)))
-    wrong_fps = fps < float(min_fps)
+    wrong_fps = fps < float(min_fps) or (min_fps == 29.5 and fps > 30.5)
     weak_audio = sample_rate < 32000 or channels < 1
     if (path.stat().st_size < 100000 or duration < float(min_seconds) or too_long or
             wrong_size or wrong_fps or weak_audio):
@@ -273,9 +291,39 @@ def verify_video(path, min_seconds=0, max_seconds=None, expected_width=None,
              str(max_seconds if max_seconds is not None else '∞'), width, height,
              str(expected_width or 'any'), str(expected_height or 'any'), fps,
              float(min_fps), sample_rate, channels))
+    decoded = subprocess.run(['ffmpeg', '-nostdin', '-nostats', '-v', 'info', '-xerror', '-i', str(path),
+                              '-vf', 'blackdetect=d=1.5:pix_th=0.03,freezedetect=n=-50dB:d=15',
+                              '-af', 'silencedetect=n=-60dB:d=8',
+                              '-map', '0:v:0', '-map', '0:a:0', '-f', 'null', '-'],
+                             capture_output=True, text=True, errors='replace', timeout=1200)
+    if decoded.returncode:
+        raise RuntimeError('Ошибка декодирования готового видео или звука')
+    for marker, message in [('black_start:', 'чёрный экран от 1,5 с'),
+                            ('lavfi.freezedetect.freeze_start:', 'неподвижный кадр от 15 с'),
+                            ('silence_start:', 'тишина от 8 с')]:
+        match = re.search(re.escape(marker) + r'\s*([0-9.]+)', decoded.stderr or '')
+        if match:
+            raise RuntimeError('Проверьте видео на %s с — %s' % (match.group(1), message))
     log('Проверка видео пройдена:', path.stat().st_size, 'bytes;', round(duration, 2),
         'sec;', '%dx%d' % (width, height), '%.2f fps' % fps, '%d Hz/%dch' % (sample_rate, channels))
     return duration
+
+
+def _record_opening_evidence(script, topic, context):
+    """Match the literal quantity only. Editorial review must check meaning and units."""
+    if topic.get('kind') != 'news':
+        return
+    article = json.loads(context[0].split(NL, 1)[1])['article_text']
+    opening = script['scenes'][0]['narration'].strip()
+    match = re.match(r'(?:\d+(?:,\d{3})*(?:\.\d+)?%?|' + _NUMBER_WORD + r')(?=$|[\s,.:!?])', opening, re.I)
+    if not match:
+        raise ValueError('Не найдено число хука')
+    quantity = match.group()
+    hit = re.search(r'(?<!\w)(?<!\d[.,])' + re.escape(quantity) + r'(?!\w|[.,]\d|\s*%)', article, re.I)
+    if not hit:
+        raise ValueError('Число первого хука отсутствует в тексте источника')
+    script['opening_evidence'] = {'source': topic['source_url'], 'quantity': quantity,
+                                  'excerpt': article[max(0, hit.start()-80):hit.end()+80]}
 
 
 def create_draft(job, cfg):
@@ -283,7 +331,9 @@ def create_draft(job, cfg):
     script = write_short(job['topic'], cfg, context)
     src_url = job['topic'].get('source_url') if job['topic'].get('kind') == 'news' else None
     if src_url:
+        _record_opening_evidence(script, job['topic'], context)
         script['description'] = script['description'] + NL + NL + 'Source: ' + src_url
+    script['review_notes'] = editorial.review(script, job['topic'], context, cfg)
     job['draft'] = script
     job['fact_notes'] = script.get('fact_notes', [])
     return job
@@ -310,6 +360,12 @@ def apply_edited_draft(job, cfg, text):
         data['description'] = old.get('description', '')
     data.setdefault('tags', old.get('tags', []))
     data.setdefault('keywords', old.get('keywords', []))
+    if job['topic'].get('kind') == 'news':
+        context = news_context(job['topic'])
+        _record_opening_evidence(data, job['topic'], context)
+    else:
+        context = None
+    data['review_notes'] = editorial.review(data, job['topic'], context, cfg)
     job['draft'] = data
     job['fact_notes'] = data.get('fact_notes', [])
     return job
@@ -349,6 +405,8 @@ def render_draft(job, cfg, output_dir=None):
     out.mkdir(parents=True, exist_ok=True)
     # Оставляем неизменными файлы завершённого TTS-этапа.
     for f in list(out.iterdir()):
+        if build.keep_cached_scene(f, cfg):
+            continue
         if f.name == 'audio_manifest.json' or f.name == 'narration.mp3' or (f.is_file() and f.name.startswith('a') and f.suffix == '.mp3'):
             continue
         if f.is_file():
@@ -358,23 +416,25 @@ def render_draft(job, cfg, output_dir=None):
     s = cfg['short']
     script = job['draft']
     audio = _load_prepared_audio(out)
-    def prepare_captions(fallback_scenes):
-        subs.build_ass(audio['words'], out / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'],
+    def prepare_captions(fallback_scenes, *, type_words=()):
+        captions = [row for row in audio['words'] if (row[0], row[1]) not in type_words]
+        subs.build_ass(captions, out / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'],
                        keywords=script.get('keywords', []), palette=get_palette(cfg),
                        coral_ranges=_coral_ranges(script['scenes'], audio['durs']),
-                       scene_durations=audio['durs'], centered_scenes=fallback_scenes)
+                       scene_durations=audio['durs'], centered_scenes=fallback_scenes, keyword_pulse=True)
 
     final = build.build_video(script['scenes'], audio['durs'], out, s, 'portrait', cfg,
-                              prepare_captions=prepare_captions)
+                              prepare_captions=prepare_captions, words=audio['words'],
+                              recent=job.get('recent_visual_assets', ()))
     set_stage('verify_final_video')
     verified_duration = verify_video(final, min_seconds=s['min_seconds'], max_seconds=s.get('max_seconds'), expected_width=s['width'], expected_height=s['height'], min_fps=29.5)
-    preview = final if final.stat().st_size < 48000000 else build.make_preview(out)
-    set_stage('youtube_upload')
-    video_id = yt.upload(final, script, cfg, job_id=job.get('id'), receipt_path=out / 'upload_receipt.json', duration_seconds=verified_duration)
     asset_manifest = json.loads((out / 'asset_manifest.json').read_text(encoding='utf-8')) if (out / 'asset_manifest.json').exists() else []
+    coverage = visual_coverage(asset_manifest)
+    log('Покрытие видеоряда:', coverage)
     return {
-        'video_id': video_id, 'title': script['title'], 'description': script['description'],
-        'seconds': round(verified_duration), 'kind': 'short', 'preview_path': str(preview),
+        'title': script['title'], 'description': script['description'],
+        'seconds': round(verified_duration), 'kind': 'short', 'preview_path': str(final),
+        'visual_coverage': coverage,
         'warning': '', 'fact_notes': script.get('fact_notes', []),
         'source_url': job['topic'].get('source_url', ''), 'assets': asset_manifest,
     }

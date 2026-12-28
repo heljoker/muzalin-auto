@@ -78,7 +78,7 @@ def _colour(value):
     return r'\1c' + ass_colour(value) + '&'
 
 
-def _word_tags(item, start, duration, terms, palette):
+def _word_tags(item, start, duration, terms, palette, pulse=False, stable_width=False):
     token, onset, offset, coral, _ = item
     key = _clean(token)
     emphasis = bool(key and (key in terms or any(c.isdigit() for c in key)))
@@ -99,11 +99,18 @@ def _word_tags(item, start, duration, terms, palette):
             tags += r'\t(%d,%d,%s)' % (on, min(off, on + 45), _colour(active))
         if off < duration:
             tags += r'\t(%d,%d,%s)' % (off, min(duration, off + 80), _colour(base))
+    if stable_width:
+        # Scale vertically only. Word advances and precomputed line breaks stay fixed.
+        tags += r'\fscy100'
+        span = min(220, duration - on)
+        if pulse and span >= 150:
+            peak = on + span // 2
+            tags += r'\t(%d,%d,0.7,\fscy115)\t(%d,%d,1.4,\fscy100)' % (on, peak, peak, on + span)
     return '{' + tags + '}' + token
 
 
 def build_ass(words, path, width, height, font_size, margin_v, group=3, keywords=None,
-              palette=None, coral_ranges=None, scene_durations=None, centered_scenes=None):
+              palette=None, coral_ranges=None, scene_durations=None, centered_scenes=None, keyword_pulse=False):
     palette = palette or PALETTE
     coral_ranges = [(float(a), float(b)) for a, b in (coral_ranges or [])]
     terms = {_clean(word) for phrase in (keywords or []) for word in str(phrase).split()}
@@ -154,7 +161,13 @@ def build_ass(words, path, width, height, font_size, margin_v, group=3, keywords
         motion = (r'{\an%d\move(%d,%d,%d,%d,0,%d)\fad(%d,%d)\fs%d'
                   r'\fscx94\fscy94\t(0,%d,\fscx100\fscy100)}' %
                   (alignment, x, y + round(size * .24), x, y, entrance, fade_in, fade_out, size, entrance))
-        tagged = iter(_word_tags(item, start, duration, terms, palette) for item in g)
+        if keyword_pulse:
+            motion = (r'{\an%d\move(%d,%d,%d,%d,0,%d)\fad(%d,%d)\fs%d}' %
+                      (alignment, x, y + round(size*.16), x, y, entrance, fade_in, fade_out, size))
+        focus = next((item for item in g if _clean(item[0]) in terms), None) if keyword_pulse else None
+        tagged = iter(_word_tags(item, start, duration, terms, palette, item is focus, keyword_pulse)
+                      for item in g)
         body = r'\N'.join(' '.join(next(tagged) for _ in line) for line in lines)
-        events.append('Dialogue: 0,%s,%s,Main,,0,0,0,,%s%s' % (_ts(start), _ts(end), motion, body))
+        events.append('Dialogue: %d,%s,%s,Main,,0,0,0,,%s%s' %
+                      (int(keyword_pulse), _ts(start), _ts(end), motion, body))
     Path(path).write_text('\n'.join(header + events) + '\n', encoding='utf-8')

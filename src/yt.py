@@ -10,13 +10,17 @@ from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaFileUpload
 
 from common import NL, env, log
+import final_archive
 
-def client():
-    creds = Credentials(None, refresh_token=env('YT_REFRESH_TOKEN'),
+def _credentials():
+    return Credentials(None, refresh_token=env('YT_REFRESH_TOKEN'),
                         token_uri='https://oauth2.googleapis.com/token',
                         client_id=env('YT_CLIENT_ID'), client_secret=env('YT_CLIENT_SECRET'),
                         scopes=['https://www.googleapis.com/auth/youtube'])
-    return build('youtube', 'v3', credentials=creds, cache_discovery=False)
+
+
+def client():
+    return build('youtube', 'v3', credentials=_credentials(), cache_discovery=False)
 
 def studio_url(video_id):
     return 'https://studio.youtube.com/video/' + video_id + '/edit'
@@ -47,6 +51,13 @@ def upload(path, script, cfg, long_description=None, job_id=None, receipt_path=N
                         'categoryId': str(cfg.get('category_id', '22'))},
             'status': status}
 
+    uploaded_hash = None
+    if receipt_path and final_archive.configured(cfg):
+        try:
+            uploaded_hash = final_archive.digest(Path(path))
+        except OSError:
+            log('Не удалось проверить хеш мастер-файла для архива')
+
     def attempt(b):
         media = MediaFileUpload(str(path), mimetype='video/mp4', resumable=True, chunksize=8 * 1024 * 1024)
         req = youtube.videos().insert(part='snippet,status', body=b, media_body=media)
@@ -61,18 +72,19 @@ def upload(path, script, cfg, long_description=None, job_id=None, receipt_path=N
                     time.sleep(2 ** fails)
                     continue
                 raise
-        return resp['id']
+        return resp
 
     try:
-        video_id = attempt(body)
+        upload_result = attempt(body)
     except HttpError as e:
         # Если API не знает поля про синтетический контент, повторяем без него
         if e.resp.status == 400 and 'containsSyntheticMedia' in str(e):
             log('API не принял containsSyntheticMedia, загружаю без него')
             body['status'].pop('containsSyntheticMedia')
-            video_id = attempt(body)
+            upload_result = attempt(body)
         else:
             raise
+    video_id = upload_result['id']
     if receipt_path:
         receipt = {
             'video_id': video_id,
@@ -83,6 +95,9 @@ def upload(path, script, cfg, long_description=None, job_id=None, receipt_path=N
             'privacy_status': 'private',
             'recovery_tag': marker if job_id else None,
         }
+        if uploaded_hash:
+            receipt['uploaded_sha256'] = uploaded_hash
+            receipt['verified_private'] = (upload_result.get('status') or {}).get('privacyStatus') == 'private'
         target = Path(receipt_path)
         target.parent.mkdir(parents=True, exist_ok=True)
         temp = target.with_name(target.name + '.tmp')
@@ -132,6 +147,8 @@ def find_upload_by_job(job_id):
 
 
 def publish(video_id):
+    if os.environ.get("MUZALIN_PRIVATE_ONLY") == "1":
+        raise RuntimeError("Публикация отключена в режиме приватной приёмки.")
     youtube = client()
     items = youtube.videos().list(part='status', id=video_id).execute().get('items', [])
     if not items:

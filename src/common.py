@@ -190,15 +190,21 @@ def persist(message='state'):
         add_usage = _git('add', 'usage.json')
         if add_usage.returncode:
             raise RuntimeError('git add usage failed: ' + add_usage.stderr[-700:])
+    branch = os.environ.get('GITHUB_REF_NAME') or 'main'
     diff = _git('diff', '--cached', '--quiet')
     if diff.returncode == 0:
-        return False
-    if diff.returncode != 1:
+        # A prior push may have failed after we committed the same snapshot.
+        ahead = _git('rev-list', '--count', 'refs/remotes/origin/' + branch + '..HEAD')
+        if ahead.returncode:
+            raise RuntimeError('Не удалось проверить несохранённые коммиты координатора.')
+        if int(ahead.stdout.strip()) == 0:
+            return False
+    elif diff.returncode == 1:
+        commit = _git('commit', '-m', message)
+        if commit.returncode:
+            raise RuntimeError('git commit error: ' + commit.stderr[-700:])
+    else:
         raise RuntimeError('git diff --cached failed: ' + diff.stderr[-500:])
-    commit = _git('commit', '-m', message)
-    if commit.returncode:
-        raise RuntimeError('git commit error: ' + commit.stderr[-700:])
-    branch = os.environ.get('GITHUB_REF_NAME') or 'main'
     for attempt in range(4):
         pull = _git('pull', '--rebase', 'origin', branch)
         if pull.returncode:
@@ -272,7 +278,7 @@ def dispatch_worker(mode, job):
         if p.returncode == 0:
             try:
                 runs = json.loads(p.stdout).get('workflow_runs', [])
-                matches = [r for r in runs if r.get('head_branch') == branch and r.get('name') == expected_name]
+                matches = [r for r in runs if r.get('head_branch') == branch and r.get('display_title', r.get('name')) == expected_name]
                 if len(matches) == 1:
                     return matches[0]['id']
                 if len(matches) > 1:
@@ -295,6 +301,17 @@ def _iso_epoch(value):
 
 class WorkerNotFound(RuntimeError):
     """GitHub вернул HTTP 404 при проверке запуска."""
+
+
+def matches_worker_run(run_id, request_id):
+    if not request_id:
+        return False
+    result = gh('api', 'repos/{owner}/{repo}/actions/runs/' + str(run_id))
+    data = json.loads(result.stdout)
+    return (data.get('path') == '.github/workflows/worker.yml'
+            and data.get('event') == 'workflow_dispatch'
+            and data.get('head_branch') == (os.environ.get('GITHUB_REF_NAME') or 'main')
+            and data.get('display_title') == 'worker-' + request_id)
 
 
 def worker_status(run_id):

@@ -3,6 +3,7 @@ import json
 import shutil
 
 import build
+import editorial
 import llm
 import prompts
 import subs
@@ -88,6 +89,7 @@ def create_draft(job, cfg):
         outline['description'] = outline['description'] + NL + NL + 'Source: ' + src_url
     job['draft'] = {'title': outline['title'], 'description': outline['description'],
                     'keywords': outline.get('keywords', []), 'tags': outline.get('tags', []), 'chapters': chapters}
+    job['draft']['review_notes'] = editorial.review(job['draft'], topic, (source_block, fact_rule), cfg)
     job['fact_notes'] = [str(f) for ch in chapters for f in ch.get('facts', [])]
     return job
 
@@ -115,6 +117,7 @@ def apply_edited_draft(job, cfg, text):
                         for i, c in enumerate(chapters))
                 and _script_roles_ok([p for c in chapters for p in c['paragraphs']]))
     data = llm.ask_json(prompt, cfg, check=valid)
+    data['review_notes'] = editorial.review(data, job['topic'], news_context(job['topic']), cfg)
     job['draft'] = data
     job['fact_notes'] = [str(f) for ch in data['chapters'] for f in ch.get('facts', [])]
     return job
@@ -151,6 +154,8 @@ def render_draft(job, cfg, output_dir=None):
     out = output_dir or WORK
     out.mkdir(parents=True, exist_ok=True)
     for f in list(out.iterdir()):
+        if build.keep_cached_scene(f, cfg):
+            continue
         if f.name == 'audio_manifest.json' or f.name == 'narration.mp3' or (f.is_file() and f.name.startswith('a') and f.suffix == '.mp3'):
             continue
         if f.is_file():

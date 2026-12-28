@@ -4,7 +4,7 @@ from visual_style import ffmpeg_colour
 FPS = 30
 
 
-def background_filters(width, height, palette, index):
+def background_filters(width, height, palette, index, scene=None):
     """Return a lavfi source and video filter; no text, media files or API calls.
 
     Motion is calculated on a small RGB canvas and upscaled before drawing
@@ -16,6 +16,12 @@ def background_filters(width, height, palette, index):
     bg = ffmpeg_colour(palette['background'])
     surface = ffmpeg_colour(palette['surface'])
     accent = ffmpeg_colour(palette['accent'])
+    coral = ffmpeg_colour(palette.get('accent_secondary', '#FF8A65'))
+    scene = scene or {}
+    template = scene.get('visual_template') or {
+        'opening_hook': 'focus', 'mid_hook': 'signal',
+        'audience_question': 'dialogue', 'final_cta': 'dialogue',
+    }.get(scene.get('role'))
     muted = ffmpeg_colour(palette.get('muted', palette['surface']))
     variant = index % 3
     phase = variant * 2.0944
@@ -59,7 +65,33 @@ def background_filters(width, height, palette, index):
     box(.065, .085, .003, .055, accent, .86)
     box(.78, .561, .155, .003, accent, .55)
     box(.932, .512, .003, .052, accent, .55)
-    if variant == 0:
+    if template == 'focus':
+        # Frame the number in the kinetic caption, leaving its centre clear.
+        for x, edge, colour in ((.17, .17, coral), (.71, .827, accent)):
+            box(x, .155, .12, .005, colour, .94)
+            box(edge, .155, .003, .095, colour, .94)
+            for n in range(5):
+                box(x + n * .028, .285, .006, .018 if n % 2 else .032, colour, .65)
+    elif template in ('signal', 'timeline'):
+        box(.16, .235, .68, .004, accent, .63)
+        for n in range(5):
+            x = .16 + n * .17
+            colour = coral if n == 2 else accent
+            box(x - .018, .215, .036, .044, surface, 1)
+            box(x - .018, .215, .036, .044, colour, .95, 2)
+            if template == 'signal':
+                box(x - .002, .175 if n % 2 else .26, .004, .04, colour, .8)
+    elif template == 'comparison':
+        # Equal-sized panels avoid implying invented numerical differences.
+        for x, colour in ((.13, accent), (.53, coral)):
+            box(x, .16, .34, .18, colour, .65, 2)
+            box(x, .16, .09, .008, colour, .99)
+    elif template == 'dialogue':
+        for x, y, colour in ((.27, .14, accent), (.51, .235, coral)):
+            box(x, y, .22, .09, colour, .8, 2)
+            for n in range(3):
+                box(x + .065 + n * .04, y + .04, .01, .01, colour, .9)
+    elif variant == 0:
         box(.14, .16, .52, .23, muted, .25, 2)
         box(.14, .16, .18, .004, accent, .62)
         box(.66, .26, .19, .004, accent, .40)
