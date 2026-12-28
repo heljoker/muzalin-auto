@@ -16,13 +16,13 @@ class Hotfix(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch.object(pipeline, 'ensure_ffmpeg'), patch.object(
                 pipeline, '_script_roles_ok', return_value=True), patch.object(pipeline.tts, 'synth_scenes'), patch.object(
                 pipeline.tts, 'save_manifest'), patch.object(pipeline.tts, 'enforce_min_duration') as audio:
-            for seconds, valid in [(24.9, False), (25.0, True), (26.6, True), (35.0, True), (35.1, False)]:
+            for seconds, valid in [(23.9, False), (24.0, True), (24.7, True), (26.6, True), (36.0, True), (36.1, False)]:
                 with self.subTest(seconds=seconds):
                     audio.return_value = {'durs': [seconds, 65 - seconds]}
                     if valid:
                         self.assertEqual(pipeline.prepare_voice(job, cfg, Path(directory))['audio_seconds'], 65)
                     else:
-                        with self.assertRaisesRegex(RuntimeError, '25–35'):
+                        with self.assertRaisesRegex(RuntimeError, '24–36'):
                             pipeline.prepare_voice(job, cfg, Path(directory))
 
     def test_ack_precedes_persist_and_duplicate_does_not_persist(self):

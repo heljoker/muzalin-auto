@@ -346,7 +346,7 @@ def apply_edited_draft(job, cfg, text):
         'Convert the user-edited complete video script into valid JSON for a short video. '
         'Preserve the meaning and wording as closely as possible. Do not add facts. '
         'Return keys title, description, keywords (exactly 5 SEO keyphrases), tags (8-12 YouTube tags), scenes (objects with role, narration, visual_query, visual_type), fact_notes (array). '
-        'There must be 7 to 10 scenes. Scene 1 is opening_hook and starts with a number; include one mid_hook at 25-35 seconds; the final two scenes are audience_question then final_cta. The question invites relevant comments; the CTA asks viewers to like, subscribe and share the video with friends. Existing title/description context: ' + json.dumps(
+        'There must be 7 to 10 scenes. Scene 1 is opening_hook and starts with a number; include one mid_hook at 24-36 seconds; the final two scenes are audience_question then final_cta. The question invites relevant comments; the CTA asks viewers to like, subscribe and share the video with friends. Existing title/description context: ' + json.dumps(
             {'title': old.get('title'), 'description': old.get('description')}, ensure_ascii=False) +
         '\nUSER EDITED SCRIPT:\n' + text
     )
@@ -383,8 +383,8 @@ def prepare_voice(job, cfg, output_dir):
     set_stage('validate_voice_duration')
     audio = tts.enforce_min_duration(job['draft']['scenes'], audio, out, cfg['short']['min_seconds'])
     mid_start = _mid_hook_start(scenes, audio['durs'])
-    if not 25.0 <= mid_start <= 35.0:
-        raise RuntimeError('Второй хук начинается на %.1f сек., а должен начинаться на 25–35 сек. Исправьте распределение сцен и повторите этап озвучки.' % mid_start)
+    if not 24.0 <= mid_start <= 36.0:
+        raise RuntimeError('Второй хук начинается на %.1f сек., а должен начинаться на 24–36 сек. Исправьте распределение сцен и повторите этап озвучки.' % mid_start)
     duration = sum(audio['durs'])
     if duration > int(cfg['short'].get('max_seconds', 90)):
         raise RuntimeError('Озвучка Shorts длиннее 90 секунд (%.1f сек). Сценарий нужно сократить; ускорение голоса запрещено.' % duration)
