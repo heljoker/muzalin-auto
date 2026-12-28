@@ -11,7 +11,7 @@ import tempfile
 
 from common import log
 from video_providers import VideoAsset
-from visual_terms import terms
+from visual_terms import matches_subject_phrase, terms
 
 
 MAX_CLIP_BYTES = 32 * 1024**2
@@ -78,7 +78,7 @@ class LocalVideoLibrary:
                 and isinstance(row.get('tags'), str) and 0 < len(row['tags']) <= 300 and terms(row['tags'])
                 and row.get('orientation') in ('portrait', 'landscape'))
 
-    def search(self, query, orientation, used, excluded, blocked_hashes, *, subject=None):
+    def search(self, query, orientation, used, excluded, blocked_hashes, *, subject=None, subject_phrase=None):
         requested = terms(query)
         if not requested:
             return None
@@ -87,9 +87,10 @@ class LocalVideoLibrary:
                   if row['orientation'] == orientation and row['id'] not in self.rejected
                   and (self.name, row['id']) not in excluded | used
                   and row['sha256'] not in blocked_hashes
-                  and (not subject or subject & terms(row['tags']))]
+                  and (not subject or subject & terms(row['tags']))
+                  and (not subject_phrase or matches_subject_phrase(subject_phrase, row['tags']))]
         for score, row in sorted(scored, key=lambda pair: (-pair[0], pair[1]['id'])):
-            if score < minimum:
+            if not subject_phrase and score < minimum:
                 break
             try:
                 path = self._stage(row)

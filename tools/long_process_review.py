@@ -121,7 +121,7 @@ def frame(mode, t):
         d.text((590,397),'BRIDGE',fill=CORAL,font=ImageFont.truetype(FONT,16))
         d.text((753,285),'Zigbee',fill='#F3F6FB',font=ImageFont.truetype(FONT,18))
         d.text((624,105),'Matter',fill=CORAL,font=ImageFont.truetype(FONT,18))
-    headings={'press':'PRESS','command':'DELIVER','light':'ACT','sensor':'SENSE','mesh':'FORWARD',
+    headings={'room':'CONNECTED DEVICES','press':'PRESS','command':'DELIVER','light':'ACT','sensor':'SENSE','mesh':'FORWARD',
               'break':'ROUTE LOST','reroute':'ALTERNATIVE PATH','border':'CONNECT NETWORKS',
               'matter':'APPLICATION COMMAND','bridge':'BRIDGE PROTOCOLS'}
     d.text((45,35),headings.get(mode,mode),fill=CORAL if mode in ('break','reroute','matter','bridge') else CYAN,font=ImageFont.truetype(FONT,28))
@@ -132,19 +132,20 @@ def main():
     catalog=ROOT/'catalog';catalog.mkdir(exist_ok=True)
     out=ROOT/'output';out.mkdir(exist_ok=True)
     rows=[]; scenes=[]; words=[]
-    for i,(query,narration,mode) in enumerate(BEATS):
-        if mode!='stock':
-            dest=catalog/f'{i}.mp4'
-            cmd=['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}',
-                 '-r',str(FPS),'-i','-','-an','-c:v','libx264','-preset','ultrafast',
-                 '-pix_fmt','yuv420p',str(dest)]
-            with subprocess.Popen(cmd,stdin=subprocess.PIPE) as p:
-                for f in range(90):p.stdin.write(frame(mode,f/FPS).tobytes())
-                p.stdin.close()
-                if p.wait():raise RuntimeError('fixture encode failed')
-            rows.append(dict(id=f'process-{i}',file=dest.name,rights='original',approved=True,
-                             creator='Codex',license='Original QA illustration',orientation='landscape',
-                             sha256=hashlib.sha256(dest.read_bytes()).hexdigest(),tags=query))
+    selected = [(BEATS[0][0], BEATS[0][1], 'room'),
+                (BEATS[1][0], BEATS[1][1], 'press'), BEATS[9]]
+    for i,(query,narration,mode) in enumerate(selected):
+        dest=catalog/f'{i}.mp4'
+        cmd=['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}',
+             '-r',str(FPS),'-i','-','-an','-c:v','libx264','-preset','ultrafast',
+             '-pix_fmt','yuv420p',str(dest)]
+        with subprocess.Popen(cmd,stdin=subprocess.PIPE) as p:
+            for f in range(90):p.stdin.write(frame(mode,f/FPS).tobytes())
+            p.stdin.close()
+            if p.wait():raise RuntimeError('fixture encode failed')
+        rows.append(dict(id=f'process-{i}',file=dest.name,rights='original',approved=True,
+                         creator='Codex',license='Original QA illustration',orientation='landscape',
+                         sha256=hashlib.sha256(dest.read_bytes()).hexdigest(),tags=query))
         tokens=narration.split()
         scenes.append(dict(narration=narration,visual_query=query,visual_type='realistic',
                            storyboard=[dict(first=0,last=len(tokens),phrase=narration,object=query,
@@ -153,10 +154,10 @@ def main():
             t=i*3+.10+j*2.6/len(tokens)
             words.append((w,t,t+.18))
     (catalog/'clips.json').write_text(json.dumps(dict(version=1,clips=rows)))
-    audio=dict(durs=[3.]*12,words=words)
+    audio=dict(durs=[3.]*3,words=words)
     (out/'audio_manifest.json').write_text(json.dumps(audio))
     run(['ffmpeg','-v','error','-y','-f','lavfi','-i','anullsrc=r=48000:cl=stereo',
-         '-t','36','-c:a','libmp3lame',str(out/'narration.mp3')])
+         '-t','9','-c:a','libmp3lame',str(out/'narration.mp3')])
     # Only the media search uses the existing Pixabay credentials. No other APIs.
     common.USAGE_FILE=ROOT/'usage-fixture.json'
     with patch.dict(sys.modules,{'tts':Mock(),'yt':Mock()}):
@@ -171,16 +172,28 @@ def main():
             with patch.object(pipeline.subprocess,'run',side_effect=quiet):return check(*args,**kwargs)
         job=dict(topic={},draft=dict(title='Connected home',description='Silent process QA',
                                      chapters=[dict(title='How commands travel',paragraphs=scenes)]))
-        cfg={'long':dict(width=W,height=H,font_size=31,margin_v=28,min_seconds=35,max_seconds=37),
+        cfg={'long':dict(width=W,height=H,font_size=31,margin_v=28,min_seconds=8,max_seconds=10),
              'video_sources':dict(local_library_root=str(catalog))}
-        with patch.object(build,'increment_usage'),patch.object(footage,'increment_usage'), \
+        library = build.LocalVideoLibrary(catalog, out)
+        stock_search = build.find_clip
+        used_local, local_hashes = set(), set()
+        def stock_then_diagram(query, orientation, width, used, cfg, **options):
+            asset = stock_search(query, orientation, width, used, cfg, **options)
+            if asset:
+                return asset
+            return library.search(query, orientation, used_local, set(), local_hashes,
+                                  subject=options.get('subject'),
+                                  subject_phrase=options.get('subject_phrase'))
+        with patch.object(build.LocalVideoLibrary,'from_config',return_value=None), \
+             patch.object(build,'find_clip',side_effect=stock_then_diagram), \
+             patch.object(build,'increment_usage'),patch.object(footage,'increment_usage'), \
              patch.object(long_form.tts,'load_manifest',return_value=audio), \
              patch.object(pipeline,'verify_video',side_effect=silent_verify), \
              patch.object(long_form.yt,'upload',return_value='offline-only') as upload:
             result=long_form.render_draft(job,cfg,out)
         (ROOT/'evidence.json').write_text(json.dumps(result,indent=2))
-    sheet=Image.new('RGB',(960,720),'#101827')
-    for i in range(12):
+    sheet=Image.new('RGB',(960,180),'#101827')
+    for i in range(3):
         dest=ROOT/f'frame-{i}.png'
         run(['ffmpeg','-v','error','-y','-ss',str(i*3+1.8),'-i',str(out/'final.mp4'),
              '-frames:v','1','-vf','scale=320:180',str(dest)])

@@ -67,3 +67,18 @@ class LongVisualStandard(unittest.TestCase):
                 subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
                                 f'color={colour}:s=96x54:d=1', str(path)], check=True)
                 self.assertEqual(build._mostly_green(path), expected)
+
+    def test_compound_device_rejects_network_switch(self):
+        import build
+        import footage
+        scene = dict(narration='A light switch starts a command.', visual_query='light switch')
+        words = [(word, i*.35, i*.35+.2) for i, word in enumerate(scene['narration'].split())]
+        shots, _, _ = build._visual_shots([scene], [3.], words, planned_long=True)
+        def hit(number, tags):
+            return {'id': number, 'tags': tags, 'videos': {'medium': dict(
+                width=1920, height=1080, url=f'https://example.invalid/{number}')}}
+        with patch.object(footage, '_cached_hits', return_value=[
+                hit(14900, 'light, network switch'), hit(2, 'wall switch')]), \
+                patch.object(footage, 'increment_usage'):
+            assets, _ = build._search_assets(shots, 'landscape', 1920, {}, planned_long=True)
+        self.assertEqual(assets[0].asset_id, '2')

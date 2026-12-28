@@ -19,7 +19,7 @@ from visual_style import get_palette
 from mechanism import SIMPLE_INSERT_SECONDS, append_mechanisms, mechanism_for
 from shot_beats import plan
 from shot_type import append_type, select_type
-from visual_terms import opening_subject, spoken_query, terms
+from visual_terms import long_subject_phrase, opening_subject, spoken_query, terms
 
 def mac_font():
     if sys.platform == 'darwin':
@@ -114,9 +114,12 @@ def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, exclud
                 subject = scene.get('_opening_subject')
                 if subject:
                     options['subject'] = subject
+                compound = scene.get('_subject_phrase')
+                if compound:
+                    options['subject_phrase'] = compound
                 if library:
                     asset = library.search(query, orientation, local_ids, excluded, local_hashes,
-                                           subject=subject)
+                                           subject=subject, **({'subject_phrase': compound} if compound else {}))
                 if asset is None:
                     asset = find_clip(query, orientation, width, used, cfg, **options)
                 if asset is None:
@@ -193,7 +196,10 @@ def _visual_shots(scenes, durs, words, title="", *, planned_long=False):
                 phrase = shot['phrase']
                 evidence = opening_subject(title, phrase, row['visual_query'])
                 query_terms = terms(row['visual_query'])
-                if not (evidence & query_terms and len(query_terms) >= 2):
+                compound = long_subject_phrase(row['visual_query'], phrase or spoken)
+                if compound:
+                    row.update(visual_query=compound, _subject_phrase=compound, _opening_subject=terms(compound))
+                elif not (evidence & query_terms and len(query_terms) >= 2):
                     row.update(visual_query='', _visual_query_gap=True)
                 else:
                     row['_opening_subject'] = evidence & query_terms
