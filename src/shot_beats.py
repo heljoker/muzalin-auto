@@ -76,3 +76,45 @@ class ShotAssets:
         self.sources.add(source_id)
         self.digests.add(digest)
         return True
+
+
+def recent_assets(state, current_id):
+    """Compact worker exclusion list from the three most recent archived Shorts."""
+    jobs = [job for key in ('completed', 'legacy_jobs') for job in state.get(key, [])
+            if isinstance(job, dict) and job.get('id') != current_id and job.get('kind') == 'short'
+            and isinstance(job.get('assets'), list) and job['assets']]
+    def timestamp(job):
+        value = job.get('archived_at', job.get('completed_at', 0))
+        return value if type(value) in (int, float) and math.isfinite(value) else 0
+    windows = sorted(jobs, key=timestamp, reverse=True)[:3]
+    seen = {}
+    for job in windows:
+        for row in job['assets']:
+            if not isinstance(row, dict):
+                continue
+            provider, asset_id, digest = (row.get(key) for key in ('provider', 'asset_id', 'sha256'))
+            if (isinstance(provider, str) and re.fullmatch(r'[a-zA-Z0-9_-]{1,32}', provider)
+                    and provider != 'generated_graphic'
+                    and isinstance(asset_id, str) and re.fullmatch(r'[a-zA-Z0-9._-]{1,64}', asset_id)
+                    and isinstance(digest, str) and re.fullmatch(r'[a-f0-9]{64}', digest)):
+                seen[(provider, asset_id)] = digest
+    return [[provider, asset_id, digest] for (provider, asset_id), digest in list(seen.items())[:96]]
+
+
+def visual_coverage(assets):
+    """Report the duration of selected media, intentional graphics and uncovered time."""
+    total = sum(row['duration'] for row in assets)
+    media = sum(row['duration'] for row in assets if row.get('sha256'))
+    gap = sum(row['visual_gap_seconds'] for row in assets)
+    reasons = {}
+    for row in assets:
+        reason = row.get('fallback_reason')
+        if reason:
+            reasons[reason] = reasons.get(reason, 0) + 1
+    return {
+        'media_percent': round(100 * media / total, 1) if total else 0,
+        'graphic_percent': round(100 * max(0, total - media - gap) / total, 1) if total else 0,
+        'gap_seconds': round(gap, 2),
+        'fallback_percent': round(100 * (total - media) / total, 1) if total else 0,
+        'reasons': reasons,
+    }

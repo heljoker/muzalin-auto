@@ -13,6 +13,7 @@ import llm
 import news
 import prompts
 import subs
+from shot_beats import visual_coverage
 import tts
 import yt
 from visual_style import get_palette
@@ -423,13 +424,17 @@ def render_draft(job, cfg, output_dir=None):
                        scene_durations=audio['durs'], centered_scenes=fallback_scenes, keyword_pulse=True)
 
     final = build.build_video(script['scenes'], audio['durs'], out, s, 'portrait', cfg,
-                              prepare_captions=prepare_captions, words=audio['words'])
+                              prepare_captions=prepare_captions, words=audio['words'],
+                              recent=job.get('recent_visual_assets', ()))
     set_stage('verify_final_video')
     verified_duration = verify_video(final, min_seconds=s['min_seconds'], max_seconds=s.get('max_seconds'), expected_width=s['width'], expected_height=s['height'], min_fps=29.5)
     asset_manifest = json.loads((out / 'asset_manifest.json').read_text(encoding='utf-8')) if (out / 'asset_manifest.json').exists() else []
+    coverage = visual_coverage(asset_manifest)
+    log('Покрытие видеоряда:', coverage)
     return {
         'title': script['title'], 'description': script['description'],
         'seconds': round(verified_duration), 'kind': 'short', 'preview_path': str(final),
+        'visual_coverage': coverage,
         'warning': '', 'fact_notes': script.get('fact_notes', []),
         'source_url': job['topic'].get('source_url', ''), 'assets': asset_manifest,
     }

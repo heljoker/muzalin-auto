@@ -14,6 +14,7 @@ import long_form
 import pipeline
 import send_topics
 from topic_task import TopicTask
+from shot_beats import recent_assets
 import tg
 import requests
 import yt
@@ -133,6 +134,8 @@ def _start_worker(state, job, mode):
         raise RuntimeError('Не удалось подтвердить сохранение намерения запуска')
     # No mutable references into coordinator state cross the thread boundary.
     snapshot = json.loads(json.dumps(job))
+    if mode == 'render' and job.get('kind') == 'short' and not job.get('mix_run'):
+        snapshot['recent_visual_assets'] = recent_assets(state, job['id'])
     try:
         future = _dispatch_pool.submit(common.dispatch_worker, mode, snapshot)
     except Exception:
@@ -303,6 +306,10 @@ def _mix_panel(job, path):
     rows.append([button('Заменить музыку', 'replace_music'), button('Без музыки', 'no_music')])
     if track or job.get('voice_only'):
         rows.append([button('Права проверены · загрузить приватно', 'accept_mix')])
+    coverage = job.get('visual_coverage')
+    if coverage:
+        caption += NL + ('Видеоряд: клипы %.1f%%, схемы и типографика %.1f%%, без подходящего кадра %.2f с.'
+                         % (coverage['media_percent'], coverage['graphic_percent'], coverage['gap_seconds']))
     tg.send_video(path, caption, rows)
 
 
@@ -391,6 +398,10 @@ def _worker_finished(state):
             control_meta = control_result.get('meta') if isinstance(control_result, dict) else None
             if isinstance(control_meta, dict) and control_meta.get('video_id'):
                 job.update({k: control_meta[k] for k in ('video_id', 'title', 'seconds') if k in control_meta})
+            if (isinstance(control_meta, dict) and control_result.get('ok') is True
+                    and control_result.get('mode') == 'render' and control_result.get('job_id') == job['id']
+                    and isinstance(control_meta.get('assets'), list)):
+                job['assets'] = control_meta['assets']
             shutil.rmtree(control_folder, ignore_errors=True)
         except Exception as control_error:
             log('Не удалось забрать artifact остановленного worker:', repr(control_error))

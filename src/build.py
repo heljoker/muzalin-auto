@@ -85,7 +85,7 @@ def _render_segment(workdir, cmd, asset_hash, previous):
             'reused': hit}
 
 
-def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None):
+def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, excluded=()):
     assets, reasons, used = [], [], set()
     graphic_reasons = graphic_reasons or {}
     for index, scene in enumerate(scenes):
@@ -98,7 +98,9 @@ def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None):
             reason = 'infographic'
         else:
             try:
-                options = {'require_relevance': True} if scene.get('shot_prompt') else {}
+                options = {'require_relevance': True} if orientation == 'portrait' else {}
+                if excluded:
+                    options['excluded'] = excluded
                 asset = find_clip(scene.get('visual_query', ''), orientation, width, used, cfg, **options)
                 if asset is None:
                     reason = 'stock_unavailable'
@@ -134,7 +136,7 @@ def _portrait_shots(scenes, durs, words):
     return expanded, lengths, parents
 
 
-def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=None, *, words=None):
+def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=None, *, words=None, recent=()):
     W, H = fmt['width'], fmt['height']
     palette = get_palette(cfg)
     if not scenes or len(scenes) != len(durs) or any(
@@ -146,6 +148,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
         scenes, durs, parents = _portrait_shots(scenes, durs, words)
     counts = list(_scene_frame_counts(durs))
     rich, typography, graphic_reasons = {}, {}, {}
+    fallback_type = {}
     if portrait and prepare_captions is not None:
         from rich_device import RICH_FRAMES
         remaining = RICH_FRAMES
@@ -170,16 +173,29 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                     typography[i] = variant, selected, end
                     used_phrases.add(phrase)
                     graphic_reasons[i] = 'type_overlay'
+                else:
+                    selected = select_type('sequence', words, elapsed, end)
+                    if selected:
+                        fallback_type[i] = (phrase, selected, end)
             elapsed = end
     set_stage('search_video_assets')
+    blocked_ids = {(row[0], row[1]) for row in recent} if portrait else set()
+    blocked_hashes = {row[2] for row in recent} if portrait else set()
     if portrait:
-        assets, reasons = _search_assets(scenes, orientation, W, cfg, graphic_reasons)
+        assets, reasons = _search_assets(scenes, orientation, W, cfg, graphic_reasons, blocked_ids)
     else:
         assets, reasons = _search_assets(scenes, orientation, W, cfg)
 
     set_stage('download_video_assets')
     clips, fingerprints, used_sources = {}, {}, set()
-    jobs = [(i, asset) for i, asset in enumerate(assets) if asset]
+    jobs = []
+    for i, asset in enumerate(assets):
+        if not asset:
+            continue
+        if (asset.provider, str(asset.asset_id)) in blocked_ids:
+            reasons[i] = 'recent_asset'
+        else:
+            jobs.append((i, asset))
     with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
         futures = [(i, pool.submit(download, asset.url, workdir / ('c%02d.mp4' % i))) for i, asset in jobs]
         for i, fut in futures:
@@ -187,7 +203,10 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                 fut.result()
                 filename = 'c%02d.mp4' % i
                 digest = _digest(workdir / filename)
-                source = (assets[i].provider, assets[i].asset_id)
+                source = (assets[i].provider, str(assets[i].asset_id))
+                if digest in blocked_hashes:
+                    reasons[i] = 'recent_content'
+                    continue
                 if digest in fingerprints.values() or (portrait and source in used_sources):
                     reasons[i] = 'duplicate_content'
                     continue
@@ -236,6 +255,11 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
             render_segment(workdir / out, W, H, first, frames, mode=mode)
             record = {}
         elif i not in clips:
+            if i in fallback_type:
+                phrase, selected, end = fallback_type[i]
+                if phrase not in used_phrases:
+                    typography[i] = 'sequence', selected, end
+                    used_phrases.add(phrase)
             log('Сцена', i, ': фирменный анимированный фон (' + reasons[i] + ')')
             source, filters = background_filters(W, H, palette, i, scenes[i])
             cmd = ['ffmpeg', '-y', '-f', 'lavfi', '-i', source, '-vf', filters] + encoding

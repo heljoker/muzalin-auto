@@ -1,11 +1,11 @@
 """Check the real Shorts worker's visual routing without making media or network calls."""
 import importlib.util
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
-from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
@@ -22,22 +22,28 @@ class WorkerVisualPreview(unittest.TestCase):
     def test_word_timing_selects_stock_cutaway_and_typography(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
-            externals = {name: Mock() for name in "common footage llm news prompts tts yt".split()}
-            common, footage, tts, yt = (externals[name] for name in ("common", "footage", "tts", "yt"))
+            externals = {name: Mock() for name in
+                         "common requests llm news prompts tts yt long_form send_topics topic_task tg".split()}
+            common, tts, yt = (externals[name] for name in ("common", "tts", "yt"))
             common.ROOT = common.WORK = root
             common.NL = "\n"
             common.current_stage.return_value = "fixture"
+            common.usage_snapshot.return_value = {}
             common.load_config.return_value = {"short": {
                 "width": 1080, "height": 1920, "min_seconds": 62, "max_seconds": 90,
                 "font_size": 78, "margin_v": 560,
             }}
             with patch.dict(sys.modules, externals):
+                footage = read_module("footage")
+                sys.modules["footage"] = footage
                 builder = read_module("build")
                 sys.modules["build"] = builder
                 pipeline = read_module("pipeline")
                 sys.modules["pipeline"] = pipeline
                 worker = read_module("worker")
                 mix_review = read_module("mix_review")
+                poll = read_module("poll")
+            self.addCleanup(poll._dispatch_pool.shutdown)
 
             intro = ["LED", "flashes.", "Two", "frames."]
             device = "A heat pump compressor moves refrigerant.".split()
@@ -54,15 +60,30 @@ class WorkerVisualPreview(unittest.TestCase):
                     "ok": True, "mode": "voice", "job_id": job["id"], "draft_id": worker._draft_id(job)
                 }))
 
-            stock = SimpleNamespace(provider="pixabay", asset_id="42",
-                                    url="https://example.invalid/fixture", license_name="fixture")
-            footage.find_clip.return_value = stock
-            footage.download.side_effect = lambda _, path: path.write_bytes(b"stock fixture")
+            def hit(asset_id, tags):
+                return {"id": asset_id, "tags": tags, "videos": {"medium": {
+                    "url": f"https://example.invalid/{asset_id}", "width": 1080, "height": 1920,
+                }}}
+            hits = {
+                "LED flashes": [hit(40, "tropical beach"), hit(41, "LED flashes"),
+                                hit(42, "LED flashes")],
+                "laser spot": [hit(42, "laser spot LED flashes")],
+                "lens focuses": [hit(43, "lens focuses")],
+                "glass reflections": [hit(40, "tropical beach")],
+                "PCB controller": [hit(41, "PCB controller")],
+            }
+            footage._cached_hits = Mock(side_effect=lambda query, _: hits.get(query, []))
+            history_bytes = b"already used footage"
+            bytes_by_id = {"42": b"new footage", "43": history_bytes}
+            footage.download = Mock(side_effect=lambda url, path: path.write_bytes(
+                bytes_by_id[url.rsplit("/", 1)[1]]))
+            builder.download = footage.download
             common.gh.side_effect = stage_voice
             tts.load_manifest.return_value = {
-                "durs": [4., 2.], "words": [(word, i + .15, i + .4) for i, word in enumerate(intro[:2])]
+                "durs": [4., 2., 2., 2., 2., 2.], "words": [(word, i + .15, i + .4) for i, word in enumerate(intro[:2])]
                 + [(word, i + 2., i + 2.4) for i, word in enumerate(intro[2:])]
-                + [(word, 4.1 + i * .24, 4.25 + i * .24) for i, word in enumerate(device)],
+                + [(word, 4.1 + i * .24, 4.25 + i * .24) for i, word in enumerate(device)]
+                + [("Laser", 6.1, 6.7), ("spot", 7.1, 7.6)],
             }
             scenes = [
                 dict(narration=" ".join(intro), visual_type="realistic", visual_query="sensor", storyboard=[
@@ -72,8 +93,23 @@ class WorkerVisualPreview(unittest.TestCase):
                 dict(narration=" ".join(device), visual_type="animated",
                      visual_query="heat pump", mechanism="heat_pump_cycle"),
             ]
+            for query in list(hits)[1:]:
+                scenes.append(dict(narration=query, visual_type="realistic", visual_query=query))
+            scenes[2]["storyboard"] = [beat(0, "Laser spot", "laser", "spot", "visible point")]
             job = dict(id="fixture", kind="short", topic={"title": "Fixtures"}, voice_artifact_run_id=42,
                        draft={"title": "Fixtures", "description": "Offline routing", "scenes": scenes})
+
+            # A different job persisted this asset receipt before this dispatch.
+            completed = json.loads(json.dumps([{"id": "previous", "kind": "short",
+                "completed_at": 10, "assets": [{"provider": "pixabay", "asset_id": "41",
+                                               "sha256": sha256(history_bytes).hexdigest()}]}]))
+            dispatch = {"current": job, "completed": completed}
+            common.dispatch_worker.side_effect = lambda mode, snapshot: snapshot
+            self.assertTrue(poll._start_worker(dispatch, job, "render"))
+            job = poll._dispatch[1].result(timeout=2)
+            self.assertEqual(job["recent_visual_assets"], [
+                ["pixabay", "41", sha256(history_bytes).hexdigest()]])
+            self.assertNotIn("recent_visual_assets", dispatch["current"])
 
             def write_output(command, cwd):
                 if command[-1] == "final.mp4":
@@ -97,20 +133,24 @@ class WorkerVisualPreview(unittest.TestCase):
                     patch.object(pipeline, "verify_video", return_value=66):
                 worker.main()
 
-            footage.find_clip.assert_called_once()
-            self.assertEqual(footage.find_clip.call_args.args[0], "LED flashes")
-            self.assertEqual(footage.find_clip.call_args.kwargs, {"require_relevance": True})
+            self.assertEqual(sorted(call.args[0].rsplit("/", 1)[1] for call in footage.download.call_args_list),
+                             ["42", "43"])
             cutaway.assert_called_once()
             self.assertEqual(cutaway.call_args.kwargs["mode"], "heat_pump_cycle")
             out = root / "worker-output"
             result = json.loads((out / "result.json").read_text())
             assets = result["meta"]["assets"]
-            self.assertEqual([shot["duration"] for shot in assets], [2., 2., 2.])
+            self.assertEqual([shot["duration"] for shot in assets], [2.] * 7)
             self.assertEqual(assets[0]["provider"], "pixabay")
             self.assertIsNotNone(assets[0]["sha256"])
             self.assertEqual(assets[1]["typography"], "emphasis")
             self.assertEqual(assets[2]["fallback_reason"], "rich_cutaway")
-            self.assertTrue(all(not shot["visual_gap_seconds"] for shot in assets))
+            self.assertEqual([row["fallback_reason"] for row in assets[3:]], [
+                "stock_unavailable", "recent_content", "stock_unavailable", "stock_unavailable"])
+            self.assertEqual(assets[3]["typography"], "sequence")
+            self.assertEqual(result["meta"]["visual_coverage"]["gap_seconds"], 6)
+            self.assertEqual(result["meta"]["visual_coverage"]["media_percent"], 14.3)
+            self.assertEqual(result["meta"]["visual_coverage"]["fallback_percent"], 85.7)
             self.assertTrue(result["meta"]["review_mix"])
             self.assertNotIn("video_id", result["meta"])
             self.assertTrue((out / "preview.mp4").is_file())

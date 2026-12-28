@@ -69,7 +69,7 @@ def _cached_hits(query, key):
         log('Pixabay недоступен:', type(exc).__name__)
         return []
 
-def find_clip(query, orientation, target_width, used, cfg=None, *, require_relevance=False):
+def find_clip(query, orientation, target_width, used, cfg=None, *, require_relevance=False, excluded=()):
     increment_usage('video_search_queries')
     video_cfg = (cfg or {}).get('video_sources') or {}
     provider_name = str(video_cfg.get('ai_provider') or os.environ.get('VIDEO_PROVIDER', '')).strip()
@@ -79,7 +79,7 @@ def find_clip(query, orientation, target_width, used, cfg=None, *, require_relev
     if provider:
         try:
             asset = provider.search(query, orientation, target_width, used)
-            if asset:
+            if asset and (asset.provider, str(asset.asset_id)) not in excluded:
                 increment_usage('video_assets_found')
                 return validate_asset(asset)
         except Exception as e:
@@ -104,7 +104,7 @@ def find_clip(query, orientation, target_width, used, cfg=None, *, require_relev
         else:
             hits.sort(key=lambda h: _is_vertical(h) != want_vertical)
         for h in hits:
-            if str(h['id']) in used:
+            if str(h['id']) in used or ('pixabay', str(h['id'])) in excluded:
                 continue    # один и тот же клип дважды не берём
             vertical = _is_vertical(h)
             # Горизонтальный клип в вертикальном кадре сильно увеличивается: берём большой размер, если он есть
