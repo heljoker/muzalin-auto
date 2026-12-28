@@ -1,5 +1,6 @@
 """Сменный слой видеоматериалов; новый API подключается отдельным адаптером."""
 from dataclasses import dataclass
+from pathlib import Path
 
 @dataclass(frozen=True)
 class VideoAsset:
@@ -7,6 +8,7 @@ class VideoAsset:
     provider: str
     asset_id: str
     license_name: str = ''
+    local_path: Path | None = None
 
 class VideoProvider:
     name = 'base'
@@ -33,7 +35,7 @@ class ProviderRegistry:
 registry = ProviderRegistry()
 
 def validate_asset(asset):
-    if not isinstance(asset, VideoAsset) or not asset.url.startswith(('https://', 'http://')):
+    if not isinstance(asset, VideoAsset) or asset.local_path is not None or not asset.url.startswith(('https://', 'http://')):
         raise ValueError('Провайдер вернул некорректный видеоматериал')
     if not asset.provider or not asset.asset_id or not asset.license_name:
         raise ValueError('У видеоматериала отсутствуют сведения об источнике')

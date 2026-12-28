@@ -1,5 +1,6 @@
 # Сборка ролика: клипы -> нарезка под озвучку -> склейка -> голос + субтитры (+ музыка).
 import hashlib
+import shutil
 import sys
 import tempfile
 from contextlib import contextmanager
@@ -12,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from common import NL, ROOT, log, set_stage, increment_usage
 from footage import download, find_clip
+from local_video import LocalVideoLibrary
 from graphics import FPS, background_filters
 from visual_style import get_palette
 from mechanism import SIMPLE_INSERT_SECONDS, append_mechanisms, mechanism_for
@@ -85,9 +87,11 @@ def _render_segment(workdir, cmd, asset_hash, previous):
             'reused': hit}
 
 
-def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, excluded=()):
+def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, excluded=(),
+                   library=None, blocked_hashes=()):
     assets, reasons, used = [], [], set()
     graphic_reasons = graphic_reasons or {}
+    local_ids, local_hashes = set(), set(blocked_hashes)
     for index, scene in enumerate(scenes):
         reason = ''
         asset = None
@@ -101,7 +105,11 @@ def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, exclud
                 options = {'require_relevance': True} if orientation == 'portrait' else {}
                 if excluded:
                     options['excluded'] = excluded
-                asset = find_clip(scene.get('visual_query', ''), orientation, width, used, cfg, **options)
+                query = scene.get('visual_query', '')
+                if library:
+                    asset = library.search(query, orientation, local_ids, excluded, local_hashes)
+                if asset is None:
+                    asset = find_clip(query, orientation, width, used, cfg, **options)
                 if asset is None:
                     reason = 'stock_unavailable'
             except Exception as exc:
@@ -182,7 +190,9 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     blocked_ids = {(row[0], row[1]) for row in recent} if portrait else set()
     blocked_hashes = {row[2] for row in recent} if portrait else set()
     if portrait:
-        assets, reasons = _search_assets(scenes, orientation, W, cfg, graphic_reasons, blocked_ids)
+        library = LocalVideoLibrary.from_config(cfg, workdir)
+        assets, reasons = _search_assets(scenes, orientation, W, cfg, graphic_reasons, blocked_ids,
+                                         library, blocked_hashes)
     else:
         assets, reasons = _search_assets(scenes, orientation, W, cfg)
 
@@ -197,7 +207,13 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
         else:
             jobs.append((i, asset))
     with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
-        futures = [(i, pool.submit(download, asset.url, workdir / ('c%02d.mp4' % i))) for i, asset in jobs]
+        futures = []
+        for i, asset in jobs:
+            target = workdir / ('c%02d.mp4' % i)
+            local_path = getattr(asset, 'local_path', None)
+            future = (pool.submit(shutil.copyfile, local_path, target) if local_path
+                      else pool.submit(download, asset.url, target))
+            futures.append((i, future))
         for i, fut in futures:
             try:
                 fut.result()
