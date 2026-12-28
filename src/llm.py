@@ -228,6 +228,22 @@ def _record_token_usage(provider, model, response_data):
     USAGE_FILE.write_text(json.dumps(u, ensure_ascii=False), encoding='utf-8')
 
 
+def _upstream_rate_limited(response):
+    """Only a structured error explicitly attributed to an upstream can fail over."""
+    try:
+        error = response.json()['error']
+        metadata = error['metadata']
+        name = metadata['provider_name']
+        message = error['message']
+        raw = metadata.get('raw', '')
+        return (error['code'] == 429 and isinstance(name, str) and bool(name.strip())
+                and isinstance(message, str) and message.strip().casefold() == 'provider returned error'
+                and not re.search(r'account|daily|per[ _-]day|requests?[ _-]limit|credits?|billing|quota',
+                                  str(raw), re.I))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def _try_model(p, model, prompt, temperature, max_tokens, check):
     pinned_reserve = p['name'] == 'openrouter' and model in OPENROUTER_MODELS
     token_key = 'max_tokens'
@@ -286,6 +302,9 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
                 _blocked[p['name']] = midnight.timestamp()
                 raise _Stop('суточная бесплатная квота Cloudflare исчерпана')
             if pinned_reserve:
+                if not daily and _upstream_rate_limited(r):
+                    _unavailable_models.add(model)
+                    raise _Skip('HTTP 429: лимит вышестоящего провайдера модели')
                 _blocked[p['name']] = time.time() + max(60, min(wait, 3600))
                 raise _Stop('бесплатный резерв OpenRouter временно недоступен: HTTP 429')
             if daily or wait > 45:

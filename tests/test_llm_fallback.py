@@ -420,3 +420,20 @@ class PinnedReserveTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     llm.ask_json('next chapter', self.cfg)
                 post.assert_called_once()
+
+    def test_upstream_429_skips_only_that_model(self):
+        limited = Mock(status_code=429, text='Provider returned error', headers={})
+        limited.json.return_value = {'error': {'code': 429, 'message': 'Provider returned error',
+                                                'metadata': {'provider_name': 'NVIDIA'}}}
+        ok = Mock(status_code=200)
+        ok.json.return_value = {'choices': [{'message': {'content': '{"ok": true}'}}]}
+        with patch.dict(os.environ, {'CLOUDFLARE_API_TOKEN': ''}), \
+             patch.object(llm, '_blocked', {}), patch.object(llm, '_dead', set()), \
+             patch.object(llm, '_spent', return_value=0), patch.object(llm, '_spend'), \
+             patch.object(llm._session, 'post', side_effect=[limited, ok, ok]) as post:
+            self.assertEqual(llm.ask_json('fixture', self.cfg), {'ok': True})
+            self.assertEqual(llm.ask_json('next chapter', self.cfg), {'ok': True})
+        self.assertEqual([call.kwargs['json']['model'] for call in post.call_args_list],
+                         ['nvidia/nemotron-3.5-super-vl:free',
+                          'nvidia/nemotron-3.5-lightning:free',
+                          'nvidia/nemotron-3.5-lightning:free'])
