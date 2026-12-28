@@ -132,6 +132,8 @@ def find_upload_by_job(job_id):
 
 
 def publish(video_id):
+    if os.environ.get("MUZALIN_PRIVATE_ONLY") == "1":
+        raise RuntimeError("Публикация отключена в режиме приватной приёмки.")
     youtube = client()
     items = youtube.videos().list(part='status', id=video_id).execute().get('items', [])
     if not items:
