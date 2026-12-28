@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 
 import build
+from scene_diagrams import diagram_spec
 import editorial
 import llm
 import news
@@ -416,10 +417,13 @@ def render_draft(job, cfg, output_dir=None):
     script = job['draft']
     audio = _load_prepared_audio(out)
     def prepare_captions(fallback_scenes):
+        if cfg.get('thematic_diagrams') is True:
+            fallback_scenes = {i for i in fallback_scenes if not diagram_spec(script['scenes'][i])}
         subs.build_ass(audio['words'], out / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'],
                        keywords=script.get('keywords', []), palette=get_palette(cfg),
                        coral_ranges=_coral_ranges(script['scenes'], audio['durs']),
-                       scene_durations=audio['durs'], centered_scenes=fallback_scenes)
+                       scene_durations=audio['durs'], centered_scenes=fallback_scenes,
+                       keyword_pulse=cfg.get('thematic_diagrams') is True)
 
     final = build.build_video(script['scenes'], audio['durs'], out, s, 'portrait', cfg,
                               prepare_captions=prepare_captions)

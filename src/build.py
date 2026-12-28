@@ -13,6 +13,8 @@ from concurrent.futures import ThreadPoolExecutor
 from common import NL, ROOT, log, set_stage, increment_usage
 from footage import download, find_clip
 from graphics import FPS, background_filters
+from scene_diagrams import append_diagrams, diagram_spec
+from visual_terms import terms
 from visual_style import get_palette
 
 def mac_font():
@@ -87,11 +89,15 @@ def _search_assets(scenes, orientation, width, cfg):
     for scene in scenes:
         reason = ''
         asset = None
+        query = scene.get('visual_query', '')
         if scene.get('visual_type') == 'infographic':
             reason = 'infographic'
+        elif (orientation == 'portrait' and cfg.get('thematic_diagrams') is True
+              and not terms(query) & terms(scene.get('narration', ''))):
+            reason = 'query_not_anchored'
         else:
             try:
-                asset = find_clip(scene.get('visual_query', ''), orientation, width, used, cfg)
+                asset = find_clip(query, orientation, width, used, cfg)
                 if asset is None:
                     reason = 'stock_unavailable'
             except Exception as exc:
@@ -191,6 +197,10 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     if prepare_captions is not None:
         set_stage('prepare_kinetic_subtitles')
         prepare_captions(set(range(len(scenes))) - clips.keys())
+    if cfg.get('thematic_diagrams') is True and orientation == 'portrait':
+        diagrams = {i: spec for i, scene in enumerate(scenes)
+                    if i not in clips and (spec := diagram_spec(scene))}
+        append_diagrams(workdir / 'subs.ass', diagrams, durs, W, H, palette)
     set_stage('encode_final_video')
     cmd = ['ffmpeg', '-y', '-i', 'silent.mp4', '-i', 'narration.mp3']
     with caption_filter(workdir) as captions:
