@@ -272,7 +272,14 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
             covered = clips.keys() | rich.keys() | typography.keys()
             covered |= {i for i, scene in enumerate(scenes)
                         if mechanism_for(scene) not in (None, 'capacitive_touch')}
-            prepare_captions(set(parents) - {parents[i] for i in covered})
+            fallback = set(parents) - {parents[i] for i in covered}
+            if typography:
+                # Layer 2 already displays these words on the same clock.
+                type_words = {(word, start) for _, selected, _ in typography.values()
+                              for word, start in selected}
+                prepare_captions(fallback, type_words=type_words)
+            else:
+                prepare_captions(fallback)
             ass = workdir / 'subs.ass'
             append_mechanisms(ass, [scene if i not in clips and i not in rich and i not in typography else {}
                                     for i, scene in enumerate(scenes)], durs, W, H, palette)

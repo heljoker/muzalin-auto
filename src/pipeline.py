@@ -415,8 +415,9 @@ def render_draft(job, cfg, output_dir=None):
     s = cfg['short']
     script = job['draft']
     audio = _load_prepared_audio(out)
-    def prepare_captions(fallback_scenes):
-        subs.build_ass(audio['words'], out / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'],
+    def prepare_captions(fallback_scenes, *, type_words=()):
+        captions = [row for row in audio['words'] if (row[0], row[1]) not in type_words]
+        subs.build_ass(captions, out / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'],
                        keywords=script.get('keywords', []), palette=get_palette(cfg),
                        coral_ranges=_coral_ranges(script['scenes'], audio['durs']),
                        scene_durations=audio['durs'], centered_scenes=fallback_scenes, keyword_pulse=True)

@@ -79,7 +79,11 @@ class WorkerVisualPreview(unittest.TestCase):
                 if command[-1] == "final.mp4":
                     self.assertIn("ass=subs.ass", " ".join(command))
                     self.assertNotIn("amix", " ".join(command))
-                    self.assertRegex((cwd / "subs.ass").read_text(), r"Dialogue: 2,0:00:02.00,0:00:04.00,.*TWO")
+                    ass = (cwd / "subs.ass").read_text()
+                    self.assertRegex(ass, r"Dialogue: 2,0:00:02.00,0:00:04.00,.*TWO")
+                    ordinary = [line for line in ass.splitlines() if line.startswith("Dialogue: 1,")]
+                    self.assertNotIn("TWO", "\n".join(ordinary))
+                    self.assertIn("LED", "\n".join(ordinary))
                 (cwd / command[-1]).write_bytes(b"encoder fixture")
 
             # Only the dynamic worker import needs the same isolated review module.
