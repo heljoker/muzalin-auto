@@ -19,6 +19,7 @@ from visual_style import get_palette
 from mechanism import SIMPLE_INSERT_SECONDS, append_mechanisms, mechanism_for
 from shot_beats import plan
 from shot_type import append_type, select_type
+from visual_terms import opening_subject, terms
 
 def mac_font():
     if sys.platform == 'darwin':
@@ -97,6 +98,8 @@ def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, exclud
         asset = None
         if index in graphic_reasons:
             reason = graphic_reasons[index]
+        elif scene.get('_opening_subject') == set():
+            reason = 'opening_subject_unverified'
         elif scene.get('visual_type') == 'infographic' and not (
                 orientation == 'portrait' and mechanism_for(scene)):
             reason = 'infographic'
@@ -106,12 +109,16 @@ def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, exclud
                 if excluded:
                     options['excluded'] = excluded
                 query = scene.get('visual_query', '')
+                subject = scene.get('_opening_subject')
+                if subject:
+                    options['subject'] = subject
                 if library:
-                    asset = library.search(query, orientation, local_ids, excluded, local_hashes)
+                    asset = library.search(query, orientation, local_ids, excluded, local_hashes,
+                                           subject=subject)
                 if asset is None:
                     asset = find_clip(query, orientation, width, used, cfg, **options)
                 if asset is None:
-                    reason = 'stock_unavailable'
+                    reason = 'opening_subject_media_unavailable' if subject else 'stock_unavailable'
             except Exception as exc:
                 # Provider failures must not stop rendering; do not log URLs/secrets.
                 log('Ошибка поиска видеоматериала:', type(exc).__name__)
@@ -121,30 +128,41 @@ def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, exclud
     return assets, reasons
 
 
-def _portrait_shots(scenes, durs, words):
+def _portrait_shots(scenes, durs, words, title=""):
     expanded, lengths, parents = [], [], []
     elapsed = 0.
     for i, (scene, duration) in enumerate(zip(scenes, durs)):
         end = elapsed + duration
         local = [(word, start-elapsed, min(stop, end)-elapsed)
                  for word, start, stop in words if elapsed <= start < end and stop <= end + .001]
-        if isinstance(scene.get('storyboard'), list) and not mechanism_for(scene):
-            for shot in plan(local, duration, scene['storyboard'], scene.get('visual_query', '')):
-                expanded.append(dict(scene, narration=shot['phrase'] or scene['narration'],
-                                     visual_query=shot['query'], shot_prompt=shot['prompt'],
-                                     visual_type='realistic', mechanism=None,
-                                     typography=shot.get('typography')))
-                lengths.append(shot['end']-shot['start'])
-                parents.append(i)
-        else:
-            expanded.append(scene)
-            lengths.append(duration)
+        query = scene.get('visual_query', '')
+        mode = mechanism_for(scene)
+        spoken = scene.get('narration', '')
+        subject = opening_subject(title, spoken, query) if i == 0 else None
+        shots = plan(local, duration, None if mode else scene.get('storyboard'), query)
+        for shot in shots:
+            shot_subject = subject
+            if i == 0 and not shot_subject and shot['prompt']:
+                shot_subject = opening_subject(title, shot['phrase'], shot['query'])
+            row = dict(scene, _opening_subject=shot_subject)
+            if len(shots) > 1:
+                row['narration'] = shot['phrase']
+            if shot['prompt']:
+                row.update(visual_type='realistic', mechanism=None,
+                           shot_prompt=shot['prompt'], typography=shot.get('typography'))
+            row['visual_query'] = shot['query']
+            if shot_subject and not shot_subject & terms(row['visual_query']):
+                # Keep the anchor even when the provider shortens the query.
+                row['visual_query'] = min(shot_subject) + ' ' + row['visual_query']
+            expanded.append(row)
+            lengths.append(shot['end']-shot['start'])
             parents.append(i)
         elapsed = end
     return expanded, lengths, parents
 
 
-def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=None, *, words=None, recent=()):
+def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=None, *,
+                words=None, recent=(), title=""):
     W, H = fmt['width'], fmt['height']
     palette = get_palette(cfg)
     if not scenes or len(scenes) != len(durs) or any(
@@ -153,7 +171,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     portrait = orientation == 'portrait' and words is not None
     parents = list(range(len(scenes)))
     if portrait:
-        scenes, durs, parents = _portrait_shots(scenes, durs, words)
+        scenes, durs, parents = _portrait_shots(scenes, durs, words, title)
     counts = list(_scene_frame_counts(durs))
     rich, typography, graphic_reasons = {}, {}, {}
     fallback_type = {}
@@ -290,7 +308,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
          **({'shot': i, 'duration': durs[i], 'query': sc.get('visual_query', ''),
              'typography': typography[i][0] if i in typography else None,
              'visual_gap_seconds': round(max(0, durs[i] - (
-                 SIMPLE_INSERT_SECONDS if mechanism_for(sc) not in (None, 'capacitive_touch') else 0
+                 SIMPLE_INSERT_SECONDS if i in graphic_reasons and graphic_reasons[i] == 'mechanism_cutaway' else 0
              )), 3) if i not in clips and i not in rich and i not in typography else 0}
             if portrait else {}),
          'provider': assets[i].provider if i in clips else 'generated_graphic',
@@ -310,8 +328,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
         set_stage('prepare_kinetic_subtitles')
         if portrait:
             covered = clips.keys() | rich.keys() | typography.keys()
-            covered |= {i for i, scene in enumerate(scenes)
-                        if mechanism_for(scene) not in (None, 'capacitive_touch')}
+            covered |= {i for i, reason in graphic_reasons.items() if reason == 'mechanism_cutaway'}
             fallback = set(parents) - {parents[i] for i in covered}
             if typography:
                 # Layer 2 already displays these words on the same clock.
@@ -321,7 +338,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
             else:
                 prepare_captions(fallback)
             ass = workdir / 'subs.ass'
-            append_mechanisms(ass, [scene if i not in clips and i not in rich and i not in typography else {}
+            append_mechanisms(ass, [scene if graphic_reasons.get(i) == 'mechanism_cutaway' else {}
                                     for i, scene in enumerate(scenes)], durs, W, H, palette)
             if typography:
                 append_type(ass, typography.values(), W, H, palette)

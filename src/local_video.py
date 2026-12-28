@@ -78,7 +78,7 @@ class LocalVideoLibrary:
                 and isinstance(row.get('tags'), str) and 0 < len(row['tags']) <= 300 and terms(row['tags'])
                 and row.get('orientation') in ('portrait', 'landscape'))
 
-    def search(self, query, orientation, used, excluded, blocked_hashes):
+    def search(self, query, orientation, used, excluded, blocked_hashes, *, subject=None):
         requested = terms(query)
         if not requested:
             return None
@@ -86,7 +86,8 @@ class LocalVideoLibrary:
         scored = [(len(requested & terms(row['tags'])), row) for row in self.clips
                   if row['orientation'] == orientation and row['id'] not in self.rejected
                   and (self.name, row['id']) not in excluded | used
-                  and row['sha256'] not in blocked_hashes]
+                  and row['sha256'] not in blocked_hashes
+                  and (not subject or subject & terms(row['tags']))]
         for score, row in sorted(scored, key=lambda pair: (-pair[0], pair[1]['id'])):
             if score < minimum:
                 break

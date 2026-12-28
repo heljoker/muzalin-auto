@@ -157,3 +157,69 @@ class WorkerVisualPreview(unittest.TestCase):
             yt.client.assert_not_called()
             yt.upload.assert_not_called()
             yt.publish.assert_not_called()
+
+class OpeningRegression(unittest.TestCase):
+    def test_airpods_opening_requires_subject_and_distinct_short_shots(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            externals = {name: Mock() for name in
+                         "common requests llm news prompts tts yt".split()}
+            common = externals["common"]
+            common.ROOT = common.WORK = root
+            common.NL = "\n"
+            with patch.dict(sys.modules, externals):
+                footage = read_module("footage")
+                sys.modules["footage"] = footage
+                builder = read_module("build")
+                sys.modules["build"] = builder
+                pipeline = read_module("pipeline")
+
+            def hit(asset_id, tags):
+                return {"id": asset_id, "tags": tags, "videos": {"medium": {
+                    "url": f"https://example.invalid/{asset_id}", "width": 1080, "height": 1920,
+                }}}
+
+            footage._cached_hits = Mock(return_value=[
+                hit(152408, "phone alert animation cartoon character"),
+                hit(150001, "AirPods phone alert animation Bluetooth earbuds"),
+                hit(150002, "AirPods phone alert animation charging case"),
+            ])
+            builder.download = Mock(side_effect=lambda url, path: path.write_bytes(url.encode()))
+            narration = "AirPods can trigger a phone alert when you walk away from your earbuds"
+            scene = dict(narration=narration, visual_query="phone alert animation",
+                         visual_type="animated", role="opening_hook")
+            job = {"topic": {}, "draft": {"title": "AirPods Lost Alert", "description": "",
+                                          "scenes": [scene]}}
+            duration = 8.164917
+            words = [(word, i * .62, i * .62 + .4) for i, word in enumerate(narration.split())]
+            cfg = {"short": {"width": 360, "height": 640, "font_size": 26,
+                             "margin_v": 180, "min_seconds": 8, "max_seconds": 10}}
+
+            frames = []
+
+            def encode(cmd, cwd):
+                if "-frames:v" in cmd:
+                    frames.append(int(cmd[cmd.index("-frames:v") + 1]))
+                (cwd / cmd[-1]).write_bytes(b"encoder fixture")
+
+            with patch.object(pipeline, "ensure_ffmpeg"), \
+                    patch.object(pipeline, "_load_prepared_audio", return_value={
+                        "durs": [duration], "words": words}), \
+                    patch.object(pipeline, "verify_video", return_value=duration), \
+                    patch.object(builder, "run", side_effect=encode):
+                result = pipeline.render_draft(job, cfg, root)
+
+            assets = result["assets"]
+            self.assertTrue(footage._cached_hits.call_args_list[0].args[0].startswith("airpod "))
+            self.assertNotIn("152408", [row["asset_id"] for row in assets])
+            self.assertGreaterEqual(len(assets), 3)
+            self.assertTrue(all(0 < row["duration"] <= 3 for row in assets))
+            self.assertAlmostEqual(sum(row["duration"] for row in assets), duration)
+            self.assertEqual(len(frames), len(assets))
+            self.assertTrue(all(0 < count <= 90 for count in frames))
+            self.assertEqual(sum(frames), round(duration * 30))
+            stock = [row["asset_id"] for row in assets if row["provider"] == "pixabay"]
+            self.assertEqual(stock, ["150001", "150002"])
+            self.assertEqual(assets[-1]["fallback_reason"], "opening_subject_media_unavailable")
+            self.assertGreater(result["visual_coverage"]["gap_seconds"], 0)
+            self.assertEqual(result["visual_coverage"]["graphic_percent"], 0)

@@ -69,14 +69,15 @@ def _cached_hits(query, key):
         log('Pixabay недоступен:', type(exc).__name__)
         return []
 
-def find_clip(query, orientation, target_width, used, cfg=None, *, require_relevance=False, excluded=()):
+def find_clip(query, orientation, target_width, used, cfg=None, *, require_relevance=False, excluded=(), subject=None):
     increment_usage('video_search_queries')
     video_cfg = (cfg or {}).get('video_sources') or {}
     provider_name = str(video_cfg.get('ai_provider') or os.environ.get('VIDEO_PROVIDER', '')).strip()
     provider = registry.get(provider_name) if video_cfg.get('ai_provider_enabled') is True and provider_name else None
     if video_cfg.get('ai_provider_enabled') is True and provider_name and provider is None:
         log('AI video provider %s не зарегистрирован; использую Pixabay.' % provider_name)
-    if provider:
+    # The optional provider interface has no independently checkable subject metadata.
+    if provider and not subject:
         try:
             asset = provider.search(query, orientation, target_width, used)
             if asset and (asset.provider, str(asset.asset_id)) not in excluded:
@@ -97,7 +98,11 @@ def find_clip(query, orientation, target_width, used, cfg=None, *, require_relev
         hits = _cached_hits(q, key)
         # Клипы нужной ориентации вперёд (сортировка стабильная: порядок популярности внутри групп сохраняется)
         if require_relevance:
-            scored = [(len(requested & terms(h.get('tags', ''))), h) for h in hits]
+            scored = []
+            for hit in hits:
+                tags = terms(hit.get('tags', ''))
+                if not subject or subject & tags:
+                    scored.append((len(requested & tags), hit))
             scored.sort(key=lambda entry: (-entry[0], _is_vertical(entry[1]) != want_vertical))
             minimum = min(2, max(1, len(requested)))
             hits = [h for score, h in scored if score >= minimum]

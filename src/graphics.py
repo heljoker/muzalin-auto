@@ -49,6 +49,9 @@ def background_filters(width, height, palette, index, scene=None):
     source = 'color=c=%s:s=%dx%d:r=%d' % (bg, w, h, FPS)
     filters = ['format=gbrp', 'geq=' + ':'.join(channels),
                'scale=%d:%d:flags=bilinear' % (width, height), 'format=yuv420p', 'setsar=1']
+    # An uncovered opening is a caption backdrop, without empty diagram frames.
+    if scene.get('_opening_subject') is not None:
+        return source, ','.join(filters)
     grid = max(24, min(width, height) // 12)
     filters.append('drawgrid=w=%d:h=%d:t=1:c=%s@0.19' % (grid, grid, muted))
 
