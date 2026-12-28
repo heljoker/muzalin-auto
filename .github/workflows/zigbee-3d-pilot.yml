@@ -1,0 +1,36 @@
+name: Zigbee 3D pilot
+on:
+  push:
+    branches: [experiment/zigbee-3d-pilot]
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: experiments/zigbee-3d
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Render and validate one pilot
+        run: |
+          node_modules/.bin/browsers install chrome-headless-shell@139.0.7258.68 --path /tmp/zigbee-browser
+          command -v ffmpeg >/dev/null || sudo apt-get install -y ffmpeg
+          export CHROMIUM_PATH=/tmp/zigbee-browser/chrome-headless-shell/linux-139.0.7258.68/chrome-headless-shell-linux64/chrome-headless-shell
+          /usr/bin/time -v node render.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zigbee-3d-pilot
+          path: |
+            experiments/zigbee-3d/output/*.mp4
+            experiments/zigbee-3d/output/*.png
+            experiments/zigbee-3d/output/*.glb
+            experiments/zigbee-3d/output/evidence.json
+          retention-days: 3
