@@ -1,6 +1,7 @@
 # Озвучка: Edge-TTS (слова получают тайминг для субтитров), при отказе сервиса запасные голоса, затем gTTS.
 import asyncio
 import math
+import re
 import subprocess
 
 import edge_tts
@@ -155,6 +156,146 @@ def enforce_min_duration(scenes, audio, workdir, minimum):
     if sum(new_durs) < minimum:
         raise RuntimeError('После коррекции озвучка всё ещё короче %.1f сек.' % minimum)
     return result
+
+def _decoded_duration(path):
+    pcm = subprocess.check_output(['ffmpeg', '-nostdin', '-v', 'error', '-i', str(path),
+        '-map', '0:a:0', '-ac', '1', '-ar', '48000', '-f', 's16le', '-'], timeout=30)
+    if not pcm or len(pcm) % 2:
+        raise ValueError('Некорректная декодированная озвучка')
+    return len(pcm) / 96000.0
+
+
+def _trailing_silence(path, measured):
+    """Return only silence detected at the end of the actual audio."""
+    proc = subprocess.run(['ffmpeg', '-nostdin', '-hide_banner', '-i', str(path),
+                           '-af', 'silencedetect=noise=-45dB:d=0.07', '-f', 'null', '-'],
+                          capture_output=True, text=True, check=True, timeout=30)
+    start, tail = None, 0.0
+    for kind, value in re.findall(r'silence_(start|end):\s*([0-9.]+)', proc.stderr):
+        stamp = float(value)
+        if kind == 'start':
+            start = stamp
+        elif start is not None:
+            if stamp >= measured - 0.12:
+                tail = max(0.0, measured - start)
+            start = None
+    if start is not None:
+        tail = max(tail, measured - start)
+    return tail
+
+
+def _spread_pause_amount(amount, caps):
+    """Distribute evenly across established scene breaks, respecting capacities."""
+    remaining = amount
+    values = [0.0] * len(caps)
+    while remaining > 1e-6:
+        active = [i for i, cap in enumerate(caps) if cap - values[i] > 1e-6]
+        if not active:
+            return None
+        share = remaining / len(active)
+        for i in active:
+            take = min(share, caps[i] - values[i])
+            values[i] += take
+            remaining -= take
+    return values
+
+
+def adjust_mid_hook_pauses(audio, workdir, hook_index, lower, upper, minimum, maximum):
+    """Correct up to one second using only small changes to existing scene breaks.
+
+    No speech rate or text changes. A late hook is corrected only by removing
+    measured trailing silence beyond the last word. Leave larger or unsafe
+    deviations to the caller's strict timing gate.
+    """
+    old = list(audio.get('durs', []))
+    words = audio.get('words') or []
+    if not words or not 0 < hook_index < len(old) or any(
+            not math.isfinite(d) or d <= 0 for d in old):
+        return audio
+    all_paths = [workdir / ('a%02d.mp3' % i) for i in range(len(old))]
+    if not all(p.is_file() for p in all_paths):
+        return audio
+    decoded = [_decoded_duration(p) for p in all_paths]
+    if abs(_decoded_duration(workdir / 'narration.mp3') - sum(decoded)) > 0.12:
+        raise RuntimeError('Декодированная озвучка не соответствует длительностям сцен')
+
+    def shifted_manifest(durations):
+        shifted = []
+        old_cursor, new_cursor = 0.0, 0.0
+        for old_d, new_d in zip(old, durations):
+            for word, begin, end in words:
+                if old_cursor - 0.0001 <= begin < old_cursor + old_d - 0.0001:
+                    offset = max(0.0, begin - old_cursor)
+                    if offset < new_d:
+                        shifted.append((word, new_cursor + offset,
+                                        new_cursor + min(new_d, max(offset, end - old_cursor))))
+            old_cursor += old_d
+            new_cursor += new_d
+        return {**audio, 'durs': durations, 'words': shifted}
+
+    normalized = shifted_manifest(decoded)
+    start = sum(decoded[:hook_index])
+    if lower <= start <= upper:
+        return normalized
+    early = start < lower
+    deviation = lower - start if early else start - upper
+    if not 0 < deviation <= 1.0:
+        return normalized
+    # A small interior margin accounts for MP3 frame rounding.
+    amount = deviation + (0.08 if early else 0.10)
+    total = sum(decoded)
+    if (early and total + amount + 0.12 > maximum) or (
+            not early and total - amount - 0.12 < minimum):
+        return normalized
+    paths = all_paths[:hook_index]
+    caps = []
+    cursor = 0.0
+    for i, path in enumerate(paths):
+        boundary = cursor + old[i]
+        if early:
+            caps.append(0.55)
+        else:
+            ends = [end - cursor for _, begin, end in words if cursor - 0.0001 <= begin < boundary - 0.0001]
+            speech_end = max(ends) if ends else decoded[i]
+            caps.append(max(0.0, min(0.55, decoded[i] - speech_end - 0.08,
+                                     _trailing_silence(path, decoded[i]) - 0.08)))
+        cursor = boundary
+    portions = _spread_pause_amount(amount, caps)
+    if portions is None:
+        return normalized
+    staged = []
+    adjusted = list(decoded)
+    try:
+        for i, part in enumerate(portions):
+            if part < 0.005:
+                continue
+            src = paths[i]
+            target = workdir / ('a%02d_hook_pause.mp3' % i)
+            staged.append((i, src, target))
+            audio_filter = ('apad=pad_dur=%.6f' % part if early else
+                            'atrim=duration=%.6f' % (decoded[i] - part))
+            subprocess.run(['ffmpeg', '-nostdin', '-y', '-v', 'error', '-i', str(src),
+                            '-af', audio_filter, '-c:a', 'libmp3lame', '-b:a', '128k', str(target)],
+                           capture_output=True, text=True, check=True, timeout=60)
+            adjusted[i] = _decoded_duration(target)
+            delta = adjusted[i] - decoded[i]
+            if abs(delta) > 0.60 or (early and delta <= 0) or (not early and delta >= 0):
+                return normalized
+        actual = sum(adjusted[:hook_index])
+        if not lower <= actual <= upper or not minimum <= sum(adjusted) <= maximum:
+            return normalized
+        for i, src, target in staged:
+            target.replace(src)
+        _concat_audio(workdir, len(old))
+        if abs(_decoded_duration(workdir / 'narration.mp3') - sum(adjusted)) > 0.12:
+            raise RuntimeError('После коррекции длительности озвучки и сцен расходятся')
+        log('Коррекция второго хука межсценными паузами: %.2f -> %.2f сек.; пауз %d'
+            % (start, actual, len(staged)))
+        return shifted_manifest(adjusted)
+    finally:
+        for _, _, target in staged:
+            target.unlink(missing_ok=True)
+
 
 def save_manifest(audio, path):
     import json
