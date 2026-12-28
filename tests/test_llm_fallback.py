@@ -315,7 +315,9 @@ class PinnedReserveTests(unittest.TestCase):
         import yaml
         self.cfg = yaml.safe_load((ROOT / 'config.yaml').read_text())
         self.reserve = self.cfg['llm_providers'][-1]
-        self.reserve['models'] = ['openai/gpt-oss-120b:free']
+        unavailable = patch.object(llm, '_unavailable_models', set())
+        unavailable.start()
+        self.addCleanup(unavailable.stop)
         env = patch.dict(os.environ, {'CLOUDFLARE_API_TOKEN': 'fixture',
                                      'CLOUDFLARE_ACCOUNT_ID': 'fixture',
                                      'OPENROUTER_API_KEY': 'fixture'}, clear=True)
@@ -329,15 +331,17 @@ class PinnedReserveTests(unittest.TestCase):
         ok.json.return_value = {'choices': [{'message': {'content': '{"ok": true}'}}]}
         with patch.object(llm, '_blocked', {}), patch.object(llm, '_dead', set()), \
              patch.object(llm, '_spent', return_value=0), patch.object(llm, '_spend'), \
-             patch.object(llm._session, 'post', side_effect=[limited, ok, ok]) as post:
+             patch.object(llm._session, 'post', side_effect=[limited, Mock(status_code=404), ok, ok]) as post:
             for chapter in ('Long chapter 1', 'Long chapter 2'):
                 self.assertEqual(llm.ask_json(chapter, self.cfg), {'ok': True})
         self.assertIn('api.cloudflare.com', post.call_args_list[0].args[0])
-        for call in post.call_args_list[1:]:
+        first = post.call_args_list[1].kwargs['json']
+        self.assertEqual(first['model'], 'nvidia/nemotron-3.5-super-vl:free')
+        for call in post.call_args_list[2:]:
             self.assertEqual(call.args[0], 'https://openrouter.ai/api/v1/chat/completions')
             self.assertFalse(call.kwargs['allow_redirects'])
             body = call.kwargs['json']
-            self.assertEqual(body['model'], 'openai/gpt-oss-120b:free')
+            self.assertEqual(body['model'], 'nvidia/nemotron-3.5-lightning:free')
             self.assertEqual(body['provider']['max_price'], dict(prompt=0, completion=0, request=0))
             self.assertIn('groq', body['provider']['ignore'])
             self.assertFalse({'models', 'plugins', 'tools'} & body.keys())
@@ -347,12 +351,12 @@ class PinnedReserveTests(unittest.TestCase):
         for overrides in ({'base_url': 'https://openrouter.ai.example.test/api/v1'},
                           {'key_env': 'CLOUDFLARE_API_TOKEN'},
                           {'models': ['openai/gpt-oss-120b']},
-                          {'models': ['openai/gpt-oss-120b:free', 'openrouter/free']}):
+                          {'models': ['nvidia/nemotron-3.5-super-vl:free', 'openrouter/free']}):
             self.reserve.update(original, **overrides)
             self.assertEqual([p['name'] for p in llm.active_providers(self.cfg)], ['cloudflare'])
         self.reserve.update(original)
         with patch.dict(os.environ, {'CLOUDFLARE_API_TOKEN': ''}), \
-             patch.object(llm, '_spent', return_value=0), patch.object(llm, '_spend'), \
+             patch.object(llm, '_dead', set()), patch.object(llm, '_spent', return_value=0), patch.object(llm, '_spend'), \
              patch.object(llm._session, 'post', return_value=Mock(status_code=302)) as post:
             with self.assertRaisesRegex(RuntimeError, 'HTTP 302'):
                 llm.ask_json('Restart Long', self.cfg)
@@ -395,11 +399,24 @@ class PinnedReserveTests(unittest.TestCase):
                  patch.object(long_form.editorial, 'review', return_value=[]), \
                  patch.object(llm, '_blocked', {}), patch.object(llm, '_dead', set()), \
                  patch.object(llm, '_spent', return_value=0), patch.object(llm, '_spend'), \
-                 patch.object(llm._session, 'post', side_effect=[limited, reply(outline), *chapters]) as post:
+                 patch.object(llm._session, 'post', side_effect=[limited, Mock(status_code=404), reply(outline), *chapters]) as post:
                 worker.main()
             result = json.loads((Path(tmp) / 'worker-output' / 'result.json').read_text())
         self.assertTrue(result['ok'])
         self.assertEqual(len(result['job']['draft']['chapters']), 6)
-        self.assertEqual(post.call_count, 8)
-        self.assertTrue(all(call.kwargs['json']['model'] == 'openai/gpt-oss-120b:free'
-                            for call in post.call_args_list[1:]))
+        self.assertEqual(post.call_count, 9)
+        self.assertTrue(all(call.kwargs['json']['model'] == 'nvidia/nemotron-3.5-lightning:free'
+                            for call in post.call_args_list[2:]))
+
+    def test_account_limits_stop_before_next_model(self):
+        for code in (402, 429):
+            with self.subTest(code=code), patch.dict(os.environ, {'CLOUDFLARE_API_TOKEN': ''}), \
+                 patch.object(llm, '_dead', set()), patch.object(llm, '_blocked', {}), \
+                 patch.object(llm, '_spent', return_value=0), patch.object(llm, '_spend'), \
+                 patch.object(llm._session, 'post', return_value=Mock(
+                     status_code=code, text='free quota exhausted', headers={})) as post:
+                with self.assertRaisesRegex(RuntimeError, f'HTTP {code}'):
+                    llm.ask_json('fixture', self.cfg)
+                with self.assertRaises(RuntimeError):
+                    llm.ask_json('next chapter', self.cfg)
+                post.assert_called_once()
