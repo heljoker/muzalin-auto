@@ -7,6 +7,7 @@ import traceback
 from pathlib import Path
 
 import common
+import final_archive
 import pipeline
 
 
@@ -98,6 +99,8 @@ def main():
             else:
                 import mix_review
                 meta = mix_review.process(job, cfg, out, _draft_id(job))
+            if meta.get('video_id') and not meta.get('review_mix') and final_archive.configured(cfg):
+                meta['archive_requested'] = True
             preview_src = Path(meta.pop('preview_path'))
             preview_dst = out / 'preview.mp4'
             if preview_src.resolve() != preview_dst.resolve():
@@ -105,7 +108,8 @@ def main():
             result = {'ok': True, 'mode': mode, 'job_id': job['id'], 'meta': meta}
         (out / 'result.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
         _copy_usage(out)
-        _remove_heavy_files(out, 'mix' if result.get('meta', {}).get('review_mix') else mode)
+        _remove_heavy_files(out, 'mix' if result.get('meta', {}).get('review_mix') else mode,
+                            keep_master=result.get('meta', {}).get('archive_requested') is True)
     except Exception as exc:
         if mode == 'render':
             common.increment_usage('video_generation_failures')
@@ -116,7 +120,9 @@ def main():
                    'traceback': _redact_secrets(traceback.format_exc())[-12000:]}
         (out / 'result.json').write_text(json.dumps(failure, ensure_ascii=False, indent=2), encoding='utf-8')
         _copy_usage(out)
-        _remove_heavy_files(out, 'failed')
+        _remove_heavy_files(out, 'failed', keep_master=(
+            mode == 'render' and bool(final_archive.configured(cfg)) and (out / 'upload_receipt.json').is_file()
+        ))
         raise RuntimeError(failure['error']) from None
 
 
@@ -126,7 +132,7 @@ def _copy_usage(out):
         shutil.copy2(usage, out / 'usage.json')
 
 
-def _remove_heavy_files(out, mode='render'):
+def _remove_heavy_files(out, mode='render', *, keep_master=False):
     # В voice artifact сохраняем только аудио, тайминги и служебные метаданные.
     keep = {'result.json', 'usage.json', 'script.txt', 'upload_receipt.json'}
     if mode == 'voice':
@@ -135,6 +141,8 @@ def _remove_heavy_files(out, mode='render'):
         keep.update({'preview.mp4', 'narration.mp3'})
     elif mode in ('render', 'failed'):
         keep.update({'preview.mp4', 'asset_manifest.json'})
+    if keep_master:
+        keep.add('final.mp4')
     for item in list(out.iterdir()):
         if item.name in keep or (mode == 'voice' and item.is_file() and item.name.startswith('a') and item.suffix == '.mp3'):
             continue

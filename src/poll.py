@@ -18,6 +18,7 @@ from shot_beats import recent_assets
 import tg
 import requests
 import yt
+import final_archive
 import youtube_schedule
 from buffer_report import format_buffer
 from common import (BTN_LONG, BTN_SHORT, BTN_STOP, BTN_RESTART, NL, env,
@@ -261,6 +262,16 @@ def _start_next(state):
 
 
 
+def _retain_master(job, run_id):
+    job['archive_pending'] = True
+    job['artifact_run_id'] = int(run_id)
+
+
+def _archive_notice(job):
+    return (f"Архив MP4 не подтверждён. Скачайте финальный файл из Actions "
+            f"→ run {job['artifact_run_id']} → worker-output до истечения срока хранения (2 дня).")
+
+
 def _recover_upload_from_youtube(state, job, worker, reason):
     """Best-effort orphan recovery; absence from search never authorizes another upload."""
     if not job or job.get('video_id') or not worker or worker.get('mode') != 'render':
@@ -275,6 +286,8 @@ def _recover_upload_from_youtube(state, job, worker, reason):
     job.update(recovered)
     job['status'] = 'await_ready'
     job['recovery_note'] = reason
+    if final_archive.configured(load_config()) or job.get('archive_pending'):
+        _retain_master(job, worker['run_id'])
     state['worker'] = None
     save_state(state)
     try:
@@ -287,7 +300,8 @@ def _recover_upload_from_youtube(state, job, worker, reason):
         tg.send('Найдена приватная загрузка YouTube по маркеру задания. Превью artifact недоступен, но видео сохранено.' + NL +
                 'Название: ' + str(job.get('title', '')) + NL +
                 'YouTube Studio: ' + yt.studio_url(job['video_id']) + NL +
-                'Причина восстановления: ' + reason, buttons)
+                'Причина восстановления: ' + reason +
+                (NL + _archive_notice(job) if job.get('archive_pending') else ''), buttons)
     except Exception as send_error:
         log('Не удалось отправить уведомление о восстановленном видео:', repr(send_error))
     return True
@@ -409,6 +423,8 @@ def _worker_finished(state):
             log('Не удалось забрать artifact остановленного worker:', repr(control_error))
         if job and not job.get('video_id'):
             _recover_upload_from_youtube(state, job, worker, 'Stop при недоступном artifact')
+        if mode == 'render' and job.get('video_id') and final_archive.configured(load_config()):
+            _retain_master(job, worker['run_id'])
         _archive_active_work(state, 'stopped_by_user')
         state['worker'] = None
         control.pop('stop_pending', None)
@@ -421,7 +437,8 @@ def _worker_finished(state):
         control['stopped'] = False
         save_state(state)
         common.persist('control: stop completion confirmed')
-        tg.send('Worker завершён, остановка подтверждена. Текущая задача и очередь очищены; приватные видео сохранены. Для нового задания выберите «▶ Шортс сейчас» или «▶ Длинное видео сейчас».')
+        tg.send('Worker завершён, остановка подтверждена. Текущая задача и очередь очищены; приватные видео сохранены. Для нового задания выберите «▶ Шортс сейчас» или «▶ Длинное видео сейчас».' +
+                (NL + _archive_notice(job) if job.get('archive_pending') else ''))
         return
     if control.pop('restart_pending', False):
         # Compatibility with an older bot version that cancelled a worker on Restart.
@@ -453,6 +470,8 @@ def _worker_finished(state):
                     job.update({k: receipt[k] for k in ('video_id', 'title', 'seconds') if receipt.get(k) is not None})
                     job['status'] = 'await_ready'
                     job['artifact_run_id'] = int(worker['run_id'])
+                    if final_archive.configured(load_config()):
+                        _retain_master(job, worker['run_id'])
                     state['worker'] = None
                     job['error'] = 'Worker завершился после загрузки видео; ID восстановлен из upload receipt.'
                     save_state(state)
@@ -463,7 +482,8 @@ def _worker_finished(state):
                     caption = ('Видео загружено на YouTube приватным. Worker завершился с ошибкой после загрузки.' + NL +
                                'Название: ' + str(job.get('title', '')) + NL +
                                'Длительность: ' + str(job.get('seconds', '?')) + ' сек.' + NL +
-                               'YouTube Studio: ' + yt.studio_url(job['video_id']))
+                               'YouTube Studio: ' + yt.studio_url(job['video_id']) +
+                               (NL + _archive_notice(job) if job.get('archive_pending') else ''))
                     if preview.exists():
                         tg.send_video(preview, caption, buttons)
                     else:
@@ -549,9 +569,16 @@ def _worker_finished(state):
             job['status'] = 'await_ready'
             job['artifact_run_id'] = int(worker['run_id'])
             job['checked_at'] = time.time()
+            archive_root = final_archive.configured(load_config())
+            if archive_root or meta.get('archive_requested') is True:
+                _retain_master(job, worker['run_id'])
             state['worker'] = None
             save_state(state)
             common.persist('video: generated')
+            if job.get('archive_pending') and final_archive.archive(archive_root, folder, job):
+                job.pop('archive_pending')
+                save_state(state)
+                common.persist('video: master archived')
             _progress(job, 'Приватная версия готова. Жду решения.')
             preview = folder / 'preview.mp4'
             if not preview.exists():
@@ -560,7 +587,8 @@ def _worker_finished(state):
             caption = ('Видео собрано и загружено на YouTube в приватном режиме.' + NL +
                        'Название: ' + str(meta.get('title', '')) + NL +
                        'Длительность: ' + str(meta.get('seconds', '?')) + ' сек.' + warning + NL +
-                       'Проверка/настройка публикации: ' + yt.studio_url(meta['video_id']))
+                       'Проверка/настройка публикации: ' + yt.studio_url(meta['video_id']) +
+                       (NL + _archive_notice(job) if job.get('archive_pending') else ''))
             buttons = [[{'text': '🌐 Опубликовать', 'callback_data': 'publish:' + job['id']}],
                        [{'text': '🔒 Оставить приватным', 'callback_data': 'keep_private:' + job['id']}]]
             if job.get('kind') == 'long' and youtube_schedule.allowed():
@@ -568,7 +596,7 @@ def _worker_finished(state):
                                     'callback_data': 'claims_ok:' + job['id'] + ':' + job['video_id']}])
             tg.send_video(preview, caption, buttons)
             # Telegram уже получил превью; временный artifact больше не нужен.
-            if common.delete_worker_artifact(worker['run_id']):
+            if not job.get('archive_pending') and common.delete_worker_artifact(worker['run_id']):
                 job.pop('artifact_run_id', None)
             notes = meta.get('fact_notes') or []
             if meta.get('source_url') or notes:
@@ -644,12 +672,13 @@ def _accept_edit(text, cfg, state, job):
 
 
 def _finish_publication(state, job, decision):
-    if job.get('artifact_run_id'):
+    if job.get('artifact_run_id') and not job.get('archive_pending'):
         common.delete_worker_artifact(job['artifact_run_id'])
+        job.pop('artifact_run_id', None)
     job['status'] = 'completed'
     job['completed_at'] = time.time()
     for temporary_key in ('worker_mode', 'updated', 'edit_started', 'edit_parts',
-                          'artifact_run_id', 'voice_artifact_run_id', 'voice_seconds', '_usage_baseline', 'error', 'last_worker_conclusion'):
+                          'voice_artifact_run_id', 'voice_seconds', '_usage_baseline', 'error', 'last_worker_conclusion'):
         job.pop(temporary_key, None)
     state.setdefault('completed', []).append(job.copy())
     state.setdefault('history', []).append(job['topic']['title'])
