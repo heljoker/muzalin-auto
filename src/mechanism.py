@@ -26,7 +26,7 @@ def mechanism_for(scene):
     if (scene.get('visual_type') not in ('infographic','animated') or
             not isinstance(mode,str) or mode not in REQUIRED):
         return None
-    spoken = str(scene.get('narration','')).casefold()
+    spoken = str(scene.get('_mechanism_narration', scene.get('narration', ''))).casefold()
     if mode == 'heat_pump_cycle' and re.search(r'\b(?:cooling mode|reversing valve|cools)\b', spoken):
         return None
     if not all(re.search(r'\b(?:' + pattern + r')\b', spoken) for pattern in REQUIRED[mode]):

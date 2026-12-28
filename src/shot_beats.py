@@ -8,6 +8,28 @@ def normalize(text):
     return " ".join(re.findall(r"\w+", text.casefold()))
 
 
+MAX_SHOT_SECONDS = 3.
+
+
+def _bounded(shot, words=()):
+    """Prefer speech boundaries. Long gaps and missing timing still need cuts."""
+    start, end = shot["start"], shot["end"]
+    if end - start <= MAX_SHOT_SECONDS:
+        return [shot]
+    cuts = [start]
+    while end - cuts[-1] > MAX_SHOT_SECONDS:
+        remaining = end - cuts[-1]
+        ideal = cuts[-1] + remaining / math.ceil(remaining / MAX_SHOT_SECONDS)
+        candidates = [time for _, time, _ in words
+                      if cuts[-1] + 1 <= time <= cuts[-1] + MAX_SHOT_SECONDS
+                      and end - time >= 1]
+        cuts.append(min(candidates, key=lambda time: abs(time - ideal)) if candidates else ideal)
+    cuts.append(end)
+    return [dict(shot, start=left, end=right,
+                 phrase=" ".join(word for word, time, _ in words if left <= time < right))
+            for left, right in zip(cuts, cuts[1:])]
+
+
 def plan(words, duration, storyboard, fallback_query=""):
     """Keep the audio clock intact. Use only word boundaries and verified spans."""
     if not math.isfinite(duration) or duration <= 0:
@@ -19,7 +41,12 @@ def plan(words, duration, storyboard, fallback_query=""):
     except (TypeError, ValueError, AttributeError):
         valid = False
     if not valid:
-        return [dict(start=0, end=duration, phrase="", query=fallback_query, prompt=None)]
+        # Preserve recoverable word starts even if offsets overlap.
+        words = [tuple(row) for row in (words or ())
+                 if isinstance(row, (list, tuple)) and len(row) == 3
+                 and isinstance(row[0], str) and row[0].strip()
+                 and isinstance(row[1], (int, float)) and 0 <= row[1] < duration]
+        return _bounded(dict(start=0, end=duration, phrase=" ".join(row[0] for row in words), query=fallback_query, prompt=None), words)
 
     def beat(first, last, query, prompt=None):
         return dict(start=words[first][1] if first else 0,
@@ -58,7 +85,8 @@ def plan(words, duration, storyboard, fallback_query=""):
                 and duration - candidate["end"] >= 1):
             output.append(candidate)
             first = index
-    return [*output, beat(first, len(words), fallback_query)]
+    return [part for shot in [*output, beat(first, len(words), fallback_query)]
+            for part in _bounded(shot, words)]
 
 
 class ShotAssets:
