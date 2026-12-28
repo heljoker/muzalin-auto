@@ -68,7 +68,11 @@ def is_scheduled(video_id, publish_at):
         return _matches(_status(session, video_id), publish_at)
 
 
-def schedule(video_id, publish_at, *, synthetic_disclosure):
+class IncompleteVideoStatus(ValueError):
+    """YouTube omitted or supplied an invalid setting required before writing."""
+
+
+def schedule(video_id, publish_at):
     _checked_id(video_id)
     publish_at = normalize_time(publish_at, future=True)
     with _session() as session:
@@ -77,12 +81,15 @@ def schedule(video_id, publish_at, *, synthetic_disclosure):
             return True
         if old.get('privacyStatus') != 'private' or old.get('publishAt'):
             raise RuntimeError('Видео должно быть приватным и без другого расписания')
-        writable = ('license', 'embeddable', 'publicStatsViewable', 'selfDeclaredMadeForKids',
-                    'containsSyntheticMedia')
-        status = {key: old[key] for key in writable if key in old}
-        if 'selfDeclaredMadeForKids' not in status and 'madeForKids' in old:
-            status['selfDeclaredMadeForKids'] = old['madeForKids']
-        status.setdefault('containsSyntheticMedia', synthetic_disclosure is True)
+        invalid = [key for key in ('embeddable', 'publicStatsViewable')
+                   if type(old.get(key)) is not bool]
+        if old.get('license') not in ('youtube', 'creativeCommon'):
+            invalid.append('license')
+        if invalid:
+            raise IncompleteVideoStatus('YouTube не подтвердил настройки видео: ' + ', '.join(invalid))
+        # These three values reset on omission. The account's audience and
+        # synthetic-media declarations are preserved by YouTube on omission.
+        status = {key: old[key] for key in ('license', 'embeddable', 'publicStatsViewable')}
         schedule_time = normalize_time(publish_at, future=True)
         status.update(privacyStatus='private', publishAt=schedule_time)
         response = session.put(VIDEOS, params={'part': 'status'},

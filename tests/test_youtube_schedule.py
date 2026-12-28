@@ -66,7 +66,7 @@ class YouTubeSchedule(unittest.TestCase):
 
     def response(self, *, video=VIDEO, **status):
         r = Mock(status_code=200)
-        r.json.return_value = {'items': [{'id': video, 'status': dict(privacyStatus='private', **status)}]}
+        r.json.return_value = {'items': [{'id': video, 'status': {'privacyStatus': 'private', 'license': 'youtube', 'embeddable': True, 'publicStatsViewable': True, **status}}]}
         return r
 
     def test_invalid_times_claims_and_private_only(self):
@@ -89,7 +89,7 @@ class YouTubeSchedule(unittest.TestCase):
             self.action('sconfirm', nonce)
             self.send('/schedule_status')
             with self.assertRaises(RuntimeError):
-                self.api.schedule(VIDEO, self.when, synthetic_disclosure=True)
+                self.api.schedule(VIDEO, self.when)
         self.yt._credentials.assert_not_called()
         self.auth.assert_not_called()
 
@@ -101,10 +101,12 @@ class YouTubeSchedule(unittest.TestCase):
         self.action('sconfirm', old)
         self.action('sconfirm', nonce, OTHER)
         self.session.put.assert_not_called()
-        self.session.get.side_effect = [self.response(embeddable=True, publicStatsViewable=True,
-                                                     selfDeclaredMadeForKids=False, license='youtube'),
+        self.session.get.side_effect = [self.response(embeddable=False, publicStatsViewable=True,
+                                                     selfDeclaredMadeForKids=True, license='creativeCommon'),
                                         self.response(publishAt=self.when)]
+        remote = {'selfDeclaredMadeForKids': True, 'containsSyntheticMedia': False}
         def ensure_saved(*args, **kwargs):
+            remote.update(kwargs['json']['status'])
             durable = self.common.persist.call_args.args[0]
             assert durable == 'schedule: authorized'
             assert self.job['schedule_intent']['phase'] == 'sending'
@@ -117,11 +119,28 @@ class YouTubeSchedule(unittest.TestCase):
         self.session.put.assert_called_once()
         body = self.session.put.call_args.kwargs['json']
         self.assertEqual(body, {'id': VIDEO, 'status': {
-            'privacyStatus': 'private', 'publishAt': self.when, 'embeddable': True,
-            'publicStatsViewable': True, 'selfDeclaredMadeForKids': False,
-            'license': 'youtube', 'containsSyntheticMedia': True,
+            'privacyStatus': 'private', 'publishAt': self.when, 'embeddable': False,
+            'publicStatsViewable': True, 'license': 'creativeCommon',
         }})
+        self.assertIs(remote['selfDeclaredMadeForKids'], True)
+        self.assertIs(remote['containsSyntheticMedia'], False)
         self.yt.publish.assert_not_called()
+
+    def test_missing_or_invalid_current_settings_block_put(self):
+        nonce = self.draft()
+        for key, invalid in [('license', 'other'), ('embeddable', 0), ('publicStatsViewable', 'false')]:
+            for absent in (True, False):
+                r = self.response()
+                fields = r.json.return_value['items'][0]['status']
+                if absent:
+                    fields.pop(key)
+                else:
+                    fields[key] = invalid
+                self.session.get.return_value = r
+                self.action('sconfirm', nonce)
+                self.assertIn(key, self.tg.send.call_args.args[0])
+                self.assertEqual(self.job['schedule_intent']['phase'], 'draft')
+        self.session.put.assert_not_called()
 
     def test_timeout_then_persisted_reconciliation_never_resends(self):
         nonce = self.draft()
@@ -150,7 +169,7 @@ class YouTubeSchedule(unittest.TestCase):
         self.session.get.side_effect = [public, self.response(publishAt=(dt.datetime.fromisoformat(self.when) + dt.timedelta(days=1)).isoformat())]
         for _ in range(2):
             with self.assertRaisesRegex(RuntimeError, 'без другого расписания'):
-                self.api.schedule(VIDEO, self.when, synthetic_disclosure=True)
+                self.api.schedule(VIDEO, self.when)
         self.session.put.assert_not_called()
 
     def test_ordinary_publish_and_keep_private(self):

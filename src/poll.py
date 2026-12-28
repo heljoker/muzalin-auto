@@ -722,7 +722,7 @@ def _complete_schedule(state, job, intent):
                                     f"на {intent['publish_at']} (UTC).")
 
 
-def _confirm_schedule(state, cfg, job, intent):
+def _confirm_schedule(state, job, intent):
     if not _can_schedule(state, job):
         tg.send('Для этого видео расписание больше недоступно.')
         return
@@ -743,8 +743,13 @@ def _confirm_schedule(state, cfg, job, intent):
         tg.send('Не удалось сохранить разрешение. Расписание не отправлено.')
         return
     try:
-        matches = youtube_schedule.schedule(intent['video_id'], intent['publish_at'],
-                                            synthetic_disclosure=cfg.get('synthetic_disclosure', True))
+        matches = youtube_schedule.schedule(intent['video_id'], intent['publish_at'])
+    except youtube_schedule.IncompleteVideoStatus as error:
+        intent['phase'] = 'draft'
+        save_state(state)
+        common.persist('schedule: preflight rejected')
+        tg.send(str(error) + '. Расписание не отправлено. Проверьте настройки в Studio.')
+        return
     except Exception:
         matches = False
     if matches:
@@ -890,7 +895,7 @@ def on_callback(cb, cfg, state):
             else:
                 tg.send('Запрос уже отправлен. Проверьте расписание через /schedule_status или Studio.')
             return
-        _confirm_schedule(state, cfg, job, intent)
+        _confirm_schedule(state, job, intent)
         return
     if act == 'schedule_help' and parts[2:] == [job.get('video_id')] and _can_schedule(state, job):
         tg.send(f"Введите /schedule и дату ISO 8601 для {job['video_id']}, "
