@@ -16,7 +16,12 @@ SUFFIX = ('Return ONLY the JSON object, starting with { and ending with }. '
           'No comments, no markdown fences, no explanations.')
 
 # Модели из конфигурации дополнительно сверяются с этим allowlist.
+OPENROUTER_BASE = 'https://openrouter.ai/api/v1'
+OPENROUTER_MODEL = 'openai/gpt-oss-120b:free'
+OPENROUTER_KEY_ENV = 'OPENROUTER_API_KEY'
+
 FREE_MODEL_ALLOWLIST = {
+    'openrouter': frozenset({OPENROUTER_MODEL}),
     'cloudflare': frozenset({
         '@cf/openai/gpt-oss-120b',
         '@cf/openai/gpt-oss-20b',
@@ -105,18 +110,22 @@ def active_providers(cfg):
         name = p.get('name')
         if p.get('free_tier_only') is not True or name not in FREE_MODEL_ALLOWLIST:
             continue
+        if name == 'openrouter' and (p.get('key_env') != OPENROUTER_KEY_ENV
+                or p.get('base_url') != OPENROUTER_BASE
+                or p.get('models') != [OPENROUTER_MODEL]):
+            continue
         key = os.environ.get(p.get('key_env', ''))
         if not key:
             continue
         base = _expand(p.get('base_url', '')).rstrip('/')
-        if not re.fullmatch(r'https://api\.cloudflare\.com/client/v4/accounts/[A-Za-z0-9_-]+/ai/v1', base):
+        if name == 'cloudflare' and not re.fullmatch(r'https://api\.cloudflare\.com/client/v4/accounts/[A-Za-z0-9_-]+/ai/v1', base):
             continue
         models = [m for m in (p.get('models') or [])
                   if isinstance(m, str) and m in FREE_MODEL_ALLOWLIST[name]]
         if not models:
             continue
         out.append(dict(p, models=models, key=key, base=base))
-    return out
+    return sorted(out, key=lambda provider: provider['name'] == 'openrouter')
 
 
 def _headers(p):
@@ -234,9 +243,15 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
         # chat-template switch for direct-answer workloads.
         if p['name'] == 'requesty':
             body['chat_template_kwargs'] = {'enable_thinking': thinking_enabled}
-        if p['name'] == 'openrouter':
+        if p['name'] == 'openrouter' and model == OPENROUTER_MODEL:
+            # The application's key is excluded from BYOK by the owner.
+            body['provider'] = {
+                'max_price': {'prompt': 0, 'completion': 0, 'request': 0},
+                'ignore': ['groq', 'google', 'google-ai-studio', 'google-vertex', 'gemini'],
+            }
+        if p['name'] == 'openrouter' and model != OPENROUTER_MODEL:
             body['chat_template_kwargs'] = {'enable_thinking': False}
-        if p['name'] == 'openrouter':
+        if p['name'] == 'openrouter' and model != OPENROUTER_MODEL:
             # The free router can select reasoning-heavy models such as Nemotron.
             # Explicitly request direct output; low reasoning still consumed the full budget.
             body['reasoning'] = {'effort': 'none'}
@@ -244,7 +259,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
             body['response_format'] = {'type': 'json_object'}
         try:
             r = _session.post(p['base'] + '/chat/completions',
-                             headers=_headers(p), json=body, timeout=180)
+                             headers=_headers(p), json=body, timeout=180, allow_redirects=False)
         except requests.RequestException as e:
             raise _Skip('сеть: ' + repr(e)[:120])
         code = r.status_code
@@ -254,11 +269,23 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
                 wait = int(float(r.headers.get('retry-after', '15')))
             except (TypeError, ValueError):
                 wait = 15
-            if 'day' in text or 'daily' in text or wait > 45:
+            daily = 'day' in text or 'daily' in text
+            if daily and p['name'] == 'cloudflare':
+                now = datetime.datetime.now(datetime.timezone.utc)
+                midnight = (now + datetime.timedelta(days=1)).replace(
+                    hour=0, minute=0, second=0, microsecond=0)
+                _blocked[p['name']] = midnight.timestamp()
+                raise _Stop('суточная бесплатная квота Cloudflare исчерпана')
+            if p['name'] == 'openrouter' and model == OPENROUTER_MODEL:
+                _blocked[p['name']] = time.time() + max(60, min(wait, 3600))
+                raise _Stop('бесплатный резерв OpenRouter временно недоступен: HTTP 429')
+            if daily or wait > 45:
                 _blocked[p['name']] = time.time() + 3600 * 3
                 raise _Stop('суточный лимит провайдера: ' + r.text[:120])
             time.sleep(min(max(wait, 3), 45))
             continue
+        if 300 <= code < 400:
+            raise _Skip('HTTP %d: перенаправление запрещено' % code)
         if code in (401, 403):
             _dead.add(p['name'])
             raise _Stop('HTTP %d: проверьте ключ и разрешения. %s' % (code, r.text[:120]))
@@ -391,6 +418,7 @@ def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None):
     errors = []
     for p in providers:
         if p['name'] in _dead or _blocked.get(p['name'], 0) > time.time():
+            errors.append(p['name'] + ': маршрут временно недоступен')
             continue
         try:
             return _ask_provider(p, prompt, temperature, max_tokens, check)

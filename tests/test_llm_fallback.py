@@ -103,12 +103,12 @@ class MultiProviderFallbackTests(unittest.TestCase):
         env = {p["key_env"]: "fixture" for p in cfg["llm_providers"]}
         env["CLOUDFLARE_ACCOUNT_ID"] = "test"
         with patch.dict(os.environ, env), patch.object(llm, "_spent", return_value=999), patch.object(llm._session, "post") as post:
-            self.assertEqual([p["name"] for p in llm.active_providers(cfg)], ["cloudflare"])
+            self.assertEqual([p["name"] for p in llm.active_providers(cfg)], ["cloudflare", "openrouter"])
             with self.assertRaises(RuntimeError):
                 llm.ask_json("fixture", cfg)
             post.assert_not_called()
             cfg["llm_providers"][0]["base_url"] = "https://example.test/ai/v1"
-            self.assertEqual(llm.active_providers(cfg), [])
+            self.assertEqual([p["name"] for p in llm.active_providers(cfg)], ["openrouter"])
 
     def test_reasoning_is_enabled_for_cloudflare_and_requesty(self):
         expected = {'ok': True}
@@ -309,3 +309,97 @@ class MultiProviderFallbackTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class PinnedReserveTests(unittest.TestCase):
+    def setUp(self):
+        import yaml
+        self.cfg = yaml.safe_load((ROOT / 'config.yaml').read_text())
+        self.reserve = self.cfg['llm_providers'][-1]
+        self.reserve['models'] = ['openai/gpt-oss-120b:free']
+        env = patch.dict(os.environ, {'CLOUDFLARE_API_TOKEN': 'fixture',
+                                     'CLOUDFLARE_ACCOUNT_ID': 'fixture',
+                                     'OPENROUTER_API_KEY': 'fixture'}, clear=True)
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_daily_429_switches_and_next_chapter_stays_on_reserve(self):
+        limited = Mock(status_code=429, text='Daily free allocation of 10000 neurons exhausted',
+                       headers={})
+        ok = Mock(status_code=200)
+        ok.json.return_value = {'choices': [{'message': {'content': '{"ok": true}'}}]}
+        with patch.object(llm, '_blocked', {}), patch.object(llm, '_dead', set()), \
+             patch.object(llm, '_spent', return_value=0), patch.object(llm, '_spend'), \
+             patch.object(llm._session, 'post', side_effect=[limited, ok, ok]) as post:
+            for chapter in ('Long chapter 1', 'Long chapter 2'):
+                self.assertEqual(llm.ask_json(chapter, self.cfg), {'ok': True})
+        self.assertIn('api.cloudflare.com', post.call_args_list[0].args[0])
+        for call in post.call_args_list[1:]:
+            self.assertEqual(call.args[0], 'https://openrouter.ai/api/v1/chat/completions')
+            self.assertFalse(call.kwargs['allow_redirects'])
+            body = call.kwargs['json']
+            self.assertEqual(body['model'], 'openai/gpt-oss-120b:free')
+            self.assertEqual(body['provider']['max_price'], dict(prompt=0, completion=0, request=0))
+            self.assertIn('groq', body['provider']['ignore'])
+            self.assertFalse({'models', 'plugins', 'tools'} & body.keys())
+
+    def test_bad_reserve_configuration_and_redirect_fail_closed(self):
+        original = self.reserve.copy()
+        for overrides in ({'base_url': 'https://openrouter.ai.example.test/api/v1'},
+                          {'key_env': 'CLOUDFLARE_API_TOKEN'},
+                          {'models': ['openai/gpt-oss-120b']},
+                          {'models': ['openai/gpt-oss-120b:free', 'openrouter/free']}):
+            self.reserve.update(original, **overrides)
+            self.assertEqual([p['name'] for p in llm.active_providers(self.cfg)], ['cloudflare'])
+        self.reserve.update(original)
+        with patch.dict(os.environ, {'CLOUDFLARE_API_TOKEN': ''}), \
+             patch.object(llm, '_spent', return_value=0), patch.object(llm, '_spend'), \
+             patch.object(llm._session, 'post', return_value=Mock(status_code=302)) as post:
+            with self.assertRaisesRegex(RuntimeError, 'HTTP 302'):
+                llm.ask_json('Restart Long', self.cfg)
+            post.assert_called_once()
+            self.assertFalse(post.call_args.kwargs['allow_redirects'])
+
+    def test_restarted_long_draft_worker_uses_reserve_for_outline_and_chapters(self):
+        import json
+        from tempfile import TemporaryDirectory
+
+        def reply(data):
+            response = Mock(status_code=200)
+            response.json.return_value = {'choices': [{'message': {'content': json.dumps(data)}}]}
+            return response
+
+        outline = dict(title='Smart Home Hubs', description='Fixture',
+                       keywords=[f'keyword {i}' for i in range(5)],
+                       tags=[f'tag {i}' for i in range(8)],
+                       chapters=[dict(title=f'Chapter {i}', goal='Explain') for i in range(6)])
+        roles = [['opening_hook', 'body', 'body'], ['body'] * 3, ['body'] * 3,
+                 ['mid_hook', 'body', 'body'], ['body'] * 3,
+                 ['body', 'audience_question', 'final_cta']]
+        spoken = {'opening_hook': '3 devices?', 'audience_question': 'Which hub? Tell us in the comments.',
+                  'final_cta': 'Like, subscribe, and share with your friends.'}
+        chapters = [reply({'paragraphs': [
+            dict(role=role, narration=spoken.get(role, f'{i} {role}'),
+                 visual_query='smart home hub') for role in chapter
+        ]}) for i, chapter in enumerate(roles)]
+        limited = Mock(status_code=429, text='Daily free allocation of 10000 neurons exhausted',
+                       headers={})
+        job = dict(id='restart-fixture', kind='long',
+                   topic=dict(title='Smart Home Hubs', angle='Local radios'))
+        with TemporaryDirectory() as tmp, patch.dict(sys.modules, {'tts': Mock(), 'yt': Mock()}):
+            import worker
+            import long_form
+            with patch.dict(os.environ, WORKER_MODE='draft', WORKER_JOB_JSON=json.dumps(job)), \
+                 patch.object(worker.common, 'ROOT', Path(tmp)), \
+                 patch.object(worker.common, 'apply_usage_baseline'), \
+                 patch.object(worker.common, 'load_config', return_value=self.cfg), \
+                 patch.object(long_form.editorial, 'review', return_value=[]), \
+                 patch.object(llm, '_blocked', {}), patch.object(llm, '_dead', set()), \
+                 patch.object(llm, '_spent', return_value=0), patch.object(llm, '_spend'), \
+                 patch.object(llm._session, 'post', side_effect=[limited, reply(outline), *chapters]) as post:
+                worker.main()
+            result = json.loads((Path(tmp) / 'worker-output' / 'result.json').read_text())
+        self.assertTrue(result['ok'])
+        self.assertEqual(len(result['job']['draft']['chapters']), 6)
+        self.assertEqual(post.call_count, 8)
+        self.assertTrue(all(call.kwargs['json']['model'] == 'openai/gpt-oss-120b:free'
+                            for call in post.call_args_list[1:]))
