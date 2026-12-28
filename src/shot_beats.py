@@ -41,7 +41,12 @@ def plan(words, duration, storyboard, fallback_query=""):
     except (TypeError, ValueError, AttributeError):
         valid = False
     if not valid:
-        return _bounded(dict(start=0, end=duration, phrase="", query=fallback_query, prompt=None))
+        # Preserve recoverable word starts even if offsets overlap.
+        words = [tuple(row) for row in (words or ())
+                 if isinstance(row, (list, tuple)) and len(row) == 3
+                 and isinstance(row[0], str) and row[0].strip()
+                 and isinstance(row[1], (int, float)) and 0 <= row[1] < duration]
+        return _bounded(dict(start=0, end=duration, phrase=" ".join(row[0] for row in words), query=fallback_query, prompt=None), words)
 
     def beat(first, last, query, prompt=None):
         return dict(start=words[first][1] if first else 0,

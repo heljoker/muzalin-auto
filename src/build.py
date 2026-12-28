@@ -19,7 +19,7 @@ from visual_style import get_palette
 from mechanism import SIMPLE_INSERT_SECONDS, append_mechanisms, mechanism_for
 from shot_beats import plan
 from shot_type import append_type, select_type
-from visual_terms import opening_subject, terms
+from visual_terms import opening_subject, spoken_query, terms
 
 def mac_font():
     if sys.platform == 'darwin':
@@ -98,6 +98,8 @@ def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, exclud
         asset = None
         if index in graphic_reasons:
             reason = graphic_reasons[index]
+        elif scene.get('_visual_query_gap'):
+            reason = 'spoken_visual_query_unavailable'
         elif scene.get('_opening_subject') == set():
             reason = 'opening_subject_unverified'
         elif scene.get('visual_type') == 'infographic' and not (
@@ -140,18 +142,31 @@ def _portrait_shots(scenes, durs, words, title=""):
         spoken = scene.get('narration', '')
         subject = opening_subject(title, spoken, query) if i == 0 else None
         shots = plan(local, duration, None if mode else scene.get('storyboard'), query)
-        for shot in shots:
+        seen_queries = set()
+        for index, shot in enumerate(shots):
             shot_subject = subject
             if i == 0 and not shot_subject and shot['prompt']:
                 shot_subject = opening_subject(title, shot['phrase'], shot['query'])
             row = dict(scene, _opening_subject=shot_subject)
-            if len(shots) > 1:
+            if len(shots) > 1 and shot['phrase']:
                 row['narration'] = shot['phrase']
+            if mode and (index == 0 or mode in ('heat_pump_cycle', 'capacitive_touch')):
+                row['_mechanism_narration'] = spoken
+            elif mode:
+                row['mechanism'] = None
             if shot['prompt']:
                 row.update(visual_type='realistic', mechanism=None,
                            shot_prompt=shot['prompt'], typography=shot.get('typography'))
             row['visual_query'] = shot['query']
-            if shot_subject and not shot_subject & terms(row['visual_query']):
+            if not shot['prompt'] and len(shots) > 1:
+                anchor = subject or opening_subject(title, spoken, query)
+                candidate = spoken_query(shot['phrase'], spoken, anchor, query)
+                if not candidate or candidate in seen_queries:
+                    row.update(visual_query='', _visual_query_gap=True)
+                else:
+                    seen_queries.add(candidate)
+                    row['visual_query'] = candidate
+            if row['visual_query'] and shot_subject and not shot_subject & terms(row['visual_query']):
                 # Keep the anchor even when the provider shortens the query.
                 row['visual_query'] = min(shot_subject) + ' ' + row['visual_query']
             expanded.append(row)

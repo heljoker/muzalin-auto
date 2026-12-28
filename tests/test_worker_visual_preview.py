@@ -182,7 +182,7 @@ class OpeningRegression(unittest.TestCase):
             footage._cached_hits = Mock(return_value=[
                 hit(152408, "phone alert animation cartoon character"),
                 hit(150001, "AirPods phone alert animation Bluetooth earbuds"),
-                hit(150002, "AirPods phone alert animation charging case"),
+                hit(150002, "AirPods earbuds walk away charging case"),
             ])
             builder.download = Mock(side_effect=lambda url, path: path.write_bytes(url.encode()))
             narration = "AirPods can trigger a phone alert when you walk away from your earbuds"
@@ -210,7 +210,7 @@ class OpeningRegression(unittest.TestCase):
                 result = pipeline.render_draft(job, cfg, root)
 
             assets = result["assets"]
-            self.assertTrue(footage._cached_hits.call_args_list[0].args[0].startswith("airpod "))
+            self.assertTrue(footage._cached_hits.call_args_list[0].args[0] == "AirPods phone alert")
             self.assertNotIn("152408", [row["asset_id"] for row in assets])
             self.assertGreaterEqual(len(assets), 3)
             self.assertTrue(all(0 < row["duration"] <= 3 for row in assets))
@@ -220,6 +220,16 @@ class OpeningRegression(unittest.TestCase):
             self.assertEqual(sum(frames), round(duration * 30))
             stock = [row["asset_id"] for row in assets if row["provider"] == "pixabay"]
             self.assertEqual(stock, ["150001", "150002"])
-            self.assertEqual(assets[-1]["fallback_reason"], "opening_subject_media_unavailable")
+            self.assertEqual([row["query"] for row in assets], ["", "AirPods phone alert", "AirPods walk away", "AirPods earbuds"])
+            self.assertEqual(assets[0]["fallback_reason"], "spoken_visual_query_unavailable")
             self.assertGreater(result["visual_coverage"]["gap_seconds"], 0)
             self.assertEqual(result["visual_coverage"]["graphic_percent"], 0)
+
+    def test_overlapping_word_marks_keep_spoken_phrases(self):
+        beats = read_module("shot_beats")
+        words = [("AirPods", 0.1, 2.2), ("phone", 2.0, 2.6), ("alert", 2.7, 3.1),
+                 ("earbuds", 5.3, 5.8)]
+        shots = beats.plan(words, 8.164917, [{"first": 999}])
+        self.assertEqual(" ".join(shot["phrase"] for shot in shots if shot["phrase"]),
+                         "AirPods phone alert earbuds")
+        self.assertTrue(all(shot["end"] - shot["start"] <= 3 for shot in shots))
