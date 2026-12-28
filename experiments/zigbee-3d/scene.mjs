@@ -6,18 +6,18 @@ import { storyboard, devices } from './storyboard.mjs';
 const W=1080, H=1920;
 const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
 r.setSize(W,H); r.shadowMap.enabled=true; r.shadowMap.type=T.PCFShadowMap;
-r.toneMapping=T.ACESFilmicToneMapping; r.toneMappingExposure=1.25;
+r.toneMapping=T.ACESFilmicToneMapping; r.toneMappingExposure=1.13;
 document.body.append(r.domElement);
 const scene=new T.Scene(); scene.background=new T.Color('#111b2c');
 const camera=new T.PerspectiveCamera(31,W/H,.08,100);
-scene.add(new T.HemisphereLight('#e8f4ff','#81766d',2.15));
-const key=new T.DirectionalLight('#fff0d9',3.15);
-key.position.set(4,8,6); key.castShadow=true; key.shadow.mapSize.set(1024,1024);
+scene.add(new T.HemisphereLight('#e8f4ff','#8e8072',2.38));
+const key=new T.DirectionalLight('#fff0d9',2.45);
+key.position.set(4,8,6); key.castShadow=true; key.shadow.mapSize.set(1536,1536);
 Object.assign(key.shadow.camera,{left:-8,right:8,top:9,bottom:-9,near:.1,far:26});
 key.shadow.bias=-.0005; key.shadow.normalBias=.025; scene.add(key);
 const rim=new T.DirectionalLight('#90caff',1.35); rim.position.set(-4,3,-6); scene.add(rim);
 const mat=(color,roughness=.52,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
-const cream=mat('#eee6d9',.33), trim=mat('#b8a593'), pcb=mat('#136657'), gold=mat('#caa457',.31,.68);
+const cream=mat('#eee6d9',.57), trim=mat('#b8a593'), pcb=mat('#136657'), gold=mat('#caa457',.31,.68);
 const metal=mat('#c9cccf',.31,.7), dark=mat('#263449'), socket=mat('#e6edf3');
 const skin=mat('#dcaa88',.59), shade=mat('#f4e4c3',.67), copper=mat('#c19358',.32,.62);
 const cyan=new T.MeshBasicMaterial({color:'#80efff'}), coral=new T.MeshBasicMaterial({color:'#ff836d'});
@@ -134,7 +134,9 @@ for(const [a,b] of [['switch','near'],['near','lamp'],['switch','far'],['far','l
   const c=curve(nodes[a],nodes[b]), dash=new T.Group();
   const secondary=a==='far'||b==='far';
   for(let i=0;i<18;i+=2)rod(dash,c.getPoint(i/18),c.getPoint((i+1)/18),.013,faint);
-  apartment.add(dash);edges[a+b]={curve:c,dash};
+  const active=mesh(apartment,new T.TubeGeometry(c,40,.028,7,false),cyan);
+  active.castShadow=false;active.receiveShadow=false;
+  apartment.add(dash);edges[a+b]={curve:c,dash,active};
 }
 const pulses=Array.from({length:11},(_,i)=>ball(apartment,.11-i*.006,cyan));
 const fault=new T.Group();apartment.add(fault);
@@ -148,17 +150,19 @@ const ease=x=>{x=T.MathUtils.clamp(x,0,1);return x*x*(3-2*x)};
 function render(frame){
   const st=storyboard(frame), sec=frame/30, macro=st.shot<2;
   sw.root.visible=macro;wall.visible=st.shot===0;hand.visible=wall.visible;apartment.visible=!macro;
-  camera.fov=st.shot===0?34:st.shot===1?38:53; camera.updateProjectionMatrix();
+  camera.fov=st.shot===0?34:st.shot===1?40:49; camera.updateProjectionMatrix();
   if(st.shot===0){
     sw.root.position.set(0,.11,0);sw.root.rotation.set(0,.0,0);
     sw.face.position.set(0,0,-.044*ease((sec-.67)/.35)*(1-ease((sec-1.36)/.38)));
     sw.card.position.set(0,0,0);sw.actuator.position.set(0,0,0);sw.shell.position.set(0,0,0);
-    hand.position.set(-.26,-.52,.91-.43*ease((sec-.25)/.72)+.28*ease((sec-1.32)/.51));
+    const press=ease((sec-.22)/.79)*(1-ease((sec-1.29)/.58));
+    hand.rotation.z=-.10+.11*press;
+    hand.position.set(-.36+.09*press,-.62+.10*press,.96-.45*press);
     camera.position.set(.66-.22*sec,-.02,4.65-.16*sec);camera.lookAt(-.04,-.05,.20);
   }else if(st.shot===1){
     const f=ease((sec-2)/1.35);
-    sw.root.position.set(-.10,0,0);sw.root.rotation.set(-.12,-.33-.21*f,.07);
-    sw.face.position.set(-.65*f,.83*f,.43*f);
+    sw.root.position.set(-.10,0,0);sw.root.rotation.set(-.10,-.28-.12*f,.035);
+    sw.face.position.set(-.49*f,.86*f,.43*f);
     sw.card.position.set(-.60*f,-.80*f,.24*f);
     sw.actuator.position.set(.69*f,.82*f,.17*f);
     sw.shell.position.set(.68*f,-.80*f,-.09*f);
@@ -166,6 +170,11 @@ function render(frame){
   }else{
     const angle=.54+.12*ease((sec-4.5)/5.5);
     camera.position.set(13*Math.sin(angle),12.2,13*Math.cos(angle));
+    for(const [id,edge] of Object.entries(edges)){
+      const path=st.active;
+      edge.active.visible=Boolean(path && st.progress>0 && (id===path[0]+path[1] || id===path[1]+path[2]));
+      edge.dash.visible=!edge.active.visible;
+    }
     camera.lookAt(0,.07,.13);
     const arrival=ease((frame-190)/7)*(1-ease((frame-272)/7));
     illuminated.emissiveIntensity=arrival*1.31;light.intensity=arrival*34;
@@ -181,6 +190,7 @@ function render(frame){
   return {shot:st.shot, lampOn:st.lampOn, route:st.active,switchId:sw.root.name,miniId:mini.name};
 }
 window.renderPilot=render;
+window.setReviewScale=scale=>r.setPixelRatio(scale);
 window.exportCatalog=async()=>{
   const group=new T.Group();const part=switchModel().root;group.add(part);
   for(const obj of [near,far,lamp]){

@@ -48,6 +48,7 @@ try{
   page.on('pageerror',error=>console.error(error.message));
   await page.goto(`http://127.0.0.1:${server.address().port}/`,{waitUntil:'load'});
   await page.waitForFunction(()=>typeof window.renderPilot==='function',{timeout:20000});
+  if(previewOnly)await page.evaluate(()=>window.setReviewScale(.4));
   if(!previewOnly){
     const catalog=Buffer.from(await page.evaluate(()=>window.exportCatalog()),'base64');
     assert.equal(catalog.toString('ascii',0,4),'glTF');
@@ -89,7 +90,8 @@ if(!previewOnly){
   const metadata=JSON.parse(await command('ffprobe',['-v','error','-count_frames','-show_entries',
     'format=duration:stream=codec_type,width,height,r_frame_rate,nb_read_frames','-of','json',target],{collect:true}));
   assert.equal(metadata.streams.length,1);
-  assert.deepEqual(metadata.streams[0],{codec_type:'video',width:1080,height:1920,r_frame_rate:'30/1',nb_read_frames:'300'});
+  const {codec_type,width,height,r_frame_rate,nb_read_frames}=metadata.streams[0];
+  assert.deepEqual({codec_type,width,height,r_frame_rate,nb_read_frames},{codec_type:'video',width:1080,height:1920,r_frame_rate:'30/1',nb_read_frames:'300'});
   assert.equal(Number(metadata.format.duration),10);
   await command('ffmpeg',['-nostdin','-v','error','-xerror','-i',target,'-f','null','-']);
   const evidence={...metadata, elapsed_seconds:Math.round((performance.now()-started)/100)/10,
