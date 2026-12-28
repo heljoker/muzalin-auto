@@ -40,6 +40,8 @@ def process(job, cfg, out, draft_id):
                 or digest(folder / 'preview.mp4') != meta['mix_hash']
                 or digest(folder / 'narration.mp3') != meta['voice_hash']):
             raise ValueError('Preview does not match this draft')
+        # Restoring a preview starts a fresh worker, which may not have FFmpeg.
+        pipeline.ensure_ffmpeg()
         shutil.move(folder / 'narration.mp3', out / 'narration.mp3')
         shutil.move(folder / 'preview.mp4', out / 'final.mp4')
         shutil.rmtree(folder)
