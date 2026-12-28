@@ -3,9 +3,6 @@ import datetime as dt
 import os
 import re
 
-from google.auth.transport.requests import AuthorizedSession
-
-import yt
 
 
 VIDEOS = 'https://www.googleapis.com/youtube/v3/videos'
@@ -35,6 +32,13 @@ def _checked_id(video_id):
         raise ValueError('Некорректный YouTube ID')
 
 
+def _session():
+    from google.auth.transport.requests import AuthorizedSession
+    import yt
+
+    return AuthorizedSession(yt._credentials(), max_refresh_attempts=0, refresh_timeout=5)
+
+
 def _status(session, video_id):
     response = session.get(VIDEOS, params={'part': 'status', 'id': video_id},
                            timeout=(5, 15), allow_redirects=False)
@@ -60,14 +64,14 @@ def _matches(status, publish_at):
 def is_scheduled(video_id, publish_at):
     _checked_id(video_id)
     publish_at = normalize_time(publish_at)
-    with AuthorizedSession(yt._credentials(), max_refresh_attempts=0, refresh_timeout=5) as session:
+    with _session() as session:
         return _matches(_status(session, video_id), publish_at)
 
 
 def schedule(video_id, publish_at, *, synthetic_disclosure):
     _checked_id(video_id)
     publish_at = normalize_time(publish_at, future=True)
-    with AuthorizedSession(yt._credentials(), max_refresh_attempts=0, refresh_timeout=5) as session:
+    with _session() as session:
         old = _status(session, video_id)
         if _matches(old, publish_at):
             return True

@@ -23,14 +23,13 @@ def load(name):
 
 class YouTubeSchedule(unittest.TestCase):
     def setUp(self):
-        deps = {name: Mock() for name in ('common llm long_form pipeline send_topics topic_task tg requests yt '
-                                          'google.auth.transport.requests').split()}
+        deps = {name: Mock() for name in ('common llm long_form pipeline send_topics topic_task tg requests yt').split()}
         self.common, self.tg, self.yt = (deps[n] for n in ('common', 'tg', 'yt'))
         self.common.NL = '\n'
         self.common.env.return_value = '42'
         self.common.persist.return_value = True
-        self.auth = deps['google.auth.transport.requests'].AuthorizedSession
-        self.session = self.auth.return_value = Mock()
+        self.session = Mock()
+        self.auth = Mock(return_value=self.session)
         self.session.__enter__ = Mock(return_value=self.session)
         self.session.__exit__ = Mock(return_value=False)
         self.session.put.return_value.status_code = 200
@@ -38,6 +37,7 @@ class YouTubeSchedule(unittest.TestCase):
             self.api = load('youtube_schedule')
             load('shot_beats')
             self.poll = load('poll')
+        self.api._session = self.auth
         self.addCleanup(self.poll._dispatch_pool.shutdown)
         env = patch.dict(os.environ, TELEGRAM_OWNER_ID='', MUZALIN_PRIVATE_ONLY='0')
         env.start()
