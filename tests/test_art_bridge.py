@@ -49,6 +49,47 @@ CFG = {'art_bridge_repo':'fixture/art','video_sources':{'brand_anime_only':True,
 
 
 class BridgeTests(unittest.TestCase):
+    def test_provider_failure_still_submits_private_plan_once_from_voice_worker(self):
+        import json
+        import os
+        from test_core import pipeline, worker
+        import semantic_motion
+        session = MemoryGitHub()
+        bridge = art_bridge.Bridge(CFG,session=session,token='fixture')
+        scene = {'narration':'The rear wheel rotates.','visual_query':''}
+        job = dict(id='job',kind='short',draft={'scenes':[scene]},topic={'title':'Wheel'})
+        words = [['The',0,.2],['rear',.3,.5],['wheel',.6,.8],['rotates.',.85,1.1]]
+        def prepared(job,cfg,out):
+            (out/'narration.mp3').write_bytes(b'fixture audio')
+            (out/'audio_manifest.json').write_text(json.dumps(dict(durs=[2],words=words)))
+            return {'audio_seconds':2}
+        def bad_reply(prompt,cfg,**kw):
+            self.assertFalse(kw['check']({'shots':[]}))
+            raise RuntimeError('provider rejected output')
+        with tempfile.TemporaryDirectory() as td, \
+             patch.dict(os.environ,WORKER_MODE='voice',WORKER_JOB_JSON=json.dumps(job),GITHUB_RUN_ID='42'), \
+             patch.object(common,'ROOT',Path(td)),patch.object(common,'load_config',return_value=CFG), \
+             patch.object(common,'apply_usage_baseline'),patch.object(common,'increment_usage'), \
+             patch.object(worker,'_copy_usage'),patch.object(pipeline,'prepare_voice',side_effect=prepared), \
+             patch.object(art_bridge,'Bridge',return_value=bridge), \
+             patch.object(semantic_motion.llm,'ask_json',side_effect=bad_reply) as ask:
+            worker.main()
+            worker.main()  # same committed request and voice content
+            result = json.loads((Path(td)/'worker-output'/'result.json').read_text())
+        self.assertTrue(result['ok'])
+        self.assertNotIn('rear wheel',json.dumps(result))
+        plan = bridge.bound_request(result['art_request'])['beats']
+        self.assertEqual((plan[0]['subject'],plan[0]['kind'],plan[0]['frames']),('rear wheel','spin',60))
+        ask.assert_called_once()
+        self.assertEqual(session.puts,1)
+
+    def test_literal_plan_does_not_animate_negated_or_ambiguous_motion(self):
+        from semantic_motion import _literal_plan
+        rows = _literal_plan(['The wheel never rotates.', 'The wheel turns off the motor.',
+                              'The rear wheel drives the motor.'])['shots']
+        self.assertEqual([r['kind'] for r in rows],['hold','hold','transfer'])
+        self.assertEqual(rows[-1]['subject'],'rear wheel')
+
     def test_private_immutable_request_repeat_and_reissue(self):
         session = MemoryGitHub()
         session.private = False
