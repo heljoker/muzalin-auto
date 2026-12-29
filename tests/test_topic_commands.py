@@ -34,3 +34,18 @@ class TopicCommands(unittest.TestCase):
         self.p.tg.call.side_effect = TimeoutError
         self.p._progress(self.job, 'third')
         self.p.tg.send.assert_called_once()
+
+
+class TopicSelectionValidation(unittest.TestCase):
+    def test_returns_five_after_semantic_filter_with_lightweight_calls(self):
+        with patch.object(send_topics, '_gather_news', return_value=[]), \
+             patch.object(send_topics, '_gather_trends', return_value='fixture'), \
+             patch.object(send_topics.llm, 'ask_json') as ask:
+            first = [dict(title=t, angle='How it works', visual_idea='A diagram') for t in
+                     ('Optical mouse', 'Steam turbine', 'Fiber laser', 'Solar inverter', 'Vacuum gauge')]
+            second = [dict(title=t, angle='How it works', visual_idea='A diagram') for t in
+                      ('Touch sensor', 'Servo motor', 'Air compressor', 'SSD storage', 'Cooling fan')]
+            ask.side_effect = [first, {'duplicates': [4]}, second, {'duplicates': []}]
+            topics = send_topics.collect_topics('short', {'channel_name': 'test', 'niche': 'tech'}, [])
+            self.assertEqual([t['title'] for t in topics], [t['title'] for t in first[:4]] + ['Touch sensor'])
+            self.assertTrue(all(call.kwargs['lightweight'] for call in ask.call_args_list))

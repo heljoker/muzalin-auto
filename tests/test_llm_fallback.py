@@ -437,3 +437,28 @@ class PinnedReserveTests(unittest.TestCase):
                          ['nvidia/nemotron-3.5-super-vl:free',
                           'nvidia/nemotron-3.5-lightning:free',
                           'nvidia/nemotron-3.5-lightning:free'])
+
+
+class LightweightTopicTests(unittest.TestCase):
+    def test_reasoning_exhaustion_retries_once_without_changing_free_route(self):
+        exhausted = Mock(status_code=200)
+        exhausted.json.return_value = {
+            'choices': [{'message': {'content': ''}, 'finish_reason': 'length'}],
+            'usage': {'completion_tokens': 1000, 'completion_tokens_details': {'reasoning_tokens': 1000}},
+        }
+        success = Mock(status_code=200)
+        success.json.return_value = {'choices': [{'message': {'content': '{"duplicates":[4]}'}}]}
+        for model in llm.OPENROUTER_MODELS:
+            with self.subTest(model=model), patch.object(llm, '_spend'), \
+                 patch.object(llm, '_record_token_usage'), \
+                 patch.object(llm._session, 'post', side_effect=[exhausted, success]) as post:
+                route = {'name': 'openrouter', 'key': 'fixture', 'base': llm.OPENROUTER_BASE,
+                         '_topic_retry': []}
+                self.assertEqual(llm._try_model(route, model, 'check duplicates', 0, 1000, None),
+                                 {'duplicates': [4]})
+                bodies = [call.kwargs['json'] for call in post.call_args_list]
+                self.assertEqual([body['max_tokens'] for body in bodies], [1000, 2000])
+                for body in bodies:
+                    self.assertEqual(body['reasoning'], {'effort': 'none'})
+                    self.assertEqual(body['chat_template_kwargs'], {'enable_thinking': False})
+                    self.assertEqual(body['provider']['max_price'], {'prompt': 0, 'completion': 0, 'request': 0})
