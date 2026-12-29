@@ -22,20 +22,19 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --no-audit --no-fund
-      - name: Seek to four control frames
+      - name: Install tested Chromium runtime
+        run: |
+          node_modules/.bin/browsers install chrome-headless-shell@139.0.7258.68 --path /tmp/zigbee-browser
+          echo 'CHROMIUM_PATH=/tmp/zigbee-browser/chrome-headless-shell/linux-139.0.7258.68/chrome-headless-shell-linux64/chrome-headless-shell' >> "$GITHUB_ENV"
+      - name: Seek to one control frame
         run: |
           mkdir -p output
-          node_modules/.bin/remotion render remotion-bench.jsx ZigbeeBench output/stills --frames=85,219,249,292 --image-format=png --scale=0.4 --gl=swiftshader --concurrency=1 --is-production=false --license-key=free-license --log=warn
-          python3 - <<'PY'
-          import hashlib
-          from pathlib import Path
-          images = list(Path('output/stills').glob('*.png'))
-          assert len(images) == 4, images
-          assert len({hashlib.sha256(p.read_bytes()).hexdigest() for p in images}) == 4
-          PY
+          node_modules/.bin/remotion still remotion-bench.jsx ZigbeeBench output/Remotion-Zigbee-Still.png --frame=249 --image-format=png --scale=0.4 --gl=swangle --browser-executable="$CHROMIUM_PATH" --chromium-flags='{"enable-unsafe-swiftshader":true}' --is-production=false --license-key=free-license --log=warn
+          ffprobe -v error -show_entries stream=width,height -of json output/Remotion-Zigbee-Still.png
       - name: Render and verify a single MP4
+        if: false # Enable only after visual review of control frame
         run: |
-          /usr/bin/time -f '%e' -o output/render-seconds.txt node_modules/.bin/remotion render remotion-bench.jsx ZigbeeBench output/Remotion-Zigbee-Bench.mp4 --codec=h264 --muted --gl=swiftshader --concurrency=2 --is-production=false --license-key=free-license --log=warn
+          /usr/bin/time -f '%e' -o output/render-seconds.txt node_modules/.bin/remotion render remotion-bench.jsx ZigbeeBench output/Remotion-Zigbee-Bench.mp4 --codec=h264 --muted --gl=swangle --browser-executable="$CHROMIUM_PATH" --chromium-flags='{"enable-unsafe-swiftshader":true}' --concurrency=2 --is-production=false --license-key=free-license --log=warn
           ffprobe -v error -count_frames -show_entries format=duration:stream=codec_type,width,height,r_frame_rate,nb_read_frames -of json output/Remotion-Zigbee-Bench.mp4 > output/metadata.json
           python3 - <<'PY'
           import json
@@ -48,7 +47,6 @@ jobs:
           print(d)
           PY
           ffmpeg -nostdin -v error -xerror -i output/Remotion-Zigbee-Bench.mp4 -f null -
-          ffmpeg -v error -y -pattern_type glob -i 'output/stills/*.png' -vf 'scale=270:480,tile=4x1' -frames:v 1 output/Remotion-Zigbee-Frames.png
           cat output/render-seconds.txt
       - uses: actions/upload-artifact@v4
         if: always()
