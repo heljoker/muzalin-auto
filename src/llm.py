@@ -45,6 +45,10 @@ class _Stop(Exception):
     pass
 
 
+class DraftRejected(RuntimeError):
+    """A draft response was received but cannot be approved."""
+
+
 class _InvalidOutput(Exception):
     """A model returned parseable output that failed a content/structure check."""
 
@@ -247,6 +251,7 @@ def _upstream_rate_limited(response):
 def _try_model(p, model, prompt, temperature, max_tokens, check):
     pinned_reserve = p['name'] == 'openrouter' and model in OPENROUTER_MODELS
     token_key = 'max_tokens'
+    capture_draft = p.get('_draft_capture')
     topic_retry = p.get('_topic_retry')
     lightweight = topic_retry is not None
     reasoning_effort = p['name'] != 'openrouter'
@@ -345,6 +350,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
             continue
         if code != 200:
             raise _Skip('HTTP %d: %s' % (code, r.text[:150]))
+        content = ''
         try:
             response_data = r.json()
             choice = (response_data.get('choices') or [{}])[0]
@@ -353,6 +359,8 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
             if api_error:
                 raise ValueError('ошибка API: ' + str(api_error)[:180])
             content = _content(response_data)
+            if capture_draft and content.strip():
+                capture_draft(content)
             finish = choice.get('finish_reason') or 'unknown'
             usage = response_data.get('usage') or {}
             completion = usage.get('completion_tokens_details') or {}
@@ -361,6 +369,8 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
                 finish, completion.get('reasoning_tokens', 'unknown'),
                 response_data.get('id', 'unknown'))
             if finish == 'length':
+                if capture_draft and content.strip():
+                    raise DraftRejected('Ответ обрезан лимитом длины. Сократите формулировки.')
                 if lightweight:
                     if max_tokens < 2000 and not topic_retry:
                         topic_retry.append(True)
@@ -370,7 +380,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
                 if not content.strip():
                     can_disable_reasoning = (reasoning_effort or
                                              (p['name'] == 'requesty' and thinking_enabled))
-                    if can_disable_reasoning and not reasoning_fallback_used:
+                    if not capture_draft and can_disable_reasoning and not reasoning_fallback_used:
                         reasoning_effort = False
                         thinking_enabled = False
                         reasoning_fallback_used = True
@@ -399,6 +409,8 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
             return data
         except _InvalidOutput as e:
             reason = str(e)[:700]
+            if capture_draft and content.strip():
+                raise DraftRejected(reason) from None
             if lightweight:
                 raise _Skip('ответ не прошёл проверку структуры')
             if not repair_used:
@@ -418,9 +430,11 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
                     (p['name'], model, reason))
                 continue
             raise _Skip('валидация не пройдена после исправления: ' + reason)
-        except _Skip:
+        except (_Skip, DraftRejected):
             raise
         except Exception as e:
+            if capture_draft and content.strip():
+                raise DraftRejected('Не удалось проверить структуру черновика. Верните полный JSON.') from None
             # Unexpected transport/decoder failures may still get one direct-mode retry.
             can_retry_direct = (not lightweight and not reasoning_fallback_used and
                                 (reasoning_effort or
@@ -469,14 +483,22 @@ def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None, *, light
     if not providers:
         raise RuntimeError('Нет доступного разрешённого маршрута ИИ. Отложите генерацию.')
     errors = []
+    capture_draft = cfg.get('_draft_capture')
+    if capture_draft and cfg.get('_draft_feedback'):
+        prompt += NL + NL + 'Correct the previous draft failure: ' + cfg['_draft_feedback']
     topic_retry = []
     for p in providers:
         if p['name'] in _dead or _blocked.get(p['name'], 0) > time.time():
             errors.append(p['name'] + ': маршрут временно недоступен')
             continue
         try:
-            return _ask_provider(dict(p, _topic_retry=topic_retry) if lightweight else p,
-                                 prompt, temperature, max_tokens, check)
+            if lightweight:
+                p = dict(p, _topic_retry=topic_retry)
+            if capture_draft:
+                p = dict(p, _draft_capture=capture_draft)
+            return _ask_provider(p, prompt, temperature, max_tokens, check)
+        except DraftRejected:
+            raise
         except Exception as e:
             errors.append(p['name'] + ': ' + str(e)[:200])
             log('ИИ: провайдер', p['name'], 'не помог:', errors[-1])

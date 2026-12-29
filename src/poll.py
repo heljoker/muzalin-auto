@@ -69,10 +69,16 @@ def _send_script(job):
     from pathlib import Path
     path = common.WORK / ('script-' + job['id'] + '.txt')
     path.parent.mkdir(exist_ok=True)
-    path.write_text(_script_text(job), encoding='utf-8')
+    manual = job.get('manual_script')
+    path.write_text(manual or _script_text(job), encoding='utf-8')
     buttons = [[{'text': 'Согласовано', 'callback_data': 'approve_script:' + job['id'] + ':' + str(job.get('script_revision', 1))}],
                [{'text': 'Редакция', 'callback_data': 'edit_script:' + job['id'] + ':' + str(job.get('script_revision', 1))}]]
     try:
+        if manual:
+            tg.send_document(path, 'Последний черновик для ручной проверки')
+            tg.send('Черновик не прошёл проверку: ' + job['manual_script_error'] +
+                    NL + 'Нажмите «Редакция» и пришлите исправленный полный текст.', buttons[1:])
+            return
         tg.send_document(path, 'Сценарий для согласования (версия %d): %s' %
                          (job.get('script_revision', 1), job.get('draft', {}).get('title', job['topic']['title'])))
         tg.send('Проверьте полный сценарий. Для продолжения нажмите «Согласовано». Для изменений нажмите «Редакция» и пришлите исправленный полный текст отдельным сообщением. До согласования генерация не продолжится.', buttons)
@@ -526,13 +532,20 @@ def _worker_finished(state):
         if mode == 'draft':
             common.increment_usage('drafts_generated')
             job.update(result['job'])
+            if result['job'].get('manual_script'):
+                for key in ('draft', 'voice_artifact_run_id', 'approve_mix', 'mix_run', 'claims_for'):
+                    job.pop(key, None)
+            else:
+                job.pop('manual_script', None)
+                job.pop('manual_script_error', None)
             job['status'] = 'await_script_approval'
             job['script_revision'] = int(job.get('script_revision', 0)) + 1
             job.pop('error', None)
             state['worker'] = None
             save_state(state)
             common.persist('script: generated')
-            _progress(job, 'Сценарий готов. Жду согласования.')
+            _progress(job, 'Черновик требует редакции.' if job.get('manual_script')
+                      else 'Сценарий готов. Жду согласования.')
             _send_script(job)
             shutil.rmtree(folder, ignore_errors=True)
         elif mode == 'voice':
@@ -651,6 +664,7 @@ def _accept_edit(text, cfg, state, job):
         tg.send('Редакция должна содержать от 1 до 30 000 символов. Сократите текст и отправьте его заново.')
         return
     previous = json.loads(json.dumps(job.get('draft') or {}, ensure_ascii=False))
+    manual = {key: job[key] for key in ('manual_script', 'manual_script_error') if key in job}
     try:
         if job.get('kind') == 'long':
             long_form.apply_edited_draft(job, cfg, text)
@@ -658,6 +672,8 @@ def _accept_edit(text, cfg, state, job):
             pipeline.apply_edited_draft(job, cfg, text)
         job['script_revision'] = int(job.get('script_revision', 1)) + 1
         job.pop('edit_parts', None)
+        job.pop('manual_script', None)
+        job.pop('manual_script_error', None)
         job['status'] = 'await_script_approval'
         job['updated'] = time.time()
         save_state(state)
@@ -665,6 +681,7 @@ def _accept_edit(text, cfg, state, job):
         _send_script(job)
     except Exception:
         job['draft'] = previous
+        job.update(manual)
         job['edit_parts'] = []
         job['status'] = 'await_script_edit'
         save_state(state)
@@ -970,6 +987,9 @@ def on_callback(cb, cfg, state):
             return
         _accept_edit(text, cfg, state, job)
     elif act == 'approve_script' and job.get('status') == 'await_script_approval':
+        if job.get('manual_script'):
+            tg.send('Сначала исправьте черновик через «Редакция» и пройдите проверку сценария.')
+            return
         if job.get('hook_edit_revision') == job.get('script_revision', 1):
             tg.send('Сначала отредактируйте сценарий, чтобы исправить время второго хука.')
             return
@@ -1331,6 +1351,9 @@ def _edit_scene(job, text, cfg, state):
     parts = text.split(maxsplit=2)
     if not job or job.get('status') != 'await_script_approval' or state.get('worker'):
         tg.send('Редакция доступна только до согласования сценария.')
+        return
+    if job.get('manual_script'):
+        tg.send('Для этого черновика нужна редакция полного текста через кнопку «Редакция».')
         return
     draft = json.loads(json.dumps(job['draft']))
     scenes = editorial.scenes(draft)
