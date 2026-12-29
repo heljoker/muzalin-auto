@@ -10,15 +10,15 @@ r.toneMapping=T.ACESFilmicToneMapping; r.toneMappingExposure=1.06;
 document.body.append(r.domElement);
 const scene=new T.Scene(); scene.background=new T.Color('#111b2c');
 const camera=new T.PerspectiveCamera(31,W/H,.08,100);
-scene.add(new T.HemisphereLight('#e8f4ff','#8e8072',2.38));
-const key=new T.DirectionalLight('#fff0d9',2.45);
-key.position.set(-3,8,6); key.castShadow=true; key.shadow.mapSize.set(1536,1536);
+scene.add(new T.HemisphereLight('#e8f4ff','#70665e',1.72));
+const key=new T.DirectionalLight('#fff0dc',2.10);
+key.position.set(-4,6,6); key.castShadow=true; key.shadow.mapSize.set(1536,1536);
 Object.assign(key.shadow.camera,{left:-8,right:8,top:9,bottom:-9,near:.1,far:26});
 key.shadow.bias=-.0005; key.shadow.normalBias=.012; scene.add(key);
-const rim=new T.DirectionalLight('#90caff',1.35); rim.position.set(-4,3,-6); scene.add(rim);
+const rim=new T.DirectionalLight('#b9d8ff',1.1); rim.position.set(-4,3,-6); scene.add(rim);
 const mat=(color,roughness=.52,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
-const cream=mat('#eee6d9',.57), trim=mat('#b8a593'), pcb=mat('#136657'), gold=mat('#caa457',.31,.68);
-const metal=mat('#c9cccf',.31,.7), dark=mat('#263449'), socket=mat('#e6edf3');
+const cream=mat('#e7dfd3',.68), trim=mat('#938472',.75), pcb=mat('#136657'), gold=mat('#caa457',.31,.68);
+const metal=mat('#c9cccf',.31,.7), dark=mat('#263449'), socket=mat('#dee1da',.68);
 const shade=mat('#f4e4c3',.67), copper=mat('#c19358',.32,.62);
 const cyan=new T.MeshBasicMaterial({color:'#80efff'}), coral=new T.MeshBasicMaterial({color:'#ff836d'});
 const faint=new T.MeshBasicMaterial({color:'#477b91'}), glass=mat('#567f9e',.21,.22);
@@ -60,10 +60,10 @@ function switchModel(){
   for(let i=1;i<trace.length;i++){
     const [x,y]=trace[i-1],[a,b]=trace[i];rod(card,v(x,y,.134),v(a,b,.134),.012,gold);
   }
-  box(actuator,1.035,1.37,.085,cream,0,0,.285,.09);
-  box(actuator,.776,1.12,.012,trim,0,0,.332,.06);
+  box(actuator,1.105,1.43,.16,cream,0,0,.241,.072);
+  box(actuator,.830,1.19,.018,dark,0,0,.325,.058);
   for(const x of [-.40,.40])for(const y of [-.50,.50]) {
-    box(actuator,.10,.14,.10,cream,x,y,.29);
+    box(actuator,.10,.14,.10,cream,x,y,.237);
     const boss=cyl(shell,.055,.063,.12,cream,x,y,-.003);
     boss.rotation.x=Math.PI/2;
     const recess=cyl(shell,.025,.025,.008,trim,x,y,.060);
@@ -73,9 +73,10 @@ function switchModel(){
   for(let i=0;i<6;i++) {
     box(card,.048,.027,.021,i%3===0?trim:dark,.21+i%2*.09,-.07+Math.floor(i/2)*.12,.141);
   }
-  box(face,.73,1.075,.09,cream,0,0,.356,.075);
-  box(face,.09,.024,.006,cyan,0,.35,.403,.006);
-  return {root,shell,card,actuator,face};
+  box(face,.790,1.140,.126,cream,0,0,.378,.061);
+  box(face,.060,.018,.007,dark,0,.36,.444,.008);
+  const led=box(face,.044,.008,.008,faint,0,.36,.450,.005);
+  return {root,shell,card,actuator,face,led};
 }
 const sw=switchModel(), apartment=new T.Group(), wall=new T.Group();
 scene.add(sw.root,wall,apartment);
@@ -129,23 +130,52 @@ for(const [o,x,y,z] of [[near,.65,.15,-.2],[far,1.72,.69,2.75]]){
   for(let i=0;i<4;i++)box(o,.019,.012,.10,trim,-.10+i*.067,.136,-.05,.005);
   indicators.set(o,box(o,.17,.017,.047,cyan,0,.06,.202,.009));
 }
+const shadowCanvas=document.createElement('canvas');
+shadowCanvas.width=shadowCanvas.height=64;
+const shadowBrush=shadowCanvas.getContext('2d');
+const shadeFalloff=shadowBrush.createRadialGradient(32,32,3,32,32,32);
+shadeFalloff.addColorStop(0,'rgba(28,21,19,0.47)');
+shadeFalloff.addColorStop(.48,'rgba(28,21,19,0.23)');
+shadeFalloff.addColorStop(1,'rgba(28,21,19,0)');
+shadowBrush.fillStyle=shadeFalloff;
+shadowBrush.fillRect(0,0,64,64);
+const contactMaterial=new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false});
+function contact(parent,width,height,x,y,z,onFloor=false){
+  const shadow=new T.Mesh(new T.PlaneGeometry(width,height),contactMaterial);
+  shadow.position.set(x,y,z);
+  if(onFloor) shadow.rotation.x=-Math.PI/2;
+  parent.add(shadow);
+}
+contact(wall,1.64,2.03,.24,.04,-.158);
 const lamp=identity(new T.Group(),'lamp');lamp.position.set(1.82,0,-2.88);apartment.add(lamp);
-cyl(lamp,.27,.30,.077,copper,0,.05,0);
+contact(lamp,1.36,1.12,0,.014,.05,true);
+cyl(lamp,.29,.30,.038,dark,0,.028,0);
+cyl(lamp,.268,.296,.059,copper,0,.069,0);
+cyl(lamp,.055,.089,.13,copper,0,.13,0);
+const receiver=box(lamp,.30,.13,.17,dark,.147,.153,.174,.040);
+receiver.rotation.y=.19;
+const receiverLight=new T.MeshStandardMaterial({color:'#2f5860',emissive:'#51e6ff',emissiveIntensity:0,roughness:.55});
+box(lamp,.122,.028,.011,receiverLight,.150,.174,.262,.010);
 cyl(lamp,.035,.045,1.19,copper,0,.67,0);
 const illuminated=shade.clone();illuminated.emissive=new T.Color('#ffb65d');illuminated.emissiveIntensity=0;
-cyl(lamp,.275,.477,.47,illuminated,0,1.49,0);
-cyl(lamp,.475,.475,.025,cream,0,1.255,0);
+mesh(lamp,new T.CylinderGeometry(.269,.465,.49,64,1,true),illuminated,0,1.49,0);
+illuminated.side=T.DoubleSide;
+const shadeLip=new T.TorusGeometry(.461,.013,10,64);
+mesh(lamp,shadeLip,cream,0,1.246,0).rotation.x=Math.PI/2;
+const diffuser=shade.clone();
+cyl(lamp,.443,.443,.018,diffuser,0,1.268,0);
 const light=new T.PointLight('#ffc478',0,5,2);light.position.set(0,1.30,0);lamp.add(light);
-const nodes={switch:v(-2.35,1.22,.31),near:v(.65,.4,-.2),far:v(1.72,.96,2.75),lamp:v(1.82,1.39,-2.88)};
+const nodes={switch:v(-2.35,1.22,.31),near:v(.65,.4,-.2),far:v(1.72,.96,2.75),lamp:v(1.970,.174,-2.608)};
 function curve(a,b,lift=.53){
   return new T.QuadraticBezierCurve3(a,a.clone().lerp(b,.5).add(v(0,lift,0)),b);
 }
 const edges={};
 for(const [a,b] of [['switch','near'],['near','lamp'],['switch','far'],['far','lamp']]){
-  const c=curve(nodes[a],nodes[b]), dash=new T.Group();
+  const c=curve(nodes[a],nodes[b],b==='lamp'?.91:.53), dash=new T.Group();
   for(let i=0;i<18;i+=2)rod(dash,c.getPoint(i/18),c.getPoint((i+1)/18),.020,faint);
   const active=mesh(apartment,new T.TubeGeometry(c,40,.040,8,false),cyan);
   active.castShadow=false;active.receiveShadow=false;
+  dash.traverse(o=>{o.castShadow=false;o.receiveShadow=false});
   apartment.add(dash);edges[a+b]={curve:c,dash,active};
 }
 const pulses=Array.from({length:11},(_,i)=>ball(apartment,.11-i*.006,cyan));
@@ -159,6 +189,7 @@ function sample(path,p){
 const ease=x=>{x=T.MathUtils.clamp(x,0,1);return x*x*(3-2*x)};
 function render(frame){
   const st=storyboard(frame), sec=frame/30, macro=st.shot<2;
+  key.castShadow=!macro;
   sw.root.visible=macro;wall.visible=st.shot===0;apartment.visible=!macro;
   camera.fov=st.shot===0?32:st.shot===1?36:frame>=265?34:46; camera.updateProjectionMatrix();
   if(st.shot===0){
@@ -166,8 +197,9 @@ function render(frame){
     sw.face.position.set(0,0,-.018*ease((sec-.67)/.35)*(1-ease((sec-1.36)/.38)));
     sw.card.position.set(0,0,0);sw.actuator.position.set(0,0,0);sw.shell.position.set(0,0,0);
     const press=ease((sec-.67)/.21)*(1-ease((sec-1.36)/.38));
-    sw.face.rotation.x=.026*press;
-    camera.position.set(-1.5+.38*sec,.42-.25*sec,4.23-.13*sec);
+    sw.face.rotation.x=.076*press;
+    sw.led.material=press>.72?cyan:faint;
+    camera.position.set(-1.95+.28*sec,.75-.21*sec,4.39-.13*sec);
     camera.lookAt(.17,.11,.22);
   }else if(st.shot===1){
     const f=ease((sec-2)/1.02);
@@ -181,8 +213,8 @@ function render(frame){
   }else{
     const angle=st.shot===2?.17+.095*ease((sec-4.5)/2.5):.29-.11*ease((sec-7)/2.2);
     if(frame>=265){
-      camera.position.set(4.96-(sec-8.833)*.37,2.1,-.16-(sec-8.833)*.36);
-      camera.lookAt(1.85,.86,-2.88);
+      camera.position.set(3.88-(sec-8.833)*.21,2.08,.45-(sec-8.833)*.23);
+      camera.lookAt(1.92,.90,-2.78);
     }else{
       camera.position.set(13.2*Math.sin(angle),12.2,13.2*Math.cos(angle));
       camera.lookAt(0,.35,.13);
@@ -195,8 +227,12 @@ function render(frame){
       edge.active.geometry.setDrawRange(0,Math.ceil(drawn*40)*8*6);
       edge.dash.visible=drawn<1 && !(st.broken && id.includes('near'));
     }
-    const arrival=1-ease((frame-190)/6)+ease((frame-272)/7);
-    illuminated.emissiveIntensity=arrival*1.31;light.intensity=arrival*34;
+    const delivered=st.active && st.progress>=1;
+    const response=st.broken?ease((frame-272)/7):1-ease((frame-190)/6);
+    illuminated.emissiveIntensity=response*.86;
+    diffuser.emissive.set('#ffb65d');diffuser.emissiveIntensity=response*1.35;
+    light.intensity=response*19;
+    receiverLight.emissiveIntensity=delivered?.86:0;
     indicators.get(near).material=st.broken?coral:cyan;
     fault.visible=st.broken && frame<265;
     for(let i=0;i<pulses.length;i++){

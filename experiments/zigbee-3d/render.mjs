@@ -10,8 +10,10 @@ import { route, storyboard, cuts } from './storyboard.mjs';
 
 const root=dirname(fileURLToPath(import.meta.url));
 const output=resolve(process.env.PILOT_OUTPUT||'output');
-const proofFrames=[18,30,114,173,201,219,254,268,292];
-const previewOnly=process.argv.includes('--preview-frames');
+const artStills=process.argv.includes('--art-stills');
+const proofFrames=artStills?[29,267,294]:[18,30,114,173,201,219,254,268,292];
+const previewOnly=artStills||process.argv.includes('--preview-frames');
+const extension=artStills?'png':'jpg';
 const frameNumbers=previewOnly?proofFrames:Array.from({length:300},(_,i)=>i);
 assert.deepEqual(route(),['switch','near','lamp']);
 assert.deepEqual(route(['near']),['switch','far','lamp']);
@@ -63,15 +65,15 @@ try{
     encoder.stdin.on('error',e=>console.error(e.message));
   }
   for(const frame of frameNumbers){
-    const {state,jpeg}=await page.evaluate(frame=>{
+    const {state,jpeg}=await page.evaluate((frame,artStills)=>{
       const state=window.renderPilot(frame);
-      return {state,jpeg:document.querySelector('canvas').toDataURL('image/jpeg',.94).split(',')[1]};
-    },frame);
+      return {state,jpeg:document.querySelector('canvas').toDataURL(artStills?'image/png':'image/jpeg',.94).split(',')[1]};
+    },frame,artStills);
     assert.deepEqual(state.route,storyboard(frame).active);
     assert.equal(state.lampOn,storyboard(frame).lampOn);
     assert.equal(state.switchId,state.miniId);
     const bytes=Buffer.from(jpeg,'base64');assert(bytes.length>8000,'empty frame');
-    if(proofFrames.includes(frame))await writeFile(resolve(output,`still-${String(frame).padStart(3,'0')}.jpg`),bytes);
+    if(proofFrames.includes(frame))await writeFile(resolve(output,`still-${String(frame).padStart(3,'0')}.${extension}`),bytes);
     if(encoder&&!encoder.stdin.write(bytes))await Promise.race([once(encoder.stdin,'drain'),
       encoderDone.then(()=>{throw new Error('Encoder closed');})]);
   }
@@ -84,8 +86,8 @@ try{
   if(browser)await browser.close();
   server.close();
 }
-await command('ffmpeg',['-nostdin','-v','error','-y','-pattern_type','glob','-i',resolve(output,'still-*.jpg'),
-    '-vf','scale=270:480,tile=3x3','-frames:v','1',resolve(output,'Zigbee-3D-Pilot-Frames.png')]);
+await command('ffmpeg',['-nostdin','-v','error','-y','-pattern_type','glob','-i',resolve(output,`still-*.${extension}`),
+    '-vf',artStills?'scale=360:640,tile=3x1':'scale=270:480,tile=3x3','-frames:v','1',resolve(output,'Zigbee-3D-Pilot-Frames.png')]);
 if(!previewOnly){
   const metadata=JSON.parse(await command('ffprobe',['-v','error','-count_frames','-show_entries',
     'format=duration:stream=codec_type,width,height,r_frame_rate,nb_read_frames','-of','json',target],{collect:true}));

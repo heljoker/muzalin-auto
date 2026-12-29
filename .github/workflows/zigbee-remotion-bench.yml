@@ -35,29 +35,29 @@ jobs:
       - name: Seek to one control frame
         run: |
           mkdir -p output
-          node_modules/.bin/remotion still remotion-bench.jsx ZigbeeBench output/Remotion-Zigbee-Still.png --frame=249 --image-format=png --scale=0.4 --gl=swangle --browser-executable="$CHROMIUM_PATH" --chromium-flags='{"enable-unsafe-swiftshader":true}' --is-production=false --license-key=free-license --log=warn
+          node_modules/.bin/remotion still remotion-bench.jsx ZigbeeArtDemo output/Remotion-Zigbee-Still.png --frame=111 --image-format=png --scale=0.4 --gl=swangle --browser-executable="$CHROMIUM_PATH" --chromium-flags='{"enable-unsafe-swiftshader":true}' --is-production=false --license-key=free-license --log=warn
           ffprobe -v error -show_entries stream=width,height -of json output/Remotion-Zigbee-Still.png
       - name: Render and verify a single MP4
         if: success()
         run: |
-          /usr/bin/time -f '%e' -o output/render-seconds.txt node_modules/.bin/remotion render remotion-bench.jsx ZigbeeBench output/Remotion-Zigbee-Bench.mp4 --codec=h264 --muted --gl=swangle --browser-executable="$CHROMIUM_PATH" --chromium-flags='{"enable-unsafe-swiftshader":true}' --concurrency=2 --is-production=false --license-key=free-license --log=warn
-          ffprobe -v error -count_frames -show_entries format=duration:stream=codec_type,width,height,r_frame_rate,nb_read_frames -of json output/Remotion-Zigbee-Bench.mp4 > output/metadata.json
+          /usr/bin/time -f '%e' -o output/render-seconds.txt node_modules/.bin/remotion render remotion-bench.jsx ZigbeeArtDemo output/Remotion-Zigbee-Art-Demo.mp4 --codec=h264 --muted --gl=swangle --browser-executable="$CHROMIUM_PATH" --chromium-flags='{"enable-unsafe-swiftshader":true}' --concurrency=2 --is-production=false --license-key=free-license --log=warn
+          ffprobe -v error -count_frames -show_entries format=duration:stream=codec_type,width,height,r_frame_rate,nb_read_frames -of json output/Remotion-Zigbee-Art-Demo.mp4 > output/metadata.json
           python3 - <<'PY'
           import json
           from pathlib import Path
           d = json.loads(Path('output/metadata.json').read_text())
           assert len(d['streams']) == 1
           v = d['streams'][0]
-          assert [v[k] for k in ('codec_type','width','height','r_frame_rate','nb_read_frames')] == ['video',1080,1920,'30/1','300']
-          assert float(d['format']['duration']) == 10
+          assert [v[k] for k in ('codec_type','width','height','r_frame_rate','nb_read_frames')] == ['video',1080,1920,'30/1','144']
+          assert float(d['format']['duration']) == 4.8
           print(d)
           PY
-          ffmpeg -nostdin -v error -xerror -i output/Remotion-Zigbee-Bench.mp4 -f null -
-          ffmpeg -nostdin -v error -i output/Remotion-Zigbee-Bench.mp4 -vf "select='eq(n,18)+eq(n,30)+eq(n,114)+eq(n,173)+eq(n,201)+eq(n,219)+eq(n,254)+eq(n,268)+eq(n,292)',scale=270:480,tile=3x3" -frames:v 1 output/Remotion-Zigbee-Frames.png
+          ffmpeg -nostdin -v error -xerror -i output/Remotion-Zigbee-Art-Demo.mp4 -f null -
+          ffmpeg -nostdin -v error -i output/Remotion-Zigbee-Art-Demo.mp4 -vf "select='eq(n,29)+eq(n,70)+eq(n,108)+eq(n,138)',scale=270:480,tile=4x1" -frames:v 1 output/Remotion-Zigbee-Frames.png
           cat output/render-seconds.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Remotion-Zigbee-Bench
+          name: Remotion-Zigbee-Art-Demo
           path: experiments/zigbee-3d/output/
           retention-days: 3
