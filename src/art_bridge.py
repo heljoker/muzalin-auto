@@ -39,6 +39,14 @@ def file_digest(path):
         return hash_file(stream, 'sha256').hexdigest()
 
 
+def cancellation(job_id, draft):
+    return {'version': 1, 'job_id': job_id, 'draft_id': draft, 'status': 'cancelled'}
+
+
+def cancellation_path(marker):
+    return '/contents/cancellations/' + digest(marker) + '/cancel.json'
+
+
 def enabled(cfg):
     visual = cfg.get('video_sources') or {}
     return (cfg.get('art_bridge_repo') is not None and isinstance(visual, dict)
@@ -109,7 +117,24 @@ class Bridge:
     def request(self, key):
         return self._json(self._path(key, 'request.json'), limit=CONTROL_BYTES, raw=True, missing=True)
 
+    def cancelled(self, ref):
+        marker = cancellation(ref['job_id'], ref['draft_id'])
+        recorded = self._json(cancellation_path(marker), limit=CONTROL_BYTES, raw=True, missing=True)
+        if recorded is not None and recorded != marker:
+            raise BridgeError('Некорректная запись отмены')
+        return recorded is not None
+
+    def cancel(self, marker):
+        path = cancellation_path(marker)
+        if not self.cancelled(marker):
+            self._call(path, CONTROL_BYTES, method='PUT', payload={
+                'message': 'Cancel art request', 'content': base64.b64encode(canonical(marker)).decode()})
+        if not self.cancelled(marker):
+            raise BridgeError('Отмена иллюстраций не подтверждена')
+
     def publish(self, binding, prepare):
+        if self.cancelled(binding):
+            raise BridgeError('Запрос иллюстраций отменён')
         key = digest(binding)
         request = self.request(key)
         if request is None:
@@ -134,6 +159,8 @@ class Bridge:
         return request
 
     def status(self, ref, epoch=0):
+        if self.cancelled(ref):
+            return ref, None
         if epoch:
             previous = self.bound_request(ref)
             binding = dict(previous['binding'], epoch=epoch)
@@ -149,6 +176,8 @@ class Bridge:
         return ref, {k: receipt[k] for k in ('commit','catalog_sha256','request_digest')}
 
     def materialize(self, ref, receipt, root, voice, timing, orientation):
+        if self.cancelled(ref):
+            raise BridgeError('Запрос иллюстраций отменён')
         request = self.bound_request(ref)
         bound = request['binding']
         commit = receipt.get('commit')

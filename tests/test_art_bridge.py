@@ -96,40 +96,49 @@ class BridgeTests(unittest.TestCase):
                 bridge.materialize(ref,receipt,root,'b'*64,'c'*64,'portrait')
             self.assertFalse(list(root.iterdir()))
 
-    def test_voice_wait_stop_and_restart_ignore_late_receipt(self):
-        job = dict(id='job',kind='short',draft={'scenes':[]},topic={'title':'Fixture'},status='worker_voice')
+    def test_stop_resets_queue_and_durably_retries_cancellation(self):
+        job = dict(id='job',kind='short',draft={'scenes':[]},topic={'title':'Fixture'},status='await_art')
         ref = dict(job_id='job',draft_id=art_bridge.draft_id(job),voice_run_id=21,key='a'*64,digest='b'*64)
-        state = {'current':job,'worker':{'job_id':'job','run_id':21,'mode':'voice'},'queue':[{'id':'next'}]}
-        voice = dict(ok=True,job_id='job',mode='voice',art_request=ref,audio={'audio_seconds':2})
+        job.update(art_request=ref,voice_artifact_run_id=21)
+        state = {'current':job,'queue':[{'id':'next'}]}
+        late, failed, delivered = Future(), Future(), Future()
         pool = Mock()
-        old = Future()
-        refreshed = Future()
-        refreshed.set_result((dict(ref,key='c'*64,digest='d'*64),None))
-        ready = Future()
-        pool.submit.side_effect = [old, refreshed, ready]
-        with tempfile.TemporaryDirectory() as tmp, patch.object(common,'worker_status',return_value=('completed','success')), \
-             patch.object(common,'download_worker_artifact',return_value=(voice,Path(tmp))), \
-             patch.object(common,'merge_worker_usage'), patch.object(common,'increment_usage'), \
-             patch.object(common,'persist',return_value=True), patch.object(poll,'save_state'), \
-             patch.object(poll,'load_config',return_value=CFG), patch.object(poll.tg,'send'), \
-             patch.object(poll,'_start_worker') as dispatch:
-            (Path(tmp)/'audio_manifest.json').write_text('{}')
-            poll._worker_finished(state)
-            self.assertEqual(job['status'],'await_art')
-            dispatch.assert_not_called()
+        pool.submit.side_effect = [late,failed,delivered]
+        with patch.object(common,'persist',return_value=True), patch.object(poll,'save_state'), \
+             patch.object(poll.tg,'send'), patch.object(poll,'_start_worker') as dispatch:
             task = poll._tick_art(CFG,state,None,pool)
             poll._stop(state)
-            self.assertEqual((job['status'],state['queue'][0]['id']),('art_stopped','next'))
+            self.assertFalse(state['current'])
+            self.assertEqual(state['queue'],[])
+            marker, = state['art_cancellations'].values()
+            self.assertEqual(marker,art_bridge.cancellation('job',ref['draft_id']))
+            late.set_result((ref,{'commit':'e'*40}))
+            self.assertIsNone(poll._tick_art(CFG,state,task,pool))
             poll._restart(state,CFG)
-            old.set_result((ref,{'commit':'e'*40}))
-            task = poll._tick_art(CFG,state,task,pool)
-            self.assertEqual(job['status'],'await_art')
-            task = poll._tick_art(CFG,state,task,pool)
-            self.assertEqual(job['art_request']['key'],'c'*64)
-            self.assertNotIn('art_receipt',job)
-            receipt = {'commit':'f'*40}
-            ready.set_result((job['art_request'],receipt))
-            task = poll._tick_art(CFG,state,(task[0],None,0),pool)
-            poll._tick_art(CFG,state,task,pool)
-            self.assertEqual((job['status'],job['art_receipt']),('queued_render',receipt))
+            self.assertFalse(state['current'])
+            task = poll._tick_art_cancellations(CFG,state,None,pool)
+            failed.set_exception(art_bridge.BridgeError('fixture outage'))
+            task = poll._tick_art_cancellations(CFG,state,task,pool)
+            self.assertTrue(state['art_cancellations'])
+            task = poll._tick_art_cancellations(CFG,state,(task[0],None,0),pool)
+            delivered.set_result(None)
+            poll._tick_art_cancellations(CFG,state,task,pool)
+            self.assertEqual(state['art_cancellations'],{})
             dispatch.assert_not_called()
+
+    def test_cancellation_blocks_late_publish_and_receipt(self):
+        session = MemoryGitHub()
+        bridge = art_bridge.Bridge(CFG,session=session,token='fixture')
+        binding = dict(job_id='job',draft_id='a'*64,voice_run_id=21)
+        ref = bridge.publish(binding,lambda:[{'subject':'rear wheel'}])
+        marker = art_bridge.cancellation('job',binding['draft_id'])
+        bridge.cancel(marker)
+        bridge.cancel(marker)
+        self.assertEqual(session.puts,2)
+        session.files[bridge._path(ref['key'],'receipt.json'),None] = art_bridge.canonical({
+            'approved':True,'commit':'b'*40,'catalog_sha256':'c'*64,'request_digest':ref['digest']})
+        self.assertEqual(bridge.status(ref),(ref,None))
+        prepare = Mock()
+        with self.assertRaisesRegex(art_bridge.BridgeError,'отменён'):
+            bridge.publish(dict(binding,voice_run_id=22),prepare)
+        prepare.assert_not_called()

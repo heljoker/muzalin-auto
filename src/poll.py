@@ -367,6 +367,41 @@ def _change_mix(state, job, action, parts):
     _start_worker(state, job, 'render')
 
 
+def _tick_art_cancellations(cfg, state, task, pool):
+    outbox = state.get('art_cancellations') or {}
+    if task and task[1] is not None:
+        key, future, _ = task
+        if not future.done():
+            return task
+        try:
+            future.result()
+        except Exception as error:
+            log('Отмена арта ожидает доставки:', type(error).__name__)
+            return key, None, time.monotonic()+60
+        marker = outbox.pop(key, None)
+        if marker is not None:
+            try:
+                save_state(state)
+                if common.persist('art: cancellation delivered') is False:
+                    raise RuntimeError('Состояние не сохранено')
+            except Exception:
+                outbox[key] = marker
+                save_state(state)
+                return key, None, time.monotonic()+60
+        task = None
+    if not outbox or not cfg.get('art_bridge_repo'):
+        return task
+    if task and time.monotonic() < task[2]:
+        return task
+    key = next(iter(outbox))
+    marker = dict(outbox[key])
+
+    def deliver():
+        art_bridge.Bridge(cfg).cancel(marker)
+
+    return key, pool.submit(deliver), 0
+
+
 def _tick_art(cfg, state, task, pool):
     job = state.get('current') or {}
     ref = job.get('art_request')
@@ -1209,14 +1244,10 @@ def _stop(state):
     state.pop('topic_request', None)
     control = state.setdefault('control', {})
     job = state.get('current') or {}
-    if job.get('status') in ('await_art','art_stopped') and not _dispatch and not state.get('worker'):
-        job['status'] = 'art_stopped'
-        job.pop('art_receipt',None)
-        control['stopped'] = True
-        save_state(state)
-        common.persist('art: stopped')
-        tg.send('Ожидание иллюстраций остановлено. Озвучка и очередь сохранены. Рестарт создаст новый запрос.')
-        return
+    if job.get('draft') and (job.get('art_request') or
+            job.get('worker_mode') == 'voice' and art_bridge.enabled(load_config())):
+        marker = art_bridge.cancellation(job['id'], art_bridge.draft_id(job))
+        state.setdefault('art_cancellations',{})[art_bridge.digest(marker)] = marker
     if control.get('dispatch_uncertain') and not state.get('worker'):
         control['stopped'] = True
         control['stop_pending'] = True
@@ -1296,16 +1327,7 @@ def _restart(state, cfg):
     if job:
         status = job.get('status')
         if status == 'art_stopped':
-            job.update(status='await_art',art_epoch=uuid.uuid4().hex)
-            save_state(state)
-            if common.persist('art: restart requested') is False:
-                job['status'] = 'art_stopped'
-                job.pop('art_epoch',None)
-                control['stopped'] = True
-                save_state(state)
-                tg.send('Не удалось сохранить Рестарт. Озвучка и очередь остаются на паузе.')
-                return
-            tg.send('Возобновляю ожидание по новому запросу. Озвучка и исходный план сохранены.')
+            _stop(state)
             return
         if status == 'failed':
             mode = job.get('worker_mode')
@@ -1848,6 +1870,7 @@ def main():
     tg.send_menu('Бот запущен. /status — состояние. «Стоп» сбрасывает текущий цикл; «Рестарт» возобновляет сохранённое задание после ошибки.')
     topic_task = None
     art_task = None
+    art_cancel_task = None
     art_pool = ThreadPoolExecutor(max_workers=1)
     try:
         while True:
@@ -1871,6 +1894,7 @@ def main():
                     _tick_dispatch(state)
                 else:
                     _worker_finished(state)
+                art_cancel_task = _tick_art_cancellations(cfg, state, art_cancel_task, art_pool)
                 art_task = _tick_art(cfg, state, art_task, art_pool)
                 if not state.get('control', {}).get('stopped'):
                     _resume_current(state)

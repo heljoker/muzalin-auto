@@ -1,0 +1,35 @@
+name: Art bridge scoped secret smoke
+on:
+  push:
+    branches: [review/semantic-anime-motion]
+    paths: [.github/workflows/art-bridge-scope-check.yml]
+permissions:
+  contents: read
+jobs:
+  private-bridge:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests
+      - name: Verify private read and idempotent cancellation write
+        env:
+          ART_BRIDGE_TOKEN: ${{ secrets.ART_BRIDGE_TOKEN }}
+          PYTHONPATH: src
+        run: |
+          python - <<'PY'
+          import os
+          import art_bridge
+          bridge = art_bridge.Bridge({'art_bridge_repo': 'heljoker/muzalin-art-bridge'})
+          marker = art_bridge.cancellation('ci-probe-' + os.environ['GITHUB_RUN_ID'], '0'*64)
+          bridge.cancel(marker)
+          bridge.cancel(marker)
+          assert bridge.cancelled(marker)
+          print('Private repository verified; synthetic cancellation read/write verified.')
+          PY
