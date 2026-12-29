@@ -165,6 +165,81 @@ class DraftRetry(unittest.TestCase):
                     self.assertEqual(body['provider']['max_price'], dict(prompt=0, completion=0, request=0))
 
 
+    def test_numeric_opening_evidence_matches_full_quantity(self):
+        topic = {'kind':'news', 'source_url':'https://example.test'}
+        cases = (
+            ('Five hundred dollars', 'The price is $500.', True),
+            ('500 dollars', 'The price is five hundred dollars.', True),
+            ('499.99 dollars', 'The price is $499.99.', True),
+            ('Four hundred ninety-nine point nine nine dollars', 'The price is $499.99.', True),
+            ('1,200 devices', 'The lab tested twelve hundred devices.', True),
+            ('1,200 devices', 'The lab tested one thousand two hundred devices.', True),
+            ('Five hundred dollars', 'Five devices were sold.', False),
+            ('500 dollars', 'The price is $499.99.', False),
+            ('5 devices', 'Five hundred devices were tested.', False),
+            ('5 devices', 'The value rose 5%.', False),
+            ('Five percent', 'The value rose 5%.', True),
+            ('500 dollars', 'The price is $1500.', False),
+            ('50 dollars', 'The price is $50.99.', False),
+        )
+        for opening, source, allowed in cases:
+            script = {'scenes':[{'narration': opening}]}
+            context = ('SOURCE\n' + json.dumps({'article_text':source}), 'Use source only.')
+            with self.subTest(opening=opening, source=source):
+                if allowed:
+                    pipeline._record_opening_evidence(script, topic, context)
+                    self.assertIn('opening_evidence', script)
+                else:
+                    with self.assertRaises(ValueError):
+                        pipeline._record_opening_evidence(script, topic, context)
+
+    def test_manual_edit_retries_when_number_missing_from_source(self):
+        llm = pipeline.llm
+        scene = lambda role, words: dict(role=role, narration=words,
+                                         visual_query='display', visual_type='infographic')
+        good = dict(title='Display', description='Description', keywords=list('abcde'),
+                    tags=list('abcdefgh'), scenes=[
+                        scene('opening_hook', '16 inches ' + 'word ' * 20),
+                        scene('body', 'word ' * 20),
+                        scene('body', 'word ' * 40),
+                        scene('mid_hook', 'But why?'),
+                        scene('body', 'word ' * 60),
+                        scene('audience_question', 'What would you choose? Tell us in the comments.'),
+                        scene('final_cta', 'Like, subscribe and share with friends.'),
+                    ])
+        bad = json.loads(json.dumps(good))
+        bad['scenes'][0]['narration'] = '500 dollars ' + 'word ' * 20
+        cfg = {'short': {'words_min':155,'words_max':195}}
+        topic = {'kind':'news', 'source_url':'https://example.test', 'source_date':'2026-12-29'}
+        source = 'SOURCE\n' + json.dumps({'article_text':'The screen is 16 inches.'})
+        provider = dict(name='openrouter', models=list(llm.OPENROUTER_MODELS),
+                        key='fixture', base=llm.OPENROUTER_BASE)
+        for drafts in ((bad, good), (bad, bad, bad)):
+            responses = []
+            for draft in drafts:
+                response = Mock(status_code=200)
+                response.json.return_value = {'choices':[{'message':{'content':json.dumps(draft)}}]}
+                responses.append(response)
+            job = {'id':'j', 'topic':topic, 'draft':{'title':'Before'}}
+            with self.subTest(count=len(drafts)), patch.object(pipeline, 'news_context', return_value=(source,'Use source only.')) as fetch, \
+                 patch.object(llm, 'active_providers', return_value=[provider]), \
+                 patch.object(llm, '_blocked', {}), patch.object(llm, '_dead', set()), \
+                 patch.object(llm, '_unavailable_models', set()), patch.object(llm, '_spend'), \
+                 patch.object(llm, '_record_token_usage'), patch.object(pipeline.editorial, 'review', return_value=[]), \
+                 patch.object(llm._session, 'post', side_effect=responses) as post:
+                if len(drafts) == 2:
+                    pipeline.apply_edited_draft(job, cfg, '500 dollars')
+                    self.assertEqual(job['draft']['opening_evidence']['quantity'], '16')
+                else:
+                    with self.assertRaisesRegex(llm.DraftRejected, 'Число первого хука'):
+                        pipeline.apply_edited_draft(job, cfg, '500 dollars')
+                    self.assertEqual(job['draft'], {'title':'Before'})
+                fetch.assert_called_once_with(topic)
+                self.assertEqual(post.call_count, len(drafts))
+                self.assertIn('The screen is 16 inches.', post.call_args_list[0].kwargs['json']['messages'][0]['content'])
+                self.assertIn('Число первого хука', post.call_args_list[1].kwargs['json']['messages'][0]['content'])
+
+
 class ManualDraft(unittest.TestCase):
     setUp = Controls.setUp
     event = Controls.event
