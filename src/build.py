@@ -119,7 +119,9 @@ def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, exclud
                 if library:
                     asset = library.search(query, orientation, local_ids, excluded, local_hashes,
                                            subject=subject, style='brand_anime' if anime else None)
-                if asset is None and (not anime or scene.get('visual_type') != 'infographic'):
+                sources = cfg.get('video_sources') or {}
+                strict_anime = isinstance(sources, dict) and sources.get('brand_anime_only') is True
+                if asset is None and not strict_anime and (not anime or scene.get('visual_type') != 'infographic'):
                     asset = find_clip(query, orientation, width, used, cfg, **options)
                 if asset is None:
                     reason = ('brand_anime_unavailable' if anime else
@@ -133,7 +135,7 @@ def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, exclud
     return assets, reasons
 
 
-def _visual_shots(scenes, durs, words, title=""):
+def _visual_shots(scenes, durs, words, title="", *, anime_only=False):
     expanded, lengths, parents = [], [], []
     elapsed = 0.
     for i, (scene, duration) in enumerate(zip(scenes, durs)):
@@ -141,7 +143,7 @@ def _visual_shots(scenes, durs, words, title=""):
         local = [(word, start-elapsed, min(stop, end)-elapsed)
                  for word, start, stop in words if elapsed <= start < end and stop <= end + .001]
         query = scene.get('visual_query', '')
-        mode = mechanism_for(scene)
+        mode = None if anime_only else mechanism_for(scene)
         if mode == 'zigbee_mesh' and duration < 8:
             mode = None
             scene = dict(scene, mechanism=None)
@@ -202,14 +204,21 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     if not scenes or len(scenes) != len(durs) or any(
             not math.isfinite(d) or d <= 0 for d in durs):
         raise ValueError('Каждая сцена должна иметь положительную длительность озвучки')
+    sources = cfg.get('video_sources') or {}
+    anime_only = isinstance(sources, dict) and sources.get('brand_anime_only') is True
+    if anime_only and words is None:
+        raise ValueError('Фирменное аниме требует сохранённых таймингов речи')
     planned = words is not None
     parents = list(range(len(scenes)))
     if planned:
-        scenes, durs, parents = _visual_shots(scenes, durs, words, title)
+        scenes, durs, parents = _visual_shots(scenes, durs, words, title, anime_only=anime_only)
+    if anime_only:
+        # Technical motion clips are curated anime assets too. No legacy graphics or stock fallback.
+        scenes = [dict(scene, art_direction='brand_anime') for scene in scenes]
     counts = list(_scene_frame_counts(durs))
     rich, typography, graphic_reasons = {}, {}, {}
     fallback_type = {}
-    if planned and prepare_captions is not None:
+    if planned and prepare_captions is not None and not anime_only:
         from rich_device import RICH_FRAMES
         from zigbee_device import ZIGBEE_FRAMES
         remaining = RICH_FRAMES
@@ -254,6 +263,10 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     else:
         assets, reasons = _search_assets(scenes, orientation, W, cfg)
 
+    if anime_only and any(asset is None for asset in assets):
+        missing = ', '.join(str(i+1) for i, asset in enumerate(assets) if asset is None)
+        raise ValueError('Нет подходящих утверждённых аниме-клипов для планов: ' + missing)
+
     set_stage('download_video_assets')
     clips, fingerprints, used_sources = {}, {}, set()
     jobs = []
@@ -293,6 +306,9 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                 increment_usage('video_asset_download_failures')
                 log('Клип сцены', i, 'не скачан:', type(exc).__name__)
 
+    if anime_only and len(clips) != len(scenes):
+        raise ValueError('Утверждённые аниме-клипы не прошли проверку уникальности или загрузки')
+
     set_stage('render_scene_segments')
     local = cfg.get('local_scene_cache') is True and not os.getenv('GITHUB_ACTIONS')
     manifest = workdir / 'asset_manifest.json'
@@ -315,9 +331,12 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                     '-crf', '20', '-pix_fmt', 'yuv420p', out]
         if i in clips:
             try:
-                cmd = ['ffmpeg', '-y', '-stream_loop', '-1', '-i', clips[i], '-vf', vf] + encoding
+                inputs = [] if anime_only else ['-stream_loop', '-1']
+                cmd = ['ffmpeg', '-y', *inputs, '-i', clips[i], '-vf', vf] + encoding
                 record = _render_segment(workdir, cmd, fingerprints[i], prior)
             except RuntimeError:
+                if anime_only:
+                    raise
                 # A corrupt/truncated stock clip must not kill the whole video.
                 reasons[i] = 'render_failed'
                 clips.pop(i)
