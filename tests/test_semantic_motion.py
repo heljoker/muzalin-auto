@@ -1,0 +1,146 @@
+"""Deterministic physical binding and offline worker/Remotion acceptance."""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from PIL import Image, ImageDraw
+from test_core import build, common, long_form, pipeline, worker
+import semantic_motion
+
+LINES = ['The rear wheel rotates.', 'The rear wheel drives the motor.']
+RESULT = {'shots': [{'i':0,'subject':'rear wheel','action':'rotates','kind':'spin'},
+                    {'i':1,'subject':'rear wheel','action':'drives','kind':'transfer'}]}
+WORDS = [(word, i*2+j*.28, i*2+j*.28+.23)
+         for i,line in enumerate(LINES) for j,word in enumerate(line.split())]
+
+
+def ffmpeg(*args):
+    subprocess.run(['ffmpeg','-nostdin','-v','error','-y',*map(str,args)],check=True)
+
+
+class MotionPlanTests(unittest.TestCase):
+    def test_final_words_recover_empty_queries_and_reject_invented_wheel(self):
+        scenes = [dict(narration=line, visual_query='') for line in LINES]
+        with patch.object(semantic_motion.llm,'ask_json',return_value=RESULT) as ask:
+            shots,durs,parents = semantic_motion.prepare(scenes,[2,2],WORDS,{})
+            self.assertEqual([s['visual_query'] for s in shots],['rear wheel rotates','rear wheel drives'])
+            self.assertEqual([s['_motion_request']['kind'] for s in shots],['spin','transfer'])
+            self.assertEqual((durs,parents),([2.,2.],[0,1]))
+            self.assertIn('The rear wheel drives',ask.call_args.args[0])
+        wrong = {'shots': [RESULT['shots'][0],dict(RESULT['shots'][1],subject='front wheel')]}
+        with patch.object(semantic_motion.llm,'ask_json',return_value=wrong):
+            with self.assertRaisesRegex(ValueError,'не подтверждён'):
+                semantic_motion.prepare(scenes,[2,2],WORDS,{})
+
+    def test_route_from_other_wheel_is_refused(self):
+        from local_video import LocalVideoLibrary
+        adapter = LocalVideoLibrary.__new__(LocalVideoLibrary)
+        request = dict(subject='rear wheel',kind='transfer',cue=.84)
+        motion = dict(subject='rear wheel',kind='transfer',caption_zone='top',
+                      box=[.15,.47,.15,.17],route=[[.70,.55],[.60,.56]])
+        with self.assertRaisesRegex(ValueError,'originate'):
+            adapter._motion(dict(motion=motion),request)
+        with self.assertRaisesRegex(ValueError,'subject'):
+            adapter._motion(dict(motion=dict(motion,subject='front wheel')),request)
+
+
+@unittest.skipUnless(os.getenv('MUZALIN_REMOTION_QA') == '1','isolated browser run')
+class MotionWorkerTests(unittest.TestCase):
+    def test_real_worker_at_1080p_in_both_formats(self):
+        destination = Path(os.environ['MUZALIN_REMOTION_QA_OUTPUT'])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for kind,orientation,w,h in [('short','portrait',1080,1920),('long','landscape',1920,1080)]:
+                with self.subTest(kind=kind):
+                    self.run_format(root/kind,destination,kind,orientation,w,h)
+
+    def run_format(self,root,destination,kind,orientation,w,h):
+        root.mkdir()
+        catalog = root/'catalog'
+        catalog.mkdir()
+        rotor = Image.new('RGBA',(220,220))
+        d = ImageDraw.Draw(rotor)
+        d.ellipse((5,5,215,215),fill='#24344B',outline='#94A3B8',width=8)
+        for a in range(0,360,72):
+            d.arc((30,30,190,190),a,a+32,fill='#38BDF8',width=19)
+        d.line((110,25,110,110),fill='#FF8A65',width=9)
+        d.ellipse((96,96,124,124),fill='#F3F6FB')
+        rotor.save(catalog/'rotor.png')
+        rows = []
+        for i,spec in enumerate(RESULT['shots']):
+            frame = Image.effect_noise((w,h),22).point(lambda v: int(v*.70))
+            frame = Image.merge('RGB',(frame,frame.point(lambda v:v+11),frame.point(lambda v:v+24)))
+            d = ImageDraw.Draw(frame)
+            d.rounded_rectangle((int(w*.11),int(h*.33),int(w*.88),int(h*.68)),
+                                34,outline='#94A3B8',width=6)
+            d.rounded_rectangle((int(w*.60),int(h*.46),int(w*.78),int(h*.60)),
+                                18,fill='#24344B',outline='#FF8A65',width=6)
+            d.line((int(w*.24),int(h*.63),int(w*.66),int(h*.63)),fill='#526579',width=4+i*6)
+            still = root/f'{i}.jpg'
+            frame.save(still,quality=88)
+            clip = catalog/f'shot-{i}.mp4'
+            ffmpeg('-loop','1','-i',still,'-t','2','-r','30','-c:v','libx264','-pix_fmt','yuv420p',clip)
+            digest = sha256(clip.read_bytes()).hexdigest()
+            motion = dict(subject=spec['subject'],kind=spec['kind'],caption_zone='top' if i==0 else 'bottom',
+                          file='rotor.png',spin=True,sha256=sha256((catalog/'rotor.png').read_bytes()).hexdigest(),
+                          box=[.15,.39,.19,.24])
+            if i:
+                motion['route'] = [[.25,.51],[.39,.49],[.60,.51],[.69,.53]]
+            rows.append(dict(id=f'fixture-{i}',file=clip.name,sha256=digest,approved=True,
+                             rights='original',creator='CI fixture',license='Original fixture',
+                             style='brand_anime',orientation=orientation,tags='rear wheel '+spec['action'],
+                             motion=motion))
+        (catalog/'clips.json').write_text(json.dumps(dict(version=1,clips=rows)))
+        voice = root/'voice'
+        voice.mkdir()
+        (voice/'audio_manifest.json').write_text(json.dumps(dict(durs=[2,2],words=WORDS)))
+        ffmpeg('-f','lavfi','-i','sine=frequency=270:sample_rate=48000:duration=4',
+               '-af','volume=0.08',voice/'narration.mp3')
+        scenes = [dict(narration=line,visual_query='',visual_type='animated') for line in LINES]
+        draft = dict(title='Wheel motion',description='Synthetic mechanism fixture',scenes=scenes,
+                     chapters=[dict(title='Mechanism',paragraphs=scenes)])
+        job = dict(id='motion-fixture',kind=kind,topic={'title':'Wheel motion'},draft=draft,
+                   voice_only=True,voice_artifact_run_id=21)
+        (voice/'result.json').write_text(json.dumps(dict(ok=True,mode='voice',job_id=job['id'],
+                                                       draft_id=worker._draft_id(job))))
+        settings = dict(width=w,height=h,font_size=round(h*.036),margin_v=round(h*.09),
+                        min_seconds=4,max_seconds=5)
+        cfg = {kind:settings,'video_sources':dict(brand_anime_only=True,anime_renderer='remotion',
+                               semantic_motion=True,local_library_root=str(catalog))}
+        def fetch(*args,**kw):
+            import shutil
+            shutil.copytree(voice,Path(args[args.index('-D')+1]))
+        with patch.dict(os.environ,WORKER_MODE='render',WORKER_JOB_JSON=json.dumps(job)), \
+             patch.object(common,'ROOT',root),patch.object(common,'load_config',return_value=cfg), \
+             patch.object(common,'apply_usage_baseline'),patch.object(common,'increment_usage'), \
+             patch.object(common,'gh',side_effect=fetch),patch.object(worker,'_copy_usage'), \
+             patch.object(worker,'_remove_heavy_files'),patch.object(build,'increment_usage'), \
+             patch.object(semantic_motion.llm,'ask_json',return_value=RESULT), \
+             patch.object(long_form.yt,'upload',return_value='offline') as upload:
+            worker.main()
+            self.assertEqual(upload.call_count,int(kind=='long'))
+        out = root/'worker-output'
+        result = json.loads((out/'result.json').read_text())
+        self.assertTrue(result['ok'],result.get('error'))
+        self.assertEqual([row['motion'] for row in result['meta']['assets']],['spin','transfer'])
+        ass = (out/'subs.ass').read_text()
+        self.assertIn(r'\an8',ass)
+        self.assertIn(r'\an2',ass)
+        self.assertIn(r'\i1',ass)
+        self.assertIn(r'\fscy115',ass)
+        source = out/('preview.mp4' if kind=='short' else 'final.mp4')
+        mp4 = destination/f'{kind}-worker-motion.mp4'
+        ffmpeg('-i',source,'-map','0:v:0','-c','copy',mp4)
+        ffmpeg('-xerror','-i',mp4,'-f','null','-')
+        probe = subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0','-count_frames',
+            '-show_entries','stream=width,height,r_frame_rate,nb_read_frames','-of','json',str(mp4)])
+        expected = dict(width=w,height=h,r_frame_rate='30/1',nb_read_frames='120')
+        row = json.loads(probe)['streams'][0]
+        self.assertEqual({key:row[key] for key in expected},expected)
+        ffmpeg('-i',mp4,'-vf',"select='eq(n,16)+eq(n,43)+eq(n,84)+eq(n,119)',scale=iw/4:ih/4,tile=2x2",
+               '-frames:v',1,destination/f'{kind}-worker-motion.png')

@@ -118,7 +118,8 @@ def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, exclud
                 anime = scene.get('art_direction') == 'brand_anime'
                 if library:
                     asset = library.search(query, orientation, local_ids, excluded, local_hashes,
-                                           subject=subject, style='brand_anime' if anime else None)
+                                           subject=subject, style='brand_anime' if anime else None,
+                                           **({'motion': scene['_motion_request']} if '_motion_request' in scene else {}))
                 sources = cfg.get('video_sources') or {}
                 strict_anime = isinstance(sources, dict) and sources.get('brand_anime_only') is True
                 if asset is None and not strict_anime and (not anime or scene.get('visual_type') != 'infographic'):
@@ -210,9 +211,18 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     remotion = anime_only and sources.get('anime_renderer') == 'remotion'
     if anime_only and words is None:
         raise ValueError('Фирменное аниме требует сохранённых таймингов речи')
+    semantic = remotion and sources.get('semantic_motion') is True
+    library = LocalVideoLibrary.from_config(cfg, workdir) if words is not None else None
     planned = words is not None
     parents = list(range(len(scenes)))
-    if planned:
+    if semantic:
+        if library is None or not any(row.get('style') == 'brand_anime' and row.get('orientation') == orientation
+                                      and isinstance(row.get('motion'),dict) for row in library.clips):
+            raise ValueError('Нет утверждённого слоистого аниме-каталога для этого формата')
+        from semantic_motion import prepare
+        set_stage('plan_semantic_visuals')
+        scenes, durs, parents = prepare(scenes, durs, words, cfg)
+    elif planned:
         scenes, durs, parents = _visual_shots(scenes, durs, words, title, anime_only=anime_only)
     if anime_only:
         # Technical motion clips are curated anime assets too. No legacy graphics or stock fallback.
@@ -259,13 +269,12 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     blocked_ids = {(row[0], row[1]) for row in recent} if planned else set()
     blocked_hashes = {row[2] for row in recent} if planned else set()
     if planned:
-        library = LocalVideoLibrary.from_config(cfg, workdir)
         assets, reasons = _search_assets(scenes, orientation, W, cfg, graphic_reasons, blocked_ids,
                                          library, blocked_hashes)
     else:
         assets, reasons = _search_assets(scenes, orientation, W, cfg)
 
-    if anime_only and still_source is not None:
+    if anime_only and not semantic and still_source is not None:
         from flux_stills import MAX_JOB_IMAGES, StillUnavailable
         from video_providers import VideoAsset
         from visual_style import ANIME_IMAGE_STYLE
@@ -420,14 +429,17 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
             and sc.get('art_direction') == 'brand_anime' else {}),
          'sha256': fingerprints.get(i, '') if i in clips else '',
          'source_url': assets[i].url.split('?', 1)[0].split('#', 1)[0] if i in clips else '',
-         'fallback_reason': reasons[i], **({'renderer': 'remotion'} if remotion else {})}
+         'fallback_reason': reasons[i], **({'renderer': 'remotion'} if remotion else {}),
+         **({'motion': assets[i].motion['kind'], 'motion_subject': assets[i].motion['subject'],
+             'caption_zone': assets[i].motion['zone']} if semantic else {})}
         for i, sc in enumerate(scenes)
     ], ensure_ascii=False, indent=2), encoding='utf-8')
     if remotion:
         from remotion_visual import render
         set_stage('render_remotion_visuals')
         render(workdir, clips, counts, W, H, FPS,
-               [bool(scene.get('_technical_visual')) for scene in scenes])
+               [bool(scene.get('_technical_visual')) for scene in scenes],
+               motions=[asset.motion for asset in assets] if semantic else None)
     else:
         set_stage('concatenate_scene_segments')
         (workdir / 'video_list.txt').write_text(NL.join('file ' + p for p in parts), encoding='utf-8')
@@ -440,7 +452,11 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
             covered = clips.keys() | rich.keys() | typography.keys()
             covered |= {i for i, reason in graphic_reasons.items() if reason == 'mechanism_cutaway'}
             fallback = set(parents) - {parents[i] for i in covered}
-            if typography:
+            if semantic:
+                prepare_captions(set(), motion_captions=[
+                    (duration, asset.motion['zone'], asset.motion['subject'])
+                    for duration, asset in zip(durs, assets)])
+            elif typography:
                 # Layer 2 already displays these words on the same clock.
                 type_words = {(word, start) for _, selected, _ in typography.values()
                               for word, start in selected}

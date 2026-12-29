@@ -110,7 +110,7 @@ def _word_tags(item, start, duration, terms, palette, pulse=False, stable_width=
 
 
 def build_ass(words, path, width, height, font_size, margin_v, group=3, keywords=None,
-              palette=None, coral_ranges=None, scene_durations=None, centered_scenes=None, keyword_pulse=False):
+              palette=None, coral_ranges=None, scene_durations=None, centered_scenes=None, keyword_pulse=False, motion_captions=()):
     palette = palette or PALETTE
     coral_ranges = [(float(a), float(b)) for a, b in (coral_ranges or [])]
     terms = {_clean(word) for phrase in (keywords or []) for word in str(phrase).split()}
@@ -134,7 +134,7 @@ def build_ass(words, path, width, height, font_size, margin_v, group=3, keywords
         'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
     ]
     # Одни и те же границы нужны при группировке слов и обрезке субтитров на стыках.
-    cuts = list(accumulate(scene_durations or []))
+    cuts = list(accumulate([row[0] for row in motion_captions] if motion_captions else scene_durations or []))
     groups = list(_groups(words, max(1, int(group)), budget_for_scene, cuts, coral_ranges))
     events = []
     for i, g in enumerate(groups):
@@ -156,17 +156,28 @@ def build_ass(words, path, width, height, font_size, margin_v, group=3, keywords
         default_size = centered_size if centered else font_size
         size = min(default_size, max(1, int(max_width / max(_units(x[0]) for x in g))))
         lines = _layout([x[0] for x in g], max_width / size)
-        alignment = 5 if centered else 2
+        layer_terms = terms
+        pick_top = False
+        if motion_captions and scene < len(motion_captions):
+            _, zone, subject = motion_captions[scene]
+            layer_terms = terms | {_clean(part) for part in subject.split()}
+            pick_top = zone == 'top'
+        alignment = 8 if pick_top else 5 if centered else 2
         x, y = width // 2, round(height * .49) if centered else height - margin_v
+        if motion_captions:
+            y = round(height * (.10 if pick_top else .86))
         motion = (r'{\an%d\move(%d,%d,%d,%d,0,%d)\fad(%d,%d)\fs%d'
                   r'\fscx94\fscy94\t(0,%d,\fscx100\fscy100)}' %
                   (alignment, x, y + round(size * .24), x, y, entrance, fade_in, fade_out, size, entrance))
         if keyword_pulse:
             motion = (r'{\an%d\move(%d,%d,%d,%d,0,%d)\fad(%d,%d)\fs%d}' %
                       (alignment, x, y + round(size*.16), x, y, entrance, fade_in, fade_out, size))
-        focus = next((item for item in g if _clean(item[0]) in terms), None) if keyword_pulse else None
-        tagged = iter(_word_tags(item, start, duration, terms, palette, item is focus, keyword_pulse)
-                      for item in g)
+        focus = next((item for item in g if _clean(item[0]) in layer_terms), None) if keyword_pulse else None
+        tagged = iter(
+            ((r'{\i1}' if motion_captions and item is focus else '')
+             + _word_tags(item, start, duration, layer_terms, palette, item is focus, keyword_pulse)
+             + (r'{\i0}' if motion_captions and item is focus else ''))
+            for item in g)
         body = r'\N'.join(' '.join(next(tagged) for _ in line) for line in lines)
         events.append('Dialogue: %d,%s,%s,Main,,0,0,0,,%s%s' %
                       (int(keyword_pulse), _ts(start), _ts(end), motion, body))

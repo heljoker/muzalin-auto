@@ -185,12 +185,13 @@ def render_draft(job, cfg, output_dir=None):
         cum.append(cum[-1] + x)
     chapter_lines = [_mmss(cum[idx]) + ' ' + title for idx, title in marks]
     description = d['description'] + NL + NL + NL.join(chapter_lines)
-    def prepare_captions(fallback_scenes, type_words=()):
+    def prepare_captions(fallback_scenes, type_words=(), motion_captions=()):
         captions = [row for row in audio['words'] if (row[0], row[1]) not in type_words]
         subs.build_ass(captions, out / 'subs.ass', L['width'], L['height'], L['font_size'], L['margin_v'],
                        group=5, keywords=d.get('keywords', []), palette=get_palette(cfg),
                        coral_ranges=_coral_ranges(scenes, durs), scene_durations=durs,
-                       centered_scenes=fallback_scenes)
+                       centered_scenes=fallback_scenes, keyword_pulse=bool(motion_captions),
+                       motion_captions=motion_captions)
 
     final = build.build_video(scenes, durs, out, L, 'landscape', cfg, prepare_captions=prepare_captions,
                               words=audio['words'], recent=job.get('recent_visual_assets', ()), title=d['title'])
