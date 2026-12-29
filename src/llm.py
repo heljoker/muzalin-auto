@@ -49,6 +49,12 @@ class DraftRejected(RuntimeError):
     """A draft response was received but cannot be approved."""
 
 
+class EmptyPinnedDraft(DraftRejected):
+    def __init__(self, model):
+        super().__init__('Бесплатная модель не вернула текст сценария.')
+        self.model = model
+
+
 class _InvalidOutput(Exception):
     """A model returned parseable output that failed a content/structure check."""
 
@@ -252,6 +258,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
     pinned_reserve = p['name'] == 'openrouter' and model in OPENROUTER_MODELS
     token_key = 'max_tokens'
     capture_draft = p.get('_draft_capture')
+    draft_direct = p.get('_draft_direct', False)
     topic_retry = p.get('_topic_retry')
     lightweight = topic_retry is not None
     reasoning_effort = p['name'] != 'openrouter'
@@ -281,7 +288,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
                 'max_price': {'prompt': 0, 'completion': 0, 'request': 0},
                 'ignore': ['groq', 'google', 'google-ai-studio', 'google-vertex', 'gemini'],
             }
-        if pinned_reserve and lightweight:
+        if pinned_reserve and (lightweight or draft_direct):
             body['reasoning'] = {'effort': 'none'}
             body['chat_template_kwargs'] = {'enable_thinking': False}
         if p['name'] == 'openrouter' and not pinned_reserve:
@@ -345,7 +352,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
         if code == 400 and not lightweight and reasoning_effort and 'reasoning' in r.text.lower():
             reasoning_effort = False
             continue
-        if code == 400 and not lightweight and thinking_enabled and ('chat_template_kwargs' in r.text.lower() or 'enable_thinking' in r.text.lower()):
+        if code == 400 and not lightweight and not draft_direct and thinking_enabled and ('chat_template_kwargs' in r.text.lower() or 'enable_thinking' in r.text.lower()):
             thinking_enabled = False
             continue
         if code != 200:
@@ -361,6 +368,8 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
             content = _content(response_data)
             if capture_draft and content.strip():
                 capture_draft(content)
+            if pinned_reserve and capture_draft and not content.strip():
+                raise EmptyPinnedDraft(model)
             finish = choice.get('finish_reason') or 'unknown'
             usage = response_data.get('usage') or {}
             completion = usage.get('completion_tokens_details') or {}
@@ -477,6 +486,21 @@ def _ask_provider(p, prompt, temperature, max_tokens, check):
     raise RuntimeError(last)
 
 
+def ask_edited_json(prompt, cfg, *, check):
+    """Use the same direct reserve for an empty reply during manual editing."""
+    direct = False
+    skipped = set()
+    for _ in range(3):
+        try:
+            return ask_json(prompt, dict(cfg, _draft_capture=lambda _: None,
+                                         _draft_direct=direct, _draft_skip=skipped), check=check)
+        except EmptyPinnedDraft as exc:
+            if direct:
+                skipped.add(exc.model)
+            direct = True
+    raise DraftRejected('Бесплатные модели не вернули текст редакции.')
+
+
 def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None, *, lightweight=False):
     max_tokens = max_tokens or int(cfg.get('llm_max_tokens', 12000))
     providers = active_providers(cfg)
@@ -495,7 +519,8 @@ def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None, *, light
             if lightweight:
                 p = dict(p, _topic_retry=topic_retry)
             if capture_draft:
-                p = dict(p, _draft_capture=capture_draft)
+                p = dict(p, _draft_capture=capture_draft, _draft_direct=cfg.get('_draft_direct'),
+                         models=[model for model in p['models'] if model not in cfg.get('_draft_skip', ())])
             return _ask_provider(p, prompt, temperature, max_tokens, check)
         except DraftRejected:
             raise
