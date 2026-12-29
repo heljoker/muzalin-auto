@@ -353,10 +353,13 @@ def _record_opening_evidence(script, topic, context):
 def retry_draft(job, cfg, attempt):
     """At most three logical drafts. Only validated output gets a draft field."""
     latest = latest_reason = feedback = ''
+    direct = False
+    skipped = set()
     for _ in range(3):
         replies = []
         try:
-            result = attempt(dict(job), dict(cfg, _draft_capture=replies.append, _draft_feedback=feedback))
+            result = attempt(dict(job), dict(cfg, _draft_capture=replies.append, _draft_feedback=feedback,
+                                               _draft_direct=direct, _draft_skip=skipped))
         except (RuntimeError, ValueError) as exc:
             if isinstance(exc, (llm.DraftRejected, ValueError)):
                 feedback = str(exc)[:700]
@@ -365,15 +368,23 @@ def retry_draft(job, cfg, attempt):
             if replies:
                 latest = (NL + NL).join(replies)[-28000:]
                 latest_reason = feedback
-            else:
-                # No draft response to correct. Availability fallback already ran.
-                if not latest:
-                    raise RuntimeError('ИИ не вернул текст сценария. ' + feedback) from None
+            if isinstance(exc, llm.EmptyPinnedDraft):
+                if direct:
+                    skipped.add(exc.model)
+                direct = True
+                continue
+            if not replies:
+                # Provider failover already ran. Keep a prior draft, if any.
                 break
         else:
             result.pop('manual_script', None)
             result.pop('manual_script_error', None)
             return result
+    if not latest:
+        latest = ('[ПУСТОЙ ШАБЛОН — ИИ НЕ ВЕРНУЛ СЦЕНАРИЙ]\n'
+                  'Название: \nПервый хук: \nОсновной текст: \nВторой хук: \n'
+                  'Вопрос зрителям и призыв к действию: \n')
+        latest_reason = 'ИИ не вернул текст сценария. Заполните шаблон полным сценарием.'
     review = dict(job, manual_script=latest, manual_script_error=latest_reason)
     review.pop('draft', None)
     return review
@@ -408,7 +419,7 @@ def apply_edited_draft(job, cfg, text):
         '\nUSER EDITED SCRIPT:\n' + text
     )
     s = cfg['short']
-    data = llm.ask_json(prompt, cfg, check=lambda d: _edited_script_validation_errors(d, s, cfg.get('tts_rate')))
+    data = llm.ask_edited_json(prompt, cfg, check=lambda d: _edited_script_validation_errors(d, s, cfg.get('tts_rate')))
     if isinstance(data, list):
         data = data[0]
     if not data.get('title'):

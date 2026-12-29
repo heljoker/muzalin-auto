@@ -123,7 +123,7 @@ def apply_edited_draft(job, cfg, text):
                 and all(isinstance(c, dict) and _chapter_ok({'paragraphs': c.get('paragraphs')}, i)
                         for i, c in enumerate(chapters))
                 and _script_roles_ok([p for c in chapters for p in c['paragraphs']]))
-    data = llm.ask_json(prompt, cfg, check=valid)
+    data = llm.ask_edited_json(prompt, cfg, check=valid)
     data['review_notes'] = editorial.review(data, job['topic'], news_context(job['topic']), cfg)
     job['draft'] = data
     job['fact_notes'] = [str(f) for ch in data['chapters'] for f in ch.get('facts', [])]
