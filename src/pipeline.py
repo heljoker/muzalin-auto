@@ -548,7 +548,7 @@ def _load_prepared_audio(out):
     return tts.load_manifest(manifest)
 
 
-def render_draft(job, cfg, output_dir=None):
+def render_draft(job, cfg, output_dir=None, *, still_source=None):
     ensure_ffmpeg()
     out = output_dir or WORK
     out.mkdir(parents=True, exist_ok=True)
@@ -572,9 +572,10 @@ def render_draft(job, cfg, output_dir=None):
                        coral_ranges=_coral_ranges(script['scenes'], audio['durs']),
                        scene_durations=audio['durs'], centered_scenes=fallback_scenes, keyword_pulse=True)
 
+    pilot = {'still_source': still_source} if still_source is not None else {}
     final = build.build_video(script['scenes'], audio['durs'], out, s, 'portrait', cfg,
                               prepare_captions=prepare_captions, words=audio['words'],
-                              recent=job.get('recent_visual_assets', ()), title=script['title'])
+                              recent=job.get('recent_visual_assets', ()), title=script['title'], **pilot)
     set_stage('verify_final_video')
     verified_duration = verify_video(final, min_seconds=s['min_seconds'], max_seconds=s.get('max_seconds'), expected_width=s['width'], expected_height=s['height'], min_fps=29.5)
     asset_manifest = json.loads((out / 'asset_manifest.json').read_text(encoding='utf-8')) if (out / 'asset_manifest.json').exists() else []

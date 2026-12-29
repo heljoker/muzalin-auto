@@ -50,6 +50,29 @@ jobs:
           python-version: '3.12'
           cache: pip
       - run: pip install -r requirements.txt
+      - name: Select visual renderer
+        if: inputs.mode == 'render'
+        id: visual
+        run: |
+          python - <<'PY'
+          import os, yaml
+          with open('config.yaml', encoding='utf-8') as file:
+              sources = yaml.safe_load(file).get('video_sources') or {}
+          if sources.get('brand_anime_only') is True and sources.get('anime_renderer') == 'remotion':
+              with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+                  out.write('remotion=true\n')
+          PY
+      - uses: actions/setup-node@v4
+        if: steps.visual.outputs.remotion == 'true'
+        with:
+          node-version: '22'
+      - name: Prepare Remotion for anime renderer
+        if: steps.visual.outputs.remotion == 'true'
+        working-directory: visuals/remotion
+        run: |
+          npm ci --no-audit --no-fund
+          node_modules/.bin/browsers install chrome-headless-shell@139.0.7258.68 --path /tmp/muzalin-browser
+          echo 'MUZALIN_REMOTION_BROWSER=/tmp/muzalin-browser/chrome-headless-shell/linux-139.0.7258.68/chrome-headless-shell-linux64/chrome-headless-shell' >> "$GITHUB_ENV"
       - name: Generate draft or video
         env:
           YT_CLIENT_ID: ${{ inputs.mode == 'render' && secrets.YT_CLIENT_ID || '' }}

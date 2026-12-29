@@ -207,6 +207,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
         raise ValueError('Каждая сцена должна иметь положительную длительность озвучки')
     sources = cfg.get('video_sources') or {}
     anime_only = isinstance(sources, dict) and sources.get('brand_anime_only') is True
+    remotion = anime_only and sources.get('anime_renderer') == 'remotion'
     if anime_only and words is None:
         raise ValueError('Фирменное аниме требует сохранённых таймингов речи')
     planned = words is not None
@@ -362,10 +363,10 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                 previous = {i: row for i, row in enumerate(rows) if isinstance(row, dict)}
         except (ValueError, OSError):
             log('Локальный манифест недоступен, пересобираю сцены')
-    records = []
+    records = [{} for _ in counts] if remotion else []
     parts = []
     vf = 'scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,fps=%d,setsar=1' % (W, H, W, H, FPS)
-    for i, frames in enumerate(counts):
+    for i, frames in enumerate(counts if not remotion else ()):
         prior = previous.get(i, {}) if local else None
         out = 's%02d.mp4' % i
         # Explicit frame counts align picture cuts with the TTS timeline.
@@ -419,12 +420,18 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
             and sc.get('art_direction') == 'brand_anime' else {}),
          'sha256': fingerprints.get(i, '') if i in clips else '',
          'source_url': assets[i].url.split('?', 1)[0].split('#', 1)[0] if i in clips else '',
-         'fallback_reason': reasons[i]}
+         'fallback_reason': reasons[i], **({'renderer': 'remotion'} if remotion else {})}
         for i, sc in enumerate(scenes)
     ], ensure_ascii=False, indent=2), encoding='utf-8')
-    set_stage('concatenate_scene_segments')
-    (workdir / 'video_list.txt').write_text(NL.join('file ' + p for p in parts), encoding='utf-8')
-    run(['ffmpeg', '-y', '-f', 'concat', '-safe', '0', '-i', 'video_list.txt', '-c', 'copy', 'silent.mp4'], workdir)
+    if remotion:
+        from remotion_visual import render
+        set_stage('render_remotion_visuals')
+        render(workdir, clips, counts, W, H, FPS,
+               [bool(scene.get('_technical_visual')) for scene in scenes])
+    else:
+        set_stage('concatenate_scene_segments')
+        (workdir / 'video_list.txt').write_text(NL.join('file ' + p for p in parts), encoding='utf-8')
+        run(['ffmpeg', '-y', '-f', 'concat', '-safe', '0', '-i', 'video_list.txt', '-c', 'copy', 'silent.mp4'], workdir)
 
     # Финальный проход: субтитры + голос (+ тихая фоновая музыка, если задана)
     if prepare_captions is not None:
