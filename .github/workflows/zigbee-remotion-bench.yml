@@ -1,0 +1,58 @@
+name: Remotion Zigbee benchmark
+on:
+  push:
+    branches: [experiment/zigbee-remotion-bench]
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: experiments/zigbee-3d
+    env:
+      DO_NOT_TRACK: '1'
+      REMOTION_DISABLE_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Seek to four control frames
+        run: |
+          mkdir -p output
+          node_modules/.bin/remotion render remotion-bench.jsx ZigbeeBench output/stills --frames=85,219,249,292 --image-format=png --scale=0.4 --gl=swiftshader --concurrency=1 --is-production=false --license-key=free-license --log=warn
+          python3 - <<'PY'
+          import hashlib
+          from pathlib import Path
+          images = list(Path('output/stills').glob('*.png'))
+          assert len(images) == 4, images
+          assert len({hashlib.sha256(p.read_bytes()).hexdigest() for p in images}) == 4
+          PY
+      - name: Render and verify a single MP4
+        run: |
+          /usr/bin/time -f '%e' -o output/render-seconds.txt node_modules/.bin/remotion render remotion-bench.jsx ZigbeeBench output/Remotion-Zigbee-Bench.mp4 --codec=h264 --muted --gl=swiftshader --concurrency=2 --is-production=false --license-key=free-license --log=warn
+          ffprobe -v error -count_frames -show_entries format=duration:stream=codec_type,width,height,r_frame_rate,nb_read_frames -of json output/Remotion-Zigbee-Bench.mp4 > output/metadata.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          d = json.loads(Path('output/metadata.json').read_text())
+          assert len(d['streams']) == 1
+          v = d['streams'][0]
+          assert [v[k] for k in ('codec_type','width','height','r_frame_rate','nb_read_frames')] == ['video',1080,1920,'30/1','300']
+          assert float(d['format']['duration']) == 10
+          print(d)
+          PY
+          ffmpeg -nostdin -v error -xerror -i output/Remotion-Zigbee-Bench.mp4 -f null -
+          ffmpeg -v error -y -pattern_type glob -i 'output/stills/*.png' -vf 'scale=270:480,tile=4x1' -frames:v 1 output/Remotion-Zigbee-Frames.png
+          cat output/render-seconds.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Remotion-Zigbee-Bench
+          path: experiments/zigbee-3d/output/
+          retention-days: 3
