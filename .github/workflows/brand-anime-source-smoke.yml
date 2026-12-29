@@ -1,0 +1,59 @@
+name: brand-anime-source-smoke
+on:
+  push:
+    branches: [experiment/brand-anime-source-smoke]
+    paths: [.github/workflows/brand-anime-source-smoke.yml]
+permissions:
+  contents: read
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests pillow
+      - name: Single bounded free-account sample
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python - <<'PY'
+          import base64, hashlib, io, os
+          import requests
+          from PIL import Image
+          account = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "")
+          token = os.environ.get("CLOUDFLARE_API_TOKEN", "")
+          if hashlib.sha256(account.encode()).hexdigest() != "7a66bfbcf3c2ec7841b9aa5b8b84fcb01209db3ec86fc35024c076de48305cab" or not token:
+              raise SystemExit("Verified free account mismatch or credential unavailable")
+          prompt = ("Premium hand-drawn anime technical explainer illustration for a technology channel. "
+                    "Vertical 9:16 composition, a single modern computer optical mouse on a desk, side cutaway showing "
+                    "the red LED pointing down onto the textured desk, a small optic lens and CMOS sensor on the circuit board. "
+                    "Mechanically plausible geometry, readable silhouette, precise clean cel-shading, elegant fine line art, "
+                    "midnight navy #101827 and slate blue #24344B interiors, cyan #38BDF8 highlights, coral #FF8A65 tiny accents. "
+                    "Subtle cinematic shading, not photorealistic, no words, no labels, no logos, no extra objects.")
+          with requests.post(f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/black-forest-labs/flux-2-klein-4b",
+                             headers={"Authorization": f"Bearer {token}"},
+                             files={"prompt":(None,prompt),"width":(None,"720"),"height":(None,"1280")},
+                             timeout=(5,40),allow_redirects=False,stream=True) as r:
+              print("HTTP",r.status_code)
+              if r.status_code != 200: raise SystemExit("Provider unavailable; no retry")
+              raw=bytearray()
+              for chunk in r.iter_content(65536):
+                  raw.extend(chunk)
+                  if len(raw)>8*1024*1024: raise SystemExit("Oversize")
+          import json
+          data=json.loads(raw)
+          if data.get("success") is not True: raise SystemExit("Provider unsuccessful")
+          image=base64.b64decode(data["result"]["image"],validate=True)
+          with Image.open(io.BytesIO(image),formats=("JPEG","PNG","WEBP")) as im:
+              print("Decoded sample:",im.size,im.format)
+              im.load()
+              im.convert("RGB").save("anime-source-sample.png")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anime-source-sample
+          path: anime-source-sample.png
+          retention-days: 2
