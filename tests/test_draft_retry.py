@@ -113,6 +113,58 @@ class DraftRetry(unittest.TestCase):
                     self.assertEqual([b['model'] for b in bodies],[models[0],models[0],models[1]])
 
 
+    def test_manual_edit_corrects_invalid_roles_and_visual_types(self):
+        llm = pipeline.llm
+        scene = lambda role, words: dict(role=role, narration=words,
+                                         visual_query='device', visual_type='infographic')
+        good = dict(title='Title', description='Description', keywords=list('abcde'),
+                    tags=list('abcdefgh'), scenes=[
+                        scene('opening_hook', '5 devices ' + 'word ' * 20),
+                        scene('body', 'word ' * 20),
+                        scene('body', 'word ' * 40),
+                        scene('mid_hook', 'But why?'),
+                        scene('body', 'word ' * 60),
+                        scene('audience_question', 'What would you choose? Tell us in the comments.'),
+                        scene('final_cta', 'Like, subscribe and share with friends.'),
+                    ])
+        bad = json.loads(json.dumps(good))
+        bad['scenes'][1]['role'] = 'explanation'
+        bad['scenes'][0]['visual_type'] = '3d'
+        cfg = {'short': {'words_min':155, 'words_max':195}}
+        provider = dict(name='openrouter', models=list(llm.OPENROUTER_MODELS),
+                        key='fixture', base=llm.OPENROUTER_BASE)
+        for drafts in ((bad, good), (bad, bad, bad)):
+            responses = []
+            for draft in drafts:
+                response = Mock(status_code=200)
+                response.json.return_value = {'choices':[{'message':{'content':json.dumps(draft)}}]}
+                responses.append(response)
+            job = {'id':'j', 'topic':{'kind':'evergreen'}, 'draft':{'title':'Before'}}
+            with self.subTest(count=len(drafts)), patch.object(llm, 'active_providers', return_value=[provider]), \
+                 patch.object(llm, '_blocked', {}), patch.object(llm, '_dead', set()), \
+                 patch.object(llm, '_unavailable_models', set()), patch.object(llm, '_spend'), \
+                 patch.object(llm, '_record_token_usage'), patch.object(pipeline.editorial, 'review', return_value=[]), \
+                 patch.object(llm._session, 'post', side_effect=responses) as post:
+                if len(drafts) == 2:
+                    pipeline.apply_edited_draft(job, cfg, 'Author draft')
+                    self.assertEqual(job['draft']['scenes'][1]['role'], 'body')
+                else:
+                    with self.assertRaisesRegex(llm.DraftRejected, 'scenes.role'):
+                        pipeline.apply_edited_draft(job, cfg, 'Author draft')
+                    self.assertEqual(job['draft'], {'title':'Before'})
+                self.assertEqual(post.call_count, len(drafts))
+                bodies = [call.kwargs['json'] for call in post.call_args_list]
+                self.assertIn('opening_hook, body, mid_hook, audience_question, final_cta',
+                              bodies[0]['messages'][0]['content'])
+                self.assertIn('realistic, animated, infographic', bodies[0]['messages'][0]['content'])
+                for body in bodies[1:]:
+                    self.assertIn('Correct the previous draft failure:', body['messages'][0]['content'])
+                    self.assertIn('scenes[0].visual_type', body['messages'][0]['content'])
+                    self.assertIn('Author draft', body['messages'][0]['content'])
+                    self.assertEqual(body['reasoning'], {'effort':'none'})
+                    self.assertEqual(body['provider']['max_price'], dict(prompt=0, completion=0, request=0))
+
+
 class ManualDraft(unittest.TestCase):
     setUp = Controls.setUp
     event = Controls.event
@@ -135,6 +187,30 @@ class ManualDraft(unittest.TestCase):
         self.p._start_worker.assert_not_called()
         self.event('approve_script:j:3', button=True, cid='new')
         self.p._start_worker.assert_called_once()
+
+
+    def test_rejected_edit_retained_with_retry_or_replacement(self):
+        self.event('edit_script:j:2', button=True)
+        self.event('first part')
+        self.event('second part')
+        with patch.object(self.p.pipeline, 'apply_edited_draft', side_effect=ValueError('invalid')) as apply:
+            self.event('/done')
+            self.assertEqual(apply.call_args.args[2], 'first part\nsecond part')
+            self.assertEqual(self.job['edit_parts'], ['first part\nsecond part'])
+            retry = self.p.tg.send.call_args.args[1][0][0]['callback_data']
+            self.event(retry, button=True, cid='retry')
+            self.assertEqual(apply.call_count, 2)
+            self.assertEqual(apply.call_args.args[2], 'first part\nsecond part')
+        self.event('replacement one')
+        self.event('replacement two')
+        self.assertEqual(self.job['edit_parts'], ['replacement one', 'replacement two'])
+        self.assertNotIn('edit_rejected', self.job)
+        with patch.object(self.p.pipeline, 'apply_edited_draft') as apply:
+            self.event('/done')
+            self.assertEqual(apply.call_args.args[2], 'replacement one\nreplacement two')
+        self.assertEqual(self.job['status'], 'await_script_approval')
+        self.assertNotIn('edit_parts', self.job)
+        self.p._start_worker.assert_not_called()
 
 
 del Controls
