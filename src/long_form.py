@@ -11,7 +11,7 @@ import tts
 import yt
 from common import NL, WORK, set_stage
 from pipeline import (ensure_ffmpeg, news_context, _script_roles_ok, _mid_hook_start,
-                      _coral_ranges, _starts_with_number)
+                      _coral_ranges, _starts_with_number, retry_draft)
 from visual_style import get_palette
 
 
@@ -60,12 +60,18 @@ def _draft_text(draft):
 
 
 def create_draft(job, cfg):
+    context = news_context(job['topic'])
+    return retry_draft(job, cfg, lambda candidate, settings: _create_long(candidate, settings, context))
+
+
+def _create_long(job, cfg, context):
     L = cfg['long']
     topic = job['topic']
-    source_block, fact_rule = news_context(topic)
+    source_block, fact_rule = context
     outline = llm.ask_json(prompts.LONG_OUTLINE.format(
         channel=cfg['channel_name'], niche=cfg['niche'], title=topic['title'],
-        angle=topic['angle'], visual_type=topic.get('visual_type', 'realistic'), chapters=L['chapters'], source_block=source_block), cfg, check=_outline_ok)
+        angle=topic['angle'], visual_type=topic.get('visual_type', 'realistic'), chapters=L['chapters'], source_block=source_block), cfg,
+        check=lambda d: _outline_ok(d) or 'План Long: нужны шесть глав, пять ключевых фраз и 8–12 тегов.')
     outline_text = json.dumps(outline['chapters'], ensure_ascii=False)
     chapters, summary = [], 'nothing yet'
     for i, ch in enumerate(outline['chapters']):
@@ -78,12 +84,13 @@ def create_draft(job, cfg):
                             'Start this chapter with the single mid_hook paragraph; it should begin near the halfway point of the full video. Remaining paragraphs use body.' if i == 3 else
                             'End with audience_question then final_cta as the last two paragraphs.' if i == len(outline['chapters']) - 1 else
                             'All paragraphs are body; do not add a second opening or ending CTA.')),
-            cfg, check=lambda d, pos=i: _chapter_ok(d, pos))
+            cfg, check=lambda d, pos=i: _chapter_ok(d, pos) or
+            'Глава %d: нужны 3–5 абзацев с заданными ролями и описаниями кадров.' % (pos + 1))
         chapters.append({'title': ch['title'], 'paragraphs': data['paragraphs'], 'facts': data.get('facts', [])})
         summary = data.get('summary', summary)
     flat_scenes = [p for chapter in chapters for p in chapter['paragraphs']]
     if not _script_roles_ok(flat_scenes):
-        raise RuntimeError('Длинный сценарий не соответствует обязательной структуре хуков и финального CTA.')
+        raise llm.DraftRejected('Длинный сценарий не соответствует обязательной структуре хуков и финального CTA.')
     src_url = topic.get('source_url') if topic.get('kind') == 'news' else None
     if src_url:
         outline['description'] = outline['description'] + NL + NL + 'Source: ' + src_url

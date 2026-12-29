@@ -68,7 +68,7 @@ def main():
                 _script_text(job), encoding='utf-8')
             result = {'ok': True, 'mode': mode, 'job': job}
         elif mode == 'voice':
-            if not job.get('draft'):
+            if job.get('manual_script') or not job.get('draft'):
                 raise ValueError('Для voice требуется согласованный draft')
             if job.get('kind') == 'long':
                 import long_form
@@ -153,6 +153,8 @@ def _remove_heavy_files(out, mode='render', *, keep_master=False):
 
 
 def _script_text(job):
+    if job.get('manual_script'):
+        return job['manual_script']
     d = job.get('draft') or {}
     lines = ['TITLE: ' + str(d.get('title', '')), 'DESCRIPTION: ' + str(d.get('description', '')),
              'SEO KEYWORDS: ' + ', '.join(str(x) for x in d.get('keywords', [])),

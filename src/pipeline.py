@@ -350,8 +350,41 @@ def _record_opening_evidence(script, topic, context):
                                   'excerpt': article[max(0, hit.start()-80):hit.end()+80]}
 
 
+def retry_draft(job, cfg, attempt):
+    """At most three logical drafts. Only validated output gets a draft field."""
+    latest = latest_reason = feedback = ''
+    for _ in range(3):
+        replies = []
+        try:
+            result = attempt(dict(job), dict(cfg, _draft_capture=replies.append, _draft_feedback=feedback))
+        except (RuntimeError, ValueError) as exc:
+            if isinstance(exc, (llm.DraftRejected, ValueError)):
+                feedback = str(exc)[:700]
+            else:
+                feedback = 'ИИ не завершил сценарий. Верните полный JSON по заданному формату.'
+            if replies:
+                latest = (NL + NL).join(replies)[-28000:]
+                latest_reason = feedback
+            else:
+                # No draft response to correct. Availability fallback already ran.
+                if not latest:
+                    raise RuntimeError('ИИ не вернул текст сценария. ' + feedback) from None
+                break
+        else:
+            result.pop('manual_script', None)
+            result.pop('manual_script_error', None)
+            return result
+    review = dict(job, manual_script=latest, manual_script_error=latest_reason)
+    review.pop('draft', None)
+    return review
+
+
 def create_draft(job, cfg):
     context = news_context(job['topic'])
+    return retry_draft(job, cfg, lambda candidate, settings: _create_short(candidate, settings, context))
+
+
+def _create_short(job, cfg, context):
     script = write_short(job['topic'], cfg, context)
     src_url = job['topic'].get('source_url') if job['topic'].get('kind') == 'news' else None
     if src_url:
