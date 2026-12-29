@@ -26,13 +26,19 @@ jobs:
         run: |
           node_modules/.bin/browsers install chrome-headless-shell@139.0.7258.68 --path /tmp/zigbee-browser
           echo 'CHROMIUM_PATH=/tmp/zigbee-browser/chrome-headless-shell/linux-139.0.7258.68/chrome-headless-shell-linux64/chrome-headless-shell' >> "$GITHUB_ENV"
+      - name: Ensure FFmpeg and ffprobe
+        run: |
+          if ! command -v ffprobe >/dev/null || ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
       - name: Seek to one control frame
         run: |
           mkdir -p output
           node_modules/.bin/remotion still remotion-bench.jsx ZigbeeBench output/Remotion-Zigbee-Still.png --frame=249 --image-format=png --scale=0.4 --gl=swangle --browser-executable="$CHROMIUM_PATH" --chromium-flags='{"enable-unsafe-swiftshader":true}' --is-production=false --license-key=free-license --log=warn
           ffprobe -v error -show_entries stream=width,height -of json output/Remotion-Zigbee-Still.png
       - name: Render and verify a single MP4
-        if: false # Enable only after visual review of control frame
+        if: success()
         run: |
           /usr/bin/time -f '%e' -o output/render-seconds.txt node_modules/.bin/remotion render remotion-bench.jsx ZigbeeBench output/Remotion-Zigbee-Bench.mp4 --codec=h264 --muted --gl=swangle --browser-executable="$CHROMIUM_PATH" --chromium-flags='{"enable-unsafe-swiftshader":true}' --concurrency=2 --is-production=false --license-key=free-license --log=warn
           ffprobe -v error -count_frames -show_entries format=duration:stream=codec_type,width,height,r_frame_rate,nb_read_frames -of json output/Remotion-Zigbee-Bench.mp4 > output/metadata.json
