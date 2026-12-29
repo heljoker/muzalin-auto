@@ -1,4 +1,5 @@
 # Короткие ролики: генерация сценария и рендер выполняются отдельными worker-запусками.
+from decimal import Decimal
 import json
 import math
 import re
@@ -333,22 +334,83 @@ def verify_video(path, min_seconds=0, max_seconds=None, expected_width=None,
     return duration
 
 
+_SMALL_NUMBERS = {word: i for i, word in enumerate(
+    'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split())}
+_SMALL_NUMBERS.update({word: 10 * i for i, word in enumerate(
+    'twenty thirty forty fifty sixty seventy eighty ninety'.split(), 2)})
+_NUMBER_SCALES = {'hundred': 100, 'thousand': 1000, 'million': 1000000, 'billion': 1000000000, 'dozen': 12}
+_DIGIT_QUANTITY = r'\d+(?:,\d{3})*(?:\.\d+)?'
+_WORD_QUANTITY = _NUMBER_WORD + r'(?:[- ](?:and |point )?' + _NUMBER_WORD + r')*'
+_QUANTITY_PATTERN = re.compile(
+    r'(?<!\w)(?<!\d[.,])(?:' + _DIGIT_QUANTITY + r'(?:[ -](?:hundred|thousand|million|billion|dozen))?|'
+    + _WORD_QUANTITY + r')(?:\s*(?:%|percent|per cent))?(?!\w|[.,]\d)', re.I)
+
+
+def _quantity_value(text):
+    """Normalize complete English quantities, keeping percentages distinct."""
+    percent = bool(re.search(r'(?:%|percent|per cent)$', text, re.I))
+    raw = re.sub(r'\s*(?:%|percent|per cent)$', '', text.casefold()).strip()
+    numeric = re.fullmatch(r'(' + _DIGIT_QUANTITY + r')(?:[ -](\w+))?', raw)
+    if numeric:
+        return Decimal(numeric[1].replace(',', '')) * _NUMBER_SCALES.get(numeric[2], 1), percent
+    words = re.split(r'[- ]+', raw)
+    fraction = Decimal(0)
+    if 'point' in words:
+        at = words.index('point')
+        digits = [_SMALL_NUMBERS.get(w, -1) for w in words[at + 1:]]
+        if not digits or any(not 0 <= digit < 10 for digit in digits):
+            return None
+        fraction = Decimal('0.' + ''.join(map(str, digits)))
+        words = words[:at]
+    total = group = 0
+    last = None
+    previous_scale = float('inf')
+    for index, word in enumerate(words):
+        if word == 'and':
+            if index == 0 or index == len(words) - 1 or words[index - 1] not in _NUMBER_SCALES:
+                return None
+            continue
+        if word in _SMALL_NUMBERS:
+            value = _SMALL_NUMBERS[word]
+            if last is not None and not (last >= 20 and last % 10 == 0 and 0 < value < 10):
+                return None
+            group += value
+            last = value
+        elif word in ('hundred', 'dozen'):
+            if group >= 100 or (index and (last is None or group == 0)):
+                return None
+            group = (group or 1) * _NUMBER_SCALES[word]
+            last = None
+        elif word in _NUMBER_SCALES:
+            scale = _NUMBER_SCALES[word]
+            if scale >= previous_scale or not 0 < group < 1000:
+                return None
+            total += group * scale
+            group = 0
+            previous_scale = scale
+            last = None
+        else:
+            return None
+    return Decimal(total + group) + fraction, percent
+
+
 def _record_opening_evidence(script, topic, context):
-    """Match the literal quantity only. Editorial review must check meaning and units."""
+    """Match the full normalized quantity; editorial review checks meaning and units."""
     if topic.get('kind') != 'news':
         return
     article = json.loads(context[0].split(NL, 1)[1])['article_text']
     opening = script['scenes'][0]['narration'].strip()
-    match = re.match(r'(?:\d+(?:,\d{3})*(?:\.\d+)?%?|' + _NUMBER_WORD + r')(?=$|[\s,.:!?])', opening, re.I)
-    if not match:
-        raise ValueError('Не найдено число хука')
+    match = _QUANTITY_PATTERN.match(opening)
+    if not match or _quantity_value(match.group()) is None:
+        raise ValueError('Не найдено корректное число хука')
     quantity = match.group()
-    hit = re.search(r'(?<!\w)(?<!\d[.,])' + re.escape(quantity) + r'(?!\w|[.,]\d|\s*%)', article, re.I)
+    expected = _quantity_value(quantity)
+    hit = next((candidate for candidate in _QUANTITY_PATTERN.finditer(article)
+                if _quantity_value(candidate.group()) == expected), None)
     if not hit:
         raise ValueError('Число первого хука отсутствует в тексте источника')
     script['opening_evidence'] = {'source': topic['source_url'], 'quantity': quantity,
                                   'excerpt': article[max(0, hit.start()-80):hit.end()+80]}
-
 
 def retry_draft(job, cfg, attempt):
     """At most three logical drafts. Only validated output gets a draft field."""
@@ -410,6 +472,7 @@ def _create_short(job, cfg, context):
 def apply_edited_draft(job, cfg, text):
     """Преобразует присланный пользователем полный текст в ожидаемую структуру сцен."""
     old = job.get('draft') or {}
+    context = news_context(job['topic']) if job['topic'].get('kind') == 'news' else None
     prompt = (
         'Convert the user-edited complete video script into valid JSON for a short video. '
         'Preserve the meaning and wording as closely as possible. Do not add facts. '
@@ -418,8 +481,24 @@ def apply_edited_draft(job, cfg, text):
             {'title': old.get('title'), 'description': old.get('description')}, ensure_ascii=False) +
         '\nUSER EDITED SCRIPT:\n' + text
     )
+    if context is not None:
+        prompt += NL + NL + context[0] + NL + context[1]
+        prompt += NL + ('The opening quantity must appear in article_text, not just the title or date. Preserve the user wording where supported; '
+                        'if the original quantity is absent, revise the opening hook using an explicitly supported quantity. '
+                        'Never invent or silently round numbers.')
     s = cfg['short']
-    data = llm.ask_edited_json(prompt, cfg, check=lambda d: _edited_script_validation_errors(d, s, cfg.get('tts_rate')))
+
+    def check(candidate):
+        errors = _edited_script_validation_errors(candidate, s, cfg.get('tts_rate'))
+        if not errors and context is not None:
+            try:
+                _record_opening_evidence(candidate[0] if isinstance(candidate, list) else candidate,
+                                         job['topic'], context)
+            except ValueError as exc:
+                errors.append(str(exc))
+        return errors
+
+    data = llm.ask_edited_json(prompt, cfg, check=check)
     if isinstance(data, list):
         data = data[0]
     if not data.get('title'):
@@ -428,11 +507,8 @@ def apply_edited_draft(job, cfg, text):
         data['description'] = old.get('description', '')
     data.setdefault('tags', old.get('tags', []))
     data.setdefault('keywords', old.get('keywords', []))
-    if job['topic'].get('kind') == 'news':
-        context = news_context(job['topic'])
+    if context is not None:
         _record_opening_evidence(data, job['topic'], context)
-    else:
-        context = None
     data['review_notes'] = editorial.review(data, job['topic'], context, cfg)
     job['draft'] = data
     job['fact_notes'] = data.get('fact_notes', [])
