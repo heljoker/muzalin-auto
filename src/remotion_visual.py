@@ -35,5 +35,7 @@ def render(workdir, clips, counts, width, height, fps, technical):
         browser = os.getenv('MUZALIN_REMOTION_BROWSER')
         if browser:
             command.append('--browser-executable=' + browser)
-        subprocess.run(command, cwd=PROJECT, check=True, timeout=1200,
-                       env=dict(os.environ, DO_NOT_TRACK='1', REMOTION_DISABLE_TELEMETRY='1'))
+        env = {key: os.environ[key] for key in ('PATH', 'HOME', 'TMPDIR', 'TMP', 'TEMP', 'LANG',
+                                               'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR') if key in os.environ}
+        env.update(DO_NOT_TRACK='1', REMOTION_DISABLE_TELEMETRY='1')
+        subprocess.run(command, cwd=PROJECT, check=True, timeout=1200, env=env)

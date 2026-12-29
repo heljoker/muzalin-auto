@@ -63,8 +63,9 @@ def render_preview(bundle, output, cfg, *, approved_job_sha, account_id, token,
     # Original scenario and TTS bytes stay in the immutable input bundle.
     source = FluxSource(output, account_id=account_id, token=token, verified_at=verified_at,
                         remaining=remaining, **transport)
-    cfg = dict(cfg, local_scene_cache=False,
-               video_sources={'brand_anime_only': True, 'local_library_root': str(bundle / 'catalog')})
+    visual = dict(cfg.get('video_sources') or {}, brand_anime_only=True,
+                  local_library_root=str(bundle / 'catalog'))
+    cfg = dict(cfg, local_scene_cache=False, video_sources=visual)
     status = {'job_id': job['id'], 'status': 'started'}
     receipt = output / 'result.json'
     receipt.write_text(json.dumps(status), encoding='utf-8')

@@ -57,8 +57,11 @@ class RemotionVisualTests(unittest.TestCase):
                     probe = subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0',
                         '-count_frames','-show_entries','stream=width,height,r_frame_rate,nb_read_frames',
                         '-of','json',str(work/'final.mp4')])
-                    self.assertEqual(json.loads(probe)['streams'],
-                        [dict(width=w,height=h,r_frame_rate='30/1',nb_read_frames='120')])
+                    streams = json.loads(probe)['streams']
+                    self.assertEqual(len(streams), 1)
+                    actual = streams[0]
+                    expected = dict(width=w,height=h,r_frame_rate='30/1',nb_read_frames='120')
+                    self.assertEqual({key:actual[key] for key in expected}, expected)
                     ffmpeg('-i',work/'final.mp4','-map','0:v:0','-c','copy',results/f'{kind}-CI-smoke.mp4')
                     ffmpeg('-i',work/'final.mp4','-vf','fps=1,scale=iw/4:ih/4,tile=2x2',
                            '-frames:v',1,results/f'{kind}-CI-frames.png')

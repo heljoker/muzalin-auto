@@ -30,13 +30,6 @@ jobs:
       WORKER_MODE: ${{ inputs.mode }}
       WORKER_JOB_JSON: ${{ inputs.job_json }}
       WORKER_REQUEST_ID: ${{ inputs.request_id }}
-      GH_TOKEN: ${{ github.token }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      REQUESTY_API_KEY: ${{ secrets.REQUESTY_API_KEY }}
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-      YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
-      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - name: Restore Pixabay 24-hour search cache
@@ -58,7 +51,7 @@ jobs:
           import os, yaml
           with open('config.yaml', encoding='utf-8') as file:
               sources = yaml.safe_load(file).get('video_sources') or {}
-          if sources.get('brand_anime_only') is True and sources.get('anime_renderer') == 'remotion':
+          if isinstance(sources, dict) and sources.get('brand_anime_only') is True and sources.get('anime_renderer') == 'remotion':
               with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
                   out.write('remotion=true\n')
           PY
@@ -75,6 +68,13 @@ jobs:
           echo 'MUZALIN_REMOTION_BROWSER=/tmp/muzalin-browser/chrome-headless-shell/linux-139.0.7258.68/chrome-headless-shell-linux64/chrome-headless-shell' >> "$GITHUB_ENV"
       - name: Generate draft or video
         env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          REQUESTY_API_KEY: ${{ secrets.REQUESTY_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           YT_CLIENT_ID: ${{ inputs.mode == 'render' && secrets.YT_CLIENT_ID || '' }}
           YT_CLIENT_SECRET: ${{ inputs.mode == 'render' && secrets.YT_CLIENT_SECRET || '' }}
           YT_REFRESH_TOKEN: ${{ inputs.mode == 'render' && secrets.YT_REFRESH_TOKEN || '' }}
