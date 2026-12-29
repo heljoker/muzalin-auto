@@ -9,6 +9,39 @@ from shot_beats import normalize, plan
 KINDS = ('hold', 'spin', 'transfer')
 
 
+# A local fallback describes only explicit cues. Complex mechanisms require approved art.
+_SPIN = re.compile(r'^(?P<actor>[a-z][a-z ]{1,60}?) (?P<cue>spins?|rotates?|revolves?)$')
+_TRANSFER = re.compile(r'^(?P<actor>[a-z][a-z ]{1,60}?) (?P<cue>drives?) (?:the |a )?motor$')
+_UNCERTAIN = set('not no never cannot can could may might would should if unless and or which who it they'.split())
+_STOP = _UNCERTAIN | set('the a an is are was were be been to for of by with as in on at that this these those'.split())
+
+
+def _literal_plan(lines):
+    rows = []
+    for i,line in enumerate(lines):
+        spoken = normalize(line)
+        tokens = spoken.split()
+        if not tokens:
+            raise ValueError('В визуальном плане обнаружен фрагмент без слов')
+        kind, subject, action = 'hold', '', ' '.join(tokens[:5])
+        for candidate, pattern in (('spin', _SPIN), ('transfer', _TRANSFER)):
+            match = pattern.fullmatch(spoken)
+            if not match or _UNCERTAIN.intersection(tokens):
+                continue
+            actor = match['actor'].split()
+            if actor[0] in ('the', 'a', 'an'):
+                actor = actor[1:]
+            if not 1 <= len(actor) <= 5 or set(actor) & _STOP:
+                continue
+            kind, subject, action = candidate, ' '.join(actor), match['cue']
+            break
+        if not subject:
+            start = next((j for j,w in enumerate(tokens) if w not in _STOP),0)
+            subject = ' '.join(tokens[start:start+min(3,len(tokens)-start)])
+        rows.append(dict(i=i,subject=subject,action=action,kind=kind))
+    return {'shots': rows}
+
+
 def prepare(scenes, durations, words, cfg, *, private=False):
     starts = [row[1] for row in words]
     beats, spans, parents = [], [], []
@@ -27,23 +60,30 @@ def prepare(scenes, durations, words, cfg, *, private=False):
     if not beats or len(beats) > 640 or any(not beat for beat in beats):
         raise ValueError('Для анимации нужны полные тайминги утверждённой речи')
     output = []
+    local_only = False
     for start in range(0, len(beats), 28):
         batch = beats[start:start+28]
         lines = [' '.join(w for w,_ in beat) for beat in batch]
 
+        rejections = set()
+
         def valid(result):
             rows = result.get('shots') if isinstance(result, dict) else None
             if not isinstance(rows, list) or len(rows) != len(batch):
+                rejections.add('shot_count')
                 return False
             for i,(line,row) in enumerate(zip(lines,rows)):
                 if (not isinstance(row,dict) or type(row.get('i')) is not int or row.get('i') != i or row.get('kind') not in KINDS
                         or not all(_spoken_span(row.get(key), line) for key in ('subject', 'action'))):
+                    rejections.add('index_kind_or_spoken_span')
                     return False
                 cue = normalize(row['action'])
                 if row['kind'] == 'spin' and not re.search(r'\b(?:spin\w*|rotat\w*|turn\w*|revolv\w*)\b', cue):
+                    rejections.add('spin_cue')
                     return False
                 if row['kind'] == 'transfer' and not re.search(
                         r'\b(?:driv\w*|pass\w*|send\w*|transmit\w*|transfer\w*|flow\w*|return\w*|feed\w*|carr\w*)\b',cue):
+                    rejections.add('transfer_cue')
                     return False
             return True
 
@@ -56,9 +96,22 @@ def prepare(scenes, durations, words, cfg, *, private=False):
             'from a named component, otherwise hold. Never infer a relationship absent from speech. '
             'Do not add text overlays or visual facts. Input utterances: ' + json.dumps(lines, ensure_ascii=False)
         )
-        selected = llm.ask_json(prompt, cfg, temperature=.1, max_tokens=2400, check=valid, lightweight=True, private=private)
-        if not valid(selected):
-            raise ValueError('Визуальный план не подтверждён произнесённым текстом')
+        if not local_only:
+            try:
+                selected = llm.ask_json(prompt, cfg, temperature=.1, max_tokens=2400, check=valid,
+                                        lightweight=True, private=private)
+                if not valid(selected):
+                    raise ValueError('Визуальный план не подтверждён произнесённым текстом')
+            except (RuntimeError, ValueError):
+                if not private:
+                    raise
+                local_only = True
+                from common import log
+                log('Art plan: literal fallback; validation=' + ','.join(sorted(rejections) or ['unavailable']))
+        if local_only:
+            selected = _literal_plan(lines)
+            if not valid(selected):
+                raise ValueError('Локальный визуальный план не соответствует произнесённым словам')
         for i,(row,beat) in enumerate(zip(selected['shots'],batch)):
             index = start+i
             action = normalize(row['action'])
