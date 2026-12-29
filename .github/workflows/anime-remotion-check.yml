@@ -1,8 +1,8 @@
 name: Anime Remotion offline check
 on:
   push:
-    branches: [review/shared-brand-visuals]
-    paths: [visuals/remotion/**, src/remotion_visual.py, tests/test_remotion_visual.py, .github/workflows/anime-remotion-check.yml]
+    branches: [review/shared-brand-visuals, review/semantic-anime-motion]
+    paths: [visuals/remotion/**, src/remotion_visual.py, tests/test_semantic_motion.py, tests/test_remotion_visual.py, .github/workflows/anime-remotion-check.yml]
 permissions:
   contents: read
 jobs:
@@ -36,7 +36,7 @@ jobs:
       - name: Render both real entry points
         run: |
           mkdir -p "$RUNNER_TEMP/anime-review"
-          MUZALIN_REMOTION_QA_OUTPUT="$RUNNER_TEMP/anime-review" PYTHONPATH=src:tests python -m unittest test_remotion_visual -v
+          MUZALIN_REMOTION_QA_OUTPUT="$RUNNER_TEMP/anime-review" PYTHONPATH=src:tests python -m unittest test_semantic_motion -v
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -10,7 +10,7 @@ import tempfile
 PROJECT = Path(__file__).resolve().parents[1] / 'visuals/remotion'
 
 
-def render(workdir, clips, counts, width, height, fps, technical):
+def render(workdir, clips, counts, width, height, fps, technical, *, motions=None):
     executable = PROJECT / 'node_modules/.bin/remotion'
     if not executable.is_file():
         raise RuntimeError('Remotion не установлен в среде рендера')
@@ -25,7 +25,18 @@ def render(workdir, clips, counts, width, height, fps, technical):
                 raise ValueError('План Remotion должен содержать хотя бы один кадр')
             filename = f'shot-{i}.mp4'
             shutil.copyfile(workdir / clips[i], public / filename)
-            shots.append(dict(file=filename, frames=frames, lead=technical[i]))
+            shot = dict(file=filename, frames=frames, lead=technical[i])
+            if motions is not None:
+                motion = dict(motions[i])
+                onset = round(motion.pop('cue') * fps)
+                if motion['kind'] != 'hold':
+                    if not 0 <= onset <= frames - 8:
+                        raise ValueError('Техническому движению не хватает кадров после произнесённого сигнала')
+                    sprite = f'layer-{i}.png'
+                    shutil.copyfile(motion['file'], public / sprite)
+                    motion['file'] = sprite
+                shot['motion'] = dict(motion, onset=onset)
+            shots.append(shot)
         props = root / 'timeline.json'
         props.write_text(json.dumps(dict(width=width, height=height, fps=fps, shots=shots)), encoding='utf-8')
         command = [str(executable), 'render', 'index.jsx', 'AnimeTimeline', str(output),

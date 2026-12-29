@@ -476,7 +476,7 @@ def _ask_provider(p, prompt, temperature, max_tokens, check):
             try:
                 return _try_model(p, model, prompt, temperature, max_tokens, check)
             except _Skip as e:
-                last = str(e)
+                last = type(e).__name__ if p.get('_private_plan') else str(e)
                 log('ИИ: %s / %s попытка %d/%d: %s' %
                     (p['name'], model, attempt + 1, attempts, last))
                 if 'ответ не подошёл' not in last or attempt + 1 >= attempts:
@@ -515,7 +515,7 @@ def ask_edited_json(prompt, cfg, *, check):
             direct = True
 
 
-def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None, *, lightweight=False):
+def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None, *, lightweight=False, private=False):
     max_tokens = max_tokens or int(cfg.get('llm_max_tokens', 12000))
     providers = active_providers(cfg)
     if not providers:
@@ -532,6 +532,8 @@ def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None, *, light
         try:
             if lightweight:
                 p = dict(p, _topic_retry=topic_retry)
+            if private:
+                p = dict(p, _private_plan=True)
             if capture_draft:
                 p = dict(p, _draft_capture=capture_draft, _draft_direct=cfg.get('_draft_direct'),
                          models=[model for model in p['models'] if model not in cfg.get('_draft_skip', ())])
@@ -539,6 +541,6 @@ def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None, *, light
         except DraftRejected:
             raise
         except Exception as e:
-            errors.append(p['name'] + ': ' + str(e)[:200])
+            errors.append(p['name'] + ': ' + (type(e).__name__ if private else str(e)[:200]))
             log('ИИ: провайдер', p['name'], 'не помог:', errors[-1])
     raise RuntimeError('ИИ не ответил. ' + ' | '.join(errors))

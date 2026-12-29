@@ -1,6 +1,9 @@
 """Opt-in adapter for a read-only, owner-curated directory of MP4 clips."""
 from contextlib import contextmanager
 import hashlib
+from io import BytesIO
+
+from PIL import Image
 import json
 import os
 from pathlib import Path
@@ -79,13 +82,18 @@ class LocalVideoLibrary:
                 and row.get('style') in (None, 'brand_anime')
                 and row.get('orientation') in ('portrait', 'landscape'))
 
-    def search(self, query, orientation, used, excluded, blocked_hashes, *, subject=None, style=None):
+    def search(self, query, orientation, used, excluded, blocked_hashes, *, subject=None, style=None, motion=None):
         requested = terms(query)
         if not requested:
             return None
         minimum = min(2, len(requested))
+        def fits(row):
+            spec = row.get('motion')
+            return motion is None or (motion.get('asset_id', row['id']) == row['id']
+                                      and isinstance(spec,dict) and spec.get('subject') == motion['subject']
+                                      and spec.get('kind') == motion['kind'])
         scored = [(len(requested & terms(row['tags'])), row) for row in self.clips
-                  if row['orientation'] == orientation and row['id'] not in self.rejected
+                  if fits(row) and row['orientation'] == orientation and row['id'] not in self.rejected
                   and row.get('style') == style
                   and (self.name, row['id']) not in excluded | used
                   and row['sha256'] not in blocked_hashes
@@ -94,17 +102,66 @@ class LocalVideoLibrary:
             if score < minimum:
                 break
             try:
-                path = self._stage(row)
+                layer = self._motion(row, motion) if motion is not None else None
+                path = self._stage(row, required_duration=motion.get("duration") if motion else None)
             except (OSError, ValueError, subprocess.SubprocessError):
                 self.rejected.add(row['id'])
                 log('Пропущен локальный клип: файл не прошёл проверку')
                 continue
             used.add((self.name, row['id']))
             blocked_hashes.add(row['sha256'])
-            return VideoAsset('', self.name, row['id'], row['license'].strip(), path)
+            return VideoAsset('', self.name, row['id'], row['license'].strip(), path, layer)
         return None
 
-    def _stage(self, row):
+    def _motion(self, row, request):
+        spec = row.get('motion')
+        if (not isinstance(spec, dict) or spec.get('subject') != request['subject']
+                or spec.get('kind') != request['kind'] or spec.get('caption_zone') not in ('top','bottom')):
+            raise ValueError('Artwork must explicitly cover this subject and action')
+        zone = spec['caption_zone']
+        result = dict(kind=request['kind'], cue=request['cue'], zone=zone, subject=request['subject'])
+        if request['kind'] == 'hold':
+            return result
+
+        def unit(values, length):
+            return isinstance(values, list) and len(values) == length and all(
+                type(v) in (int,float) and 0 <= v <= 1 for v in values)
+
+        box = spec.get('box')
+        if not unit(box, 4):
+            raise ValueError('Invalid layer bounds')
+        x,y,w,h = box
+        if (w < .02 or h < .02 or x+w > 1 or y+h > 1
+                or (zone == 'top' and y < .25) or (zone == 'bottom' and y+h > .73)):
+            raise ValueError('Layer overlaps the approved caption band')
+        if request['kind'] == 'transfer':
+            points = spec.get('route')
+            if (not isinstance(points,list) or not 2 <= len(points) <= 8
+                    or not all(unit(pt,2) and .05 <= pt[0] <= .95
+                               and (.25 <= pt[1] if zone == 'top' else pt[1] <= .73) for pt in points)
+                    or not x <= points[0][0] <= x+w or not y <= points[0][1] <= y+h
+                    or points[0] == points[-1]):
+                raise ValueError('Route must originate at its moving layer and avoid captions')
+            result['points'] = points
+        filename = spec.get('file')
+        if not isinstance(filename,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,64}\.png',filename):
+            raise ValueError('Invalid sprite name')
+        with _regular_file(self.root,filename,4*1024**2) as stream:
+            data = stream.read(4*1024**2+1)
+        if hashlib.sha256(data).hexdigest() != spec.get('sha256'):
+            raise ValueError('Layer hash mismatch')
+        with Image.open(BytesIO(data),formats=('PNG',)) as image:
+            if (image.mode != 'RGBA' or getattr(image,'n_frames',1) != 1
+                    or not 16 <= min(image.size) <= max(image.size) <= 1024):
+                raise ValueError('Invalid transparent layer')
+            image.load()
+        with tempfile.NamedTemporaryFile(dir=self.workdir,prefix='motion-',suffix='.png',delete=False) as sprite:
+            sprite.write(data)
+        result.update(file=sprite.name, box=box, reverse=spec.get('reverse') is True,
+                      spin=request['kind'] == 'spin' or spec.get('spin') is True)
+        return result
+
+    def _stage(self, row, *, required_duration=None):
         with tempfile.NamedTemporaryFile(dir=self.workdir, prefix='local-clip-', suffix='.mp4', delete=False) as output:
             path = Path(output.name)
         accepted = False
@@ -136,6 +193,10 @@ class LocalVideoLibrary:
                     or not (0.5 <= duration <= 30)
                     or (height > width) != (row['orientation'] == 'portrait')):
                 raise ValueError('Unsupported local MP4')
+            if required_duration is not None and (
+                    abs(width/height - (9/16 if row['orientation']=='portrait' else 16/9)) >= .015
+                    or duration + .0334 < required_duration):
+                raise ValueError('Layered artwork aspect or duration does not match its beat')
             subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-xerror', *DEMUX,
                             '-threads', '2', '-i', str(path), '-map', '0:v:0', '-f', 'null', '-'],
                            capture_output=True, check=True, timeout=20)

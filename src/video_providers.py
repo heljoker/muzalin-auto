@@ -9,6 +9,7 @@ class VideoAsset:
     asset_id: str
     license_name: str = ''
     local_path: Path | None = None
+    motion: dict | None = None
 
 class VideoProvider:
     name = 'base'

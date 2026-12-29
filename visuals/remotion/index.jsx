@@ -1,8 +1,38 @@
 import React from 'react';
-import {AbsoluteFill, Composition, OffthreadVideo, Sequence, interpolate,
-  registerRoot, staticFile, useCurrentFrame} from 'remotion';
+import {AbsoluteFill, Composition, Img, OffthreadVideo, Sequence, interpolate,
+  registerRoot, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
 
-function Shot({file, frames, direction, lead}) {
+function Mechanism({motion, frames}) {
+  const frame = useCurrentFrame();
+  const {fps,width,height} = useVideoConfig();
+  if (motion.kind === 'hold') return null;
+  const active = Math.max(0, frame - motion.onset);
+  const turn = motion.spin ? active / fps * (motion.reverse ? -360 : 360) : 0;
+  const [x,y,w,h] = motion.box.map(value => value * 100);
+  const ratio = (w*width)/(h*height);
+  const points = motion.points;
+  const progress = interpolate(frame, [motion.onset, frames-3], [0,1],
+                               {extrapolateLeft:'clamp',extrapolateRight:'clamp'});
+  return <>
+    <div style={{position:'absolute',left:`${x}%`,top:`${y}%`,width:`${w}%`,height:`${h}%`,
+      overflow:'hidden',borderRadius:'50%'}}>
+      <Img src={staticFile(motion.file)} style={{width:'100%',height:'100%',
+        transform:`scaleX(${ratio}) rotate(${turn}deg) scaleX(${1/ratio})`}} />
+    </div>
+    {points && <svg viewBox="0 0 1000 1000" preserveAspectRatio="none"
+      style={{position:'absolute',inset:0,width:'100%',height:'100%'}}>
+      <polyline points={points.map(([a,b])=>`${a*1000},${b*1000}`).join(' ')}
+        fill="none" stroke="#24344B" strokeWidth={4}/>
+      {progress>0 && <polyline points={points.map(([a,b])=>`${a*1000},${b*1000}`).join(' ')}
+        pathLength={1} strokeDasharray={1} strokeDashoffset={1-progress}
+        fill="none" stroke="#38BDF8" strokeLinecap="round" strokeWidth={3}/>}
+      {progress>=1 && <circle cx={points.at(-1)[0]*1000} cy={points.at(-1)[1]*1000}
+        r={7} fill="#38BDF8" stroke="#F3F6FB" strokeWidth={2}/>}
+    </svg>}
+  </>;
+}
+
+function Shot({file, frames, direction, lead, motion}) {
   const frame = useCurrentFrame();
   const travel = interpolate(frame, [0, Math.max(1,frames-1)], [-.45,.45],
                              {extrapolateRight:'clamp'});
@@ -11,8 +41,9 @@ function Shot({file, frames, direction, lead}) {
   return <AbsoluteFill style={{overflow:'hidden'}}>
     <OffthreadVideo src={staticFile(file)} muted
       style={{width:'100%',height:'100%',objectFit:'cover',
-        transform:lead ? 'none' : `scale(1.016) translateX(${direction*travel}%)`}} />
-    {lead && <AbsoluteFill style={{boxShadow:`inset 0 0 18px rgba(56,189,248,${accent})`,
+        transform:lead || motion ? 'none' : `scale(1.016) translateX(${direction*travel}%)`}} />
+    {motion && <Mechanism motion={motion} frames={frames} />}
+    {lead && !motion && <AbsoluteFill style={{boxShadow:`inset 0 0 18px rgba(56,189,248,${accent})`,
       pointerEvents:'none'}} />}
   </AbsoluteFill>;
 }

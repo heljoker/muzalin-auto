@@ -99,7 +99,11 @@ visual_style:
   scene_types: [realistic, animated, infographic]
 
 # AI video API подключается только после подтверждения бесплатности и лицензии.
+art_bridge_repo: heljoker/muzalin-art-bridge
 video_sources:
+  brand_anime_only: true
+  anime_renderer: remotion
+  semantic_motion: true
   ai_provider_enabled: false
   ai_provider: ''
   stock_provider: pixabay

@@ -41,6 +41,7 @@ jobs:
         id: loop
         env:
           GH_TOKEN: ${{ github.token }}
+          ART_BRIDGE_TOKEN: ${{ secrets.ART_BRIDGE_TOKEN }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
