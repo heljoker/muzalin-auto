@@ -209,7 +209,31 @@ def _script_ok(data):
     return not _script_validation_errors(data)
 
 
-def _edited_script_validation_errors(data, settings):
+def _estimated_short_hook_errors(data, rate='+0%'):
+    """Reject only clear outliers. The voice check remains authoritative."""
+    if isinstance(data, list):
+        data = data[0] if data else None
+    scenes = data.get('scenes') if isinstance(data, dict) else None
+    if not isinstance(scenes, list) or not all(isinstance(s, dict) for s in scenes):
+        return []
+    hooks = [i for i, scene in enumerate(scenes) if scene.get('role') == 'mid_hook']
+    if len(hooks) != 1:
+        return []
+    before = scenes[:hooks[0]]
+    words = _narration_words({'scenes': before})
+    match = re.fullmatch(r'([+-]?\d+)%', str(rate))
+    speed = 1 + int(match[1]) / 100 if match and -80 <= int(match[1]) <= 100 else 1
+    # Approximate natural speech at 170 wpm plus short per-scene overhead.
+    seconds = words * 60 / (170 * speed) + .25 * len(before)
+    if 20 <= seconds <= 40:
+        return []
+    direction = ('сократите текст перед вторым хуком' if seconds > 40 else
+                 'перенесите часть объяснения до второго хука')
+    return ['mid_hook: примерно %.0f с (%d слов до хука). Для цели 28–32 с %s.'
+            % (seconds, words, direction)]
+
+
+def _edited_script_validation_errors(data, settings, rate='+0%'):
     """Return actionable structure and narration-length errors for user edits."""
     errors = _script_validation_errors(data)
     words = _narration_words(data)
@@ -218,7 +242,7 @@ def _edited_script_validation_errors(data, settings):
     if not minimum <= words <= maximum:
         errors.append('narration: требуется %d–%d слов, получено %d' %
                       (minimum, maximum, words))
-    return errors
+    return errors + _estimated_short_hook_errors(data, rate)
 
 
 def _narration_words(data):
@@ -238,7 +262,7 @@ def write_short(topic, cfg, context, feedback=None):
     if feedback:
         prompt += NL + NL + feedback
     def valid(data):
-        errors = _script_validation_errors(data)
+        errors = _script_validation_errors(data) + _estimated_short_hook_errors(data, cfg.get('tts_rate'))
         words = _narration_words(data)
         if not s['words_min'] <= words <= s['words_max']:
             errors.append('narration: требуется %d–%d слов, получено %d' %
@@ -351,7 +375,7 @@ def apply_edited_draft(job, cfg, text):
         '\nUSER EDITED SCRIPT:\n' + text
     )
     s = cfg['short']
-    data = llm.ask_json(prompt, cfg, check=lambda d: _edited_script_validation_errors(d, s))
+    data = llm.ask_json(prompt, cfg, check=lambda d: _edited_script_validation_errors(d, s, cfg.get('tts_rate')))
     if isinstance(data, list):
         data = data[0]
     if not data.get('title'):

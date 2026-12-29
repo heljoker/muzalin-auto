@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import datetime
 import json
 import os
+import re
 import shutil
 import time
 import traceback
@@ -969,6 +970,10 @@ def on_callback(cb, cfg, state):
             return
         _accept_edit(text, cfg, state, job)
     elif act == 'approve_script' and job.get('status') == 'await_script_approval':
+        if job.get('hook_edit_revision') == job.get('script_revision', 1):
+            tg.send('Сначала отредактируйте сценарий, чтобы исправить время второго хука.')
+            return
+        job.pop('hook_edit_revision', None)
         _clear_inline_buttons(cb)
         try:
             _start_worker(state, job, 'voice')
@@ -1196,6 +1201,22 @@ def _restart(state, cfg):
         status = job.get('status')
         if status == 'failed':
             mode = job.get('worker_mode')
+            if (mode == 'voice' and job.get('kind') == 'short' and job.get('draft')
+                    and job.get('failed_stage') == 'validate_voice_duration'
+                    and re.match(r"^(?:RuntimeError\(['\"])?Второй хук начинается на \d+\.\d сек\., "
+                                 r"а должен начинаться на 24–36 сек\.", str(job.get('error', '')))):
+                revision = int(job.get('script_revision', 1)) + 1
+                job.update(status='await_script_approval', script_revision=revision,
+                           hook_edit_revision=revision)
+                for key in ('voice_artifact_run_id', 'mix_run', 'approve_mix', 'claims_for',
+                            'error', 'last_worker_conclusion', 'failed_stage', 'failure_traceback'):
+                    job.pop(key, None)
+                save_state(state)
+                common.persist('script: hook timing requires edit')
+                tg.send('Второй хук вышел за 24–36 секунд. Отредактируйте сохранённый сценарий '
+                        'и нацельтесь на 28–32 секунды, затем согласуйте новую редакцию.')
+                _send_script(job)
+                return
             if mode == 'render' and job.get('failed_stage') in ('restore_mix', 'mix_preview') and job.get('mix_run'):
                 job.pop('approve_mix', None)
                 job['status'] = 'await_mix'
@@ -1322,7 +1343,7 @@ def _edit_scene(job, text, cfg, state):
         tg.send('Проверьте хуки, вопрос и призыв к действию.')
         return
     if job.get('kind') == 'short':
-        errors = pipeline._edited_script_validation_errors(draft, cfg['short'])
+        errors = pipeline._edited_script_validation_errors(draft, cfg['short'], cfg.get('tts_rate'))
         if errors:
             tg.send(NL.join(errors))
             return
