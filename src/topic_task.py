@@ -41,8 +41,23 @@ def main(folder):
     # Only the coordinator merges counters into the repository's usage file.
     send_topics.llm.USAGE_FILE = folder / 'usage.json'
     send_topics.llm.USAGE_FILE.write_text(json.dumps(baseline))
-    topics = send_topics.collect_topics(request['kind'], payload['cfg'], request['blocked'], request.get('query'))
-    (folder / 'result.json').write_text(json.dumps({'id': request['id'], 'topics': topics}))
+    result = {'id': request['id'], 'topics': []}
+    try:
+        result['topics'] = send_topics.collect_topics(
+            request['kind'], payload['cfg'], request['blocked'], request.get('query'))
+        if not send_topics._topics_ok(result['topics']):
+            result.update(topics=[], error='not_five')
+    except RuntimeError as exc:
+        reason = str(exc)
+        if 'ответ обрезан лимитом' in reason:
+            result['error'] = 'truncated'
+        elif 'проверку структуры' in reason:
+            result['error'] = 'not_five'
+        else:
+            result['error'] = 'ai_unavailable'
+    except Exception:
+        result['error'] = 'failed'
+    (folder / 'result.json').write_text(json.dumps(result))
 
 
 if __name__ == '__main__':

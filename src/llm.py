@@ -247,6 +247,8 @@ def _upstream_rate_limited(response):
 def _try_model(p, model, prompt, temperature, max_tokens, check):
     pinned_reserve = p['name'] == 'openrouter' and model in OPENROUTER_MODELS
     token_key = 'max_tokens'
+    topic_retry = p.get('_topic_retry')
+    lightweight = topic_retry is not None
     reasoning_effort = p['name'] != 'openrouter'
     thinking_enabled = True
     json_mode = True
@@ -263,7 +265,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
         # Reasoning models otherwise spend the entire completion budget thinking and return no JSON.
         # Cloudflare GPT-OSS supports the OpenAI reasoning_effort control.
         if p['name'] == 'cloudflare' and reasoning_effort:
-            body['reasoning_effort'] = 'high'
+            body['reasoning_effort'] = 'low' if lightweight else 'high'
         # Nemotron 3.5 defaults to thinking=True; its model card documents this
         # chat-template switch for direct-answer workloads.
         if p['name'] == 'requesty':
@@ -274,6 +276,9 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
                 'max_price': {'prompt': 0, 'completion': 0, 'request': 0},
                 'ignore': ['groq', 'google', 'google-ai-studio', 'google-vertex', 'gemini'],
             }
+        if pinned_reserve and lightweight:
+            body['reasoning'] = {'effort': 'none'}
+            body['chat_template_kwargs'] = {'enable_thinking': False}
         if p['name'] == 'openrouter' and not pinned_reserve:
             body['chat_template_kwargs'] = {'enable_thinking': False}
         if p['name'] == 'openrouter' and not pinned_reserve:
@@ -332,10 +337,10 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
         if code == 400 and json_mode and ('response_format' in r.text.lower() or 'json_object' in r.text.lower()):
             json_mode = False
             continue
-        if code == 400 and reasoning_effort and 'reasoning' in r.text.lower():
+        if code == 400 and not lightweight and reasoning_effort and 'reasoning' in r.text.lower():
             reasoning_effort = False
             continue
-        if code == 400 and thinking_enabled and ('chat_template_kwargs' in r.text.lower() or 'enable_thinking' in r.text.lower()):
+        if code == 400 and not lightweight and thinking_enabled and ('chat_template_kwargs' in r.text.lower() or 'enable_thinking' in r.text.lower()):
             thinking_enabled = False
             continue
         if code != 200:
@@ -356,6 +361,12 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
                 finish, completion.get('reasoning_tokens', 'unknown'),
                 response_data.get('id', 'unknown'))
             if finish == 'length':
+                if lightweight:
+                    if max_tokens < 2000 and not topic_retry:
+                        topic_retry.append(True)
+                        max_tokens = 2000
+                        continue
+                    raise _Skip('ответ обрезан лимитом генерации')
                 if not content.strip():
                     can_disable_reasoning = (reasoning_effort or
                                              (p['name'] == 'requesty' and thinking_enabled))
@@ -388,6 +399,8 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
             return data
         except _InvalidOutput as e:
             reason = str(e)[:700]
+            if lightweight:
+                raise _Skip('ответ не прошёл проверку структуры')
             if not repair_used:
                 repair_used = True
                 reasoning_effort = False
@@ -409,7 +422,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
             raise
         except Exception as e:
             # Unexpected transport/decoder failures may still get one direct-mode retry.
-            can_retry_direct = (not reasoning_fallback_used and
+            can_retry_direct = (not lightweight and not reasoning_fallback_used and
                                 (reasoning_effort or
                                  (p['name'] == 'requesty' and thinking_enabled)))
             if can_retry_direct:
@@ -450,18 +463,20 @@ def _ask_provider(p, prompt, temperature, max_tokens, check):
     raise RuntimeError(last)
 
 
-def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None):
+def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None, *, lightweight=False):
     max_tokens = max_tokens or int(cfg.get('llm_max_tokens', 12000))
     providers = active_providers(cfg)
     if not providers:
         raise RuntimeError('Нет доступного разрешённого маршрута ИИ. Отложите генерацию.')
     errors = []
+    topic_retry = []
     for p in providers:
         if p['name'] in _dead or _blocked.get(p['name'], 0) > time.time():
             errors.append(p['name'] + ': маршрут временно недоступен')
             continue
         try:
-            return _ask_provider(p, prompt, temperature, max_tokens, check)
+            return _ask_provider(dict(p, _topic_retry=topic_retry) if lightweight else p,
+                                 prompt, temperature, max_tokens, check)
         except Exception as e:
             errors.append(p['name'] + ': ' + str(e)[:200])
             log('ИИ: провайдер', p['name'], 'не помог:', errors[-1])

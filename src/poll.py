@@ -1409,11 +1409,14 @@ def _tick_topics(cfg, state, task):
                 task.process.wait()
             common.merge_worker_usage(task.path, task.baseline, 'topics-' + task.request['id'])
             if current:
+                error = None
                 try:
                     result = task.result()
+                    if result.get('id') == request['id'] and isinstance(result.get('error'), str):
+                        error = result['error']
                     topics = result['topics']
                     valid = result['id'] == request['id'] and send_topics._topics_ok(topics)
-                except (OSError, ValueError, KeyError, TypeError):
+                except (OSError, ValueError, KeyError, TypeError, AttributeError):
                     valid = False
                 state.pop('topic_request')
                 if (valid and not _topic_busy(state) and not state.get('control', {}).get('stopped')
@@ -1425,7 +1428,15 @@ def _tick_topics(cfg, state, task):
                     if (state.get('proposal') or {}).get('id') == request['id']:
                         send_topics.send_proposal(state['proposal'])
                     else:
-                        tg.send('Подбор завершился без списка. Попробуйте запросить темы ещё раз.')
+                        messages = {
+                            'not_five': 'Не удалось собрать пять новых тем без повторов.',
+                            'truncated': 'ИИ не успел вернуть полный список или проверку дублей.',
+                            'ai_unavailable': 'Бесплатный ИИ недоступен или исчерпал лимит.',
+                            'failed': 'Во время подбора произошла ошибка.',
+                        }
+                        code = error if error in messages else 'failed'
+                        log('Topic selection:', code)
+                        tg.send(messages[code] + ' Попробуйте запросить темы позже.')
                 except Exception as exc:
                     log('Telegram topic delivery:', type(exc).__name__)
                 return None

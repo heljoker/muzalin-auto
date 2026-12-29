@@ -80,4 +80,32 @@ class AsyncTopics(TestCase):
         self.assertIsNone(state['proposal'])
 
 
+
+    def test_sidecar_and_telegram_report_truncation_without_raw_error(self):
+        from pathlib import Path
+        import tempfile
+        import topic_task
+
+        state = common._default_state()
+        with patch.object(poll.tg, 'send') as send, tempfile.TemporaryDirectory() as tmp:
+            self.command('/short', state)
+            request = state['topic_request']
+            folder = Path(tmp)
+            (folder / 'input.json').write_text(json.dumps(
+                {'request': request, 'cfg': {}, 'baseline': {}}))
+            with patch.object(topic_task.send_topics.llm, 'USAGE_FILE'), \
+                 patch.object(topic_task.send_topics, 'collect_topics', side_effect=RuntimeError(
+                     'ответ обрезан лимитом генерации: private response payload')):
+                topic_task.main(folder)
+            result = json.loads((folder / 'result.json').read_text())
+            self.assertEqual(result, {'id': request['id'], 'topics': [], 'error': 'truncated'})
+            task = Mock(request=request, path=folder)
+            task.process.poll.return_value = 0
+            task.result.return_value = result
+            with patch.object(poll.common, 'merge_worker_usage'):
+                self.assertIsNone(poll._tick_topics({}, state, task))
+            self.assertIn('ИИ не успел вернуть полный список', send.call_args.args[0])
+            self.assertNotIn('private response payload', send.call_args.args[0])
+
+
 del QueueFlowTests
