@@ -173,11 +173,9 @@ def build_ass(words, path, width, height, font_size, margin_v, group=3, keywords
             motion = (r'{\an%d\move(%d,%d,%d,%d,0,%d)\fad(%d,%d)\fs%d}' %
                       (alignment, x, y + round(size*.16), x, y, entrance, fade_in, fade_out, size))
         focus = next((item for item in g if _clean(item[0]) in layer_terms), None) if keyword_pulse else None
-        tagged = iter(
-            ((r'{\i1}' if motion_captions and item is focus else '')
-             + _word_tags(item, start, duration, layer_terms, palette, item is focus, keyword_pulse)
-             + (r'{\i0}' if motion_captions and item is focus else ''))
-            for item in g)
+        # Kinetic emphasis preserves an upright baseline: colour and size, never italics.
+        tagged = iter(_word_tags(item, start, duration, layer_terms, palette, item is focus, keyword_pulse)
+                      for item in g)
         body = r'\N'.join(' '.join(next(tagged) for _ in line) for line in lines)
         events.append('Dialogue: %d,%s,%s,Main,,0,0,0,,%s%s' %
                       (int(keyword_pulse), _ts(start), _ts(end), motion, body))

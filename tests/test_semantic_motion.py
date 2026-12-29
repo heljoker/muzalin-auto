@@ -26,6 +26,20 @@ def ffmpeg(*args):
 
 
 class MotionPlanTests(unittest.TestCase):
+    def test_motion_captions_keep_upright_text_and_kinetic_emphasis(self):
+        import subs
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / 'captions.ass'
+            subs.build_ass([('Rotor', .01, .25), ('spins', .26, .55), ('wheel', 1.05, 1.35)],
+                           path, 1080, 1920, 72, 300, keywords=['rotor', 'wheel'],
+                           keyword_pulse=True, motion_captions=[(1, 'top', 'rotor'), (1, 'bottom', 'wheel')])
+            ass = path.read_text(encoding='utf-8')
+            self.assertNotIn(r'\i1', ass)
+            self.assertNotIn(r'\fr', ass)
+            self.assertIn(r'\an8', ass)
+            self.assertIn(r'\an2', ass)
+            self.assertIn(r'\fscy115', ass)
+
     def test_final_words_recover_empty_queries_and_reject_invented_wheel(self):
         scenes = [dict(narration=line, visual_query='') for line in LINES]
         with patch.object(semantic_motion.llm,'ask_json',return_value=RESULT) as ask:
@@ -157,7 +171,7 @@ class MotionWorkerTests(unittest.TestCase):
         ass = (out/'subs.ass').read_text()
         self.assertIn(r'\an8',ass)
         self.assertIn(r'\an2',ass)
-        self.assertIn(r'\i1',ass)
+        self.assertNotIn(r'\i1',ass)
         self.assertIn(r'\fscy115',ass)
         source = out/('preview.mp4' if kind=='short' else 'final.mp4')
         mp4 = destination/f'{kind}-worker-motion.mp4'
