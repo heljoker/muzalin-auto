@@ -1,0 +1,38 @@
+name: brand-anime-free-plan-check
+on:
+  push:
+    branches: [experiment/brand-anime-source-smoke]
+    paths: [.github/workflows/brand-anime-free-plan-check.yml]
+permissions:
+  contents: read
+jobs:
+  plan-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Read-only account plan permission check
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python - <<'PY'
+          import hashlib, json, os, urllib.request, urllib.error
+          account=os.environ.get("CLOUDFLARE_ACCOUNT_ID","")
+          token=os.environ.get("CLOUDFLARE_API_TOKEN","")
+          if hashlib.sha256(account.encode()).hexdigest() != "7a66bfbcf3c2ec7841b9aa5b8b84fcb01209db3ec86fc35024c076de48305cab" or not token:
+              raise SystemExit("Verified account mismatch")
+          req=urllib.request.Request(f"https://api.cloudflare.com/client/v4/accounts/{account}/subscriptions",headers={"Authorization":f"Bearer {token}"})
+          try:
+              with urllib.request.urlopen(req,timeout=15) as response:
+                  data=json.load(response)
+                  print("Plan check HTTP",response.status,"success",data.get("success"))
+                  if data.get("success") is True:
+                      for sub in data.get("result") or []:
+                          plan=sub.get("rate_plan") or {}
+                          if "worker" in str(plan.get("id","")).lower() or "worker" in str(plan.get("public_name","")).lower():
+                              print("Workers subscription:",plan.get("id"),plan.get("public_name"),"price",sub.get("price"),"state",sub.get("state"))
+                      print("Subscription count:",len(data.get("result") or []))
+          except urllib.error.HTTPError as error:
+              print("Plan check HTTP",error.code)
+              raise SystemExit(1)
+          PY
