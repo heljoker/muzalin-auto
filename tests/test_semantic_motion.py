@@ -11,6 +11,8 @@ from unittest.mock import patch
 from PIL import Image, ImageDraw
 from test_core import build, common, long_form, pipeline, worker
 import semantic_motion
+import art_bridge
+from test_art_bridge import MemoryGitHub
 
 LINES = ['The rear wheel rotates.', 'The rear wheel drives the motor.']
 RESULT = {'shots': [{'i':0,'subject':'rear wheel','action':'rotates','kind':'spin'},
@@ -112,6 +114,27 @@ class MotionWorkerTests(unittest.TestCase):
                         min_seconds=4,max_seconds=5)
         cfg = {kind:settings,'video_sources':dict(brand_anime_only=True,anime_renderer='remotion',
                                semantic_motion=True,local_library_root=str(catalog))}
+        cfg['art_bridge_repo'] = 'fixture/art'
+        session = MemoryGitHub()
+        bridge = art_bridge.Bridge(cfg,session=session,token='fixture')
+        with patch.object(semantic_motion.llm,'ask_json',return_value=RESULT):
+            ref = worker._create_art_request(job,cfg,voice,bridge,21)
+        commit = 'a'*40
+        prefix = bridge._path(ref['key'],'catalog/')
+        files = {}
+        for file in catalog.iterdir():
+            if file.name == 'clips.json':
+                continue
+            content = file.read_bytes()
+            session.files[prefix+file.name,commit] = content
+            files[file.name] = dict(bytes=len(content),sha256=sha256(content).hexdigest())
+        manifest = art_bridge.canonical({'version':1,'request_digest':ref['digest'],'files':files,
+                                        'clips':[dict(row,shot=i) for i,row in enumerate(rows)]})
+        session.files[prefix+'manifest.json',commit] = manifest
+        session.files[bridge._path(ref['key'],'receipt.json'),None] = art_bridge.canonical({
+            'approved':True,'request_digest':ref['digest'],'commit':commit,
+            'catalog_sha256':sha256(manifest).hexdigest()})
+        job['art_request'],job['art_receipt'] = bridge.status(ref)
         def fetch(*args,**kw):
             import shutil
             shutil.copytree(voice,Path(args[args.index('-D')+1]))
@@ -120,7 +143,8 @@ class MotionWorkerTests(unittest.TestCase):
              patch.object(common,'apply_usage_baseline'),patch.object(common,'increment_usage'), \
              patch.object(common,'gh',side_effect=fetch),patch.object(worker,'_copy_usage'), \
              patch.object(worker,'_remove_heavy_files'),patch.object(build,'increment_usage'), \
-             patch.object(semantic_motion.llm,'ask_json',return_value=RESULT), \
+             patch.object(semantic_motion.llm,'ask_json',side_effect=AssertionError('planned twice')), \
+             patch.object(art_bridge,'Bridge',return_value=bridge), \
              patch.object(long_form.yt,'upload',return_value='offline') as upload:
             worker.main()
             self.assertEqual(upload.call_count,int(kind=='long'))
@@ -128,6 +152,8 @@ class MotionWorkerTests(unittest.TestCase):
         result = json.loads((out/'result.json').read_text())
         self.assertTrue(result['ok'],result.get('error'))
         self.assertEqual([row['motion'] for row in result['meta']['assets']],['spin','transfer'])
+        self.assertNotIn('rear wheel',(out/'asset_manifest.json').read_text())
+        self.assertEqual(session.puts,1)
         ass = (out/'subs.ass').read_text()
         self.assertIn(r'\an8',ass)
         self.assertIn(r'\an2',ass)

@@ -89,7 +89,8 @@ class LocalVideoLibrary:
         minimum = min(2, len(requested))
         def fits(row):
             spec = row.get('motion')
-            return motion is None or (isinstance(spec,dict) and spec.get('subject') == motion['subject']
+            return motion is None or (motion.get('asset_id', row['id']) == row['id']
+                                      and isinstance(spec,dict) and spec.get('subject') == motion['subject']
                                       and spec.get('kind') == motion['kind'])
         scored = [(len(requested & terms(row['tags'])), row) for row in self.clips
                   if fits(row) and row['orientation'] == orientation and row['id'] not in self.rejected

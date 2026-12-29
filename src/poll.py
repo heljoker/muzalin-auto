@@ -26,6 +26,8 @@ from common import (BTN_LONG, BTN_SHORT, BTN_STOP, BTN_RESTART, NL, env,
                     load_config, load_state, log, save_state)
 
 LONG_POLL_SECONDS = 25
+import art_bridge
+
 ACTIVE_WORKER_STATES = ('worker_draft', 'worker_voice', 'worker_render')
 
 
@@ -365,6 +367,51 @@ def _change_mix(state, job, action, parts):
     _start_worker(state, job, 'render')
 
 
+def _tick_art(cfg, state, task, pool):
+    job = state.get('current') or {}
+    ref = job.get('art_request')
+    pending = task and task[1] is not None and not task[1].done()
+    if (job.get('status') != 'await_art' or not ref or state.get('worker') or _dispatch
+            or state.get('control',{}).get('stopped')):
+        return task if pending else None
+    epoch = job.get('art_epoch',0)
+    identity = (job['id'], art_bridge.draft_id(job), job.get('voice_artifact_run_id'), ref.get('key'), epoch)
+    if not art_bridge.pointer_ok(ref,*identity[:3]) or not art_bridge.enabled(cfg) or pending:
+        return task
+    if task and task[0] == identity:
+        if task[1] is None:
+            if time.monotonic() < task[2]:
+                return task
+        else:
+            try:
+                updated, receipt = task[1].result()
+            except Exception as error:
+                log('Art bridge ожидает:', type(error).__name__)
+                return identity, None, time.monotonic()+60
+            before = dict(job)
+            job['art_request'] = updated
+            job.pop('art_epoch',None)
+            if receipt:
+                job.update(art_receipt=receipt,status='queued_render')
+            if updated != ref or epoch or receipt:
+                save_state(state)
+                if common.persist('art: receipt accepted' if receipt else 'art: renewed') is False:
+                    job.clear()
+                    job.update(before)
+                    save_state(state)
+                elif receipt:
+                    tg.send('Иллюстрации готовы. Запускаю проверку и сборку.')
+            return (identity[0],identity[1],identity[2],job['art_request']['key'],
+                    job.get('art_epoch',0)), None, time.monotonic()+60
+
+    snapshot = dict(ref)
+
+    def check():
+        return art_bridge.Bridge(cfg).status(snapshot,epoch)
+
+    return identity, pool.submit(check), 0
+
+
 def _worker_finished(state):
     worker = state.get('worker')
     if not worker:
@@ -554,12 +601,24 @@ def _worker_finished(state):
                 raise RuntimeError('Voice worker завершился без audio_manifest.json')
             job['voice_artifact_run_id'] = int(worker['run_id'])
             job['voice_seconds'] = (result.get('audio') or {}).get('audio_seconds')
-            job['status'] = 'queued_render'
+            request = result.get('art_request')
+            if art_bridge.enabled(load_config()) or request is not None:
+                if not art_bridge.pointer_ok(request,job['id'],art_bridge.draft_id(job),int(worker['run_id'])):
+                    raise art_bridge.BridgeError('Запрос иллюстраций отсутствует либо относится к другой озвучке')
+                job['art_request'] = request
+                job.pop('art_receipt',None)
+                job.pop('art_epoch',None)
+                job['status'] = 'await_art'
+            else:
+                job['status'] = 'queued_render'
             state['worker'] = None
             save_state(state)
-            common.persist('voice: generated')
+            committed = common.persist('voice: generated')
             shutil.rmtree(folder, ignore_errors=True)
-            _start_worker(state, job, 'render')
+            if job['status'] == 'await_art':
+                tg.send('Озвучка готова. Жду иллюстрации ImageGen для утверждённого сценария.')
+            elif committed is not False:
+                _start_worker(state, job, 'render')
         else:
             meta = result['meta']
             if not job.get('mix_run'):
@@ -672,6 +731,8 @@ def _accept_edit(text, cfg, state, job):
         else:
             pipeline.apply_edited_draft(job, cfg, text)
         job['script_revision'] = int(job.get('script_revision', 1)) + 1
+        for key in ('art_request','art_receipt','art_epoch'):
+            job.pop(key,None)
         job.pop('edit_parts', None)
         job.pop('edit_rejected', None)
         job.pop('manual_script', None)
@@ -1147,6 +1208,15 @@ def _archive_active_work(state, reason):
 def _stop(state):
     state.pop('topic_request', None)
     control = state.setdefault('control', {})
+    job = state.get('current') or {}
+    if job.get('status') in ('await_art','art_stopped') and not _dispatch and not state.get('worker'):
+        job['status'] = 'art_stopped'
+        job.pop('art_receipt',None)
+        control['stopped'] = True
+        save_state(state)
+        common.persist('art: stopped')
+        tg.send('Ожидание иллюстраций остановлено. Озвучка и очередь сохранены. Рестарт создаст новый запрос.')
+        return
     if control.get('dispatch_uncertain') and not state.get('worker'):
         control['stopped'] = True
         control['stop_pending'] = True
@@ -1225,6 +1295,18 @@ def _restart(state, cfg):
     job = state.get('current')
     if job:
         status = job.get('status')
+        if status == 'art_stopped':
+            job.update(status='await_art',art_epoch=uuid.uuid4().hex)
+            save_state(state)
+            if common.persist('art: restart requested') is False:
+                job['status'] = 'art_stopped'
+                job.pop('art_epoch',None)
+                control['stopped'] = True
+                save_state(state)
+                tg.send('Не удалось сохранить Рестарт. Озвучка и очередь остаются на паузе.')
+                return
+            tg.send('Возобновляю ожидание по новому запросу. Озвучка и исходный план сохранены.')
+            return
         if status == 'failed':
             mode = job.get('worker_mode')
             if (mode == 'voice' and job.get('kind') == 'short' and job.get('draft')
@@ -1251,7 +1333,8 @@ def _restart(state, cfg):
                 tg.send('Проверьте /preview. Если срок хранения истёк, повторная загрузка заблокирована.')
                 return
             if mode == 'render' and (job.get('video_id') or job.get('failed_stage') not in {
-                    'restore_voice_artifact', 'search_video_assets', 'download_video_assets',
+                    'restore_voice_artifact', 'restore_private_art', 'render_remotion_visuals',
+                    'search_video_assets', 'download_video_assets',
                     'render_scene_segments', 'concatenate_scene_segments', 'prepare_kinetic_subtitles',
                     'encode_final_video', 'verify_final_video', 'encode_telegram_preview'}):
                 if not job.get('video_id') and _recover_upload_from_youtube(state, job, {'mode': mode}, 'Рестарт'):
@@ -1383,7 +1466,8 @@ def _edit_scene(job, text, cfg, state):
         draft['opening_evidence'] = evidence['opening_evidence']
     draft['review_notes'] = editorial.review(draft, job['topic'], context, cfg)
     job.update(draft=draft, script_revision=job.get('script_revision', 1)+1)
-    for key in ('voice_artifact_run_id', 'approve_mix', 'mix_run', 'claims_for'):
+    for key in ('voice_artifact_run_id', 'approve_mix', 'mix_run', 'claims_for',
+                'art_request','art_receipt','art_epoch'):
         job.pop(key, None)
     save_state(state)
     common.persist('script: scene edited')
@@ -1763,6 +1847,8 @@ def main():
 
     tg.send_menu('Бот запущен. /status — состояние. «Стоп» сбрасывает текущий цикл; «Рестарт» возобновляет сохранённое задание после ошибки.')
     topic_task = None
+    art_task = None
+    art_pool = ThreadPoolExecutor(max_workers=1)
     try:
         while True:
             cfg = load_config()
@@ -1785,6 +1871,7 @@ def main():
                     _tick_dispatch(state)
                 else:
                     _worker_finished(state)
+                art_task = _tick_art(cfg, state, art_task, art_pool)
                 if not state.get('control', {}).get('stopped'):
                     _resume_current(state)
                     _notify_queue_finished(state)
@@ -1799,6 +1886,7 @@ def main():
                     log('Код обновился: завершаю цикл, следующий запуск возьмёт новую версию.')
                     break
     finally:
+        art_pool.shutdown(wait=False, cancel_futures=True)
         if topic_task is not None:
             topic_task.close()
         if _dispatch:

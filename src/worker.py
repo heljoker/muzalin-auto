@@ -1,12 +1,13 @@
 """Изолированный исполнитель. Не читает и никогда не изменяет state.json."""
-import hashlib
 import json
 import os
 import shutil
 import traceback
+from tempfile import TemporaryDirectory
 from pathlib import Path
 
 import common
+import art_bridge
 import final_archive
 import pipeline
 
@@ -20,8 +21,7 @@ def _redact_secrets(text):
 
 
 def _draft_id(job):
-    payload = [job.get('kind'), job.get('script_revision'), job['draft']]
-    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+    return art_bridge.draft_id(job)
 
 
 def _verify_voice(folder, job):
@@ -30,6 +30,52 @@ def _verify_voice(folder, job):
             or receipt.get('job_id') != job['id'] or receipt.get('draft_id') != _draft_id(job)
             or not all((folder / name).is_file() for name in ('narration.mp3', 'audio_manifest.json'))):
         raise RuntimeError('Озвучка отсутствует или относится к другой версии сценария')
+
+
+def _create_art_request(job, cfg, out, bridge, run_id):
+    from semantic_motion import serialize
+    from tts import load_manifest
+    orientation = 'landscape' if job.get('kind') == 'long' else 'portrait'
+    binding = dict(version=1, job_id=job['id'], draft_id=_draft_id(job), orientation=orientation,
+                   voice_run_id=run_id, voice_sha256=art_bridge.file_digest(out/'narration.mp3'),
+                   timing_sha256=art_bridge.file_digest(out/'audio_manifest.json'), epoch=0)
+
+    def plan():
+        data = load_manifest(out/'audio_manifest.json')
+        draft = job['draft']
+        scenes = ([p for ch in draft['chapters'] for p in ch['paragraphs']]
+                  if orientation == 'landscape' else draft['scenes'])
+        # Provider diagnostics can contain response fragments. Keep those out of the public log.
+        return serialize(scenes, data['durs'], data['words'], cfg, private=True)
+
+    return bridge.publish(binding, plan)
+
+
+def _render_job(job, cfg, out):
+    if job.get('kind') == 'long':
+        import long_form
+        return long_form.render_draft(job, cfg, out)
+    import mix_review
+    return mix_review.process(job, cfg, out, _draft_id(job))
+
+
+def _render_with_art(job, cfg, out):
+    if job.get('kind') == 'short' and job.get('mix_run'):
+        return _render_job(job, cfg, out)
+    common.set_stage('restore_private_art')
+    ref, receipt = job.get('art_request'), job.get('art_receipt')
+    run_id = job.get('voice_artifact_run_id')
+    if not art_bridge.pointer_ok(ref, job['id'], _draft_id(job), run_id) or not isinstance(receipt,dict):
+        raise art_bridge.BridgeError('Ожидаю иллюстрации к текущему заданию')
+    bridge = art_bridge.Bridge(cfg)
+    orientation = 'landscape' if job.get('kind') == 'long' else 'portrait'
+    with TemporaryDirectory(prefix='private-art-') as temp:
+        catalog = Path(temp)
+        consumed = bridge.materialize(ref, receipt, catalog, art_bridge.file_digest(out/'narration.mp3'),
+                                      art_bridge.file_digest(out/'audio_manifest.json'), orientation)
+        visual = dict(cfg['video_sources'], local_library_root=temp)
+        meta = _render_job(job, dict(cfg, video_sources=visual, _bound_art=consumed), out)
+    return meta
 
 
 def main():
@@ -70,12 +116,17 @@ def main():
         elif mode == 'voice':
             if job.get('manual_script') or not job.get('draft'):
                 raise ValueError('Для voice требуется согласованный draft')
+            bridge = art_bridge.Bridge(cfg) if art_bridge.enabled(cfg) else None
+            run_id = int(os.environ['GITHUB_RUN_ID']) if bridge else None
             if job.get('kind') == 'long':
                 import long_form
                 meta = long_form.prepare_voice(job, cfg, out)
             else:
                 meta = pipeline.prepare_voice(job, cfg, out)
             result = {'ok': True, 'mode': mode, 'job_id': job['id'], 'audio': meta, 'draft_id': _draft_id(job)}
+            if bridge:
+                common.set_stage('submit_private_art')
+                result['art_request'] = _create_art_request(job, cfg, out, bridge, run_id)
         else:
             if not job.get('draft'):
                 raise ValueError('Для render требуется согласованный draft')
@@ -93,12 +144,9 @@ def main():
                 shutil.rmtree(voice_dir, ignore_errors=True)
                 if not (out / 'audio_manifest.json').exists():
                     raise RuntimeError('В voice artifact отсутствуют файлы озвучки')
-            if job.get('kind') == 'long':
-                import long_form
-                meta = long_form.render_draft(job, cfg, out)
-            else:
-                import mix_review
-                meta = mix_review.process(job, cfg, out, _draft_id(job))
+            if job.get('art_request') and not art_bridge.enabled(cfg):
+                raise art_bridge.BridgeError('Профиль приватных иллюстраций выключен')
+            meta = _render_with_art(job, cfg, out) if art_bridge.enabled(cfg) else _render_job(job, cfg, out)
             if meta.get('video_id') and not meta.get('review_mix') and final_archive.configured(cfg):
                 meta['archive_requested'] = True
             preview_src = Path(meta.pop('preview_path'))

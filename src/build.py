@@ -219,9 +219,13 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
         if library is None or not any(row.get('style') == 'brand_anime' and row.get('orientation') == orientation
                                       and isinstance(row.get('motion'),dict) for row in library.clips):
             raise ValueError('Нет утверждённого слоистого аниме-каталога для этого формата')
-        from semantic_motion import prepare
-        set_stage('plan_semantic_visuals')
-        scenes, durs, parents = prepare(scenes, durs, words, cfg)
+        from semantic_motion import prepare, restore
+        bound = cfg.get('_bound_art')
+        if bound is None:
+            set_stage('plan_semantic_visuals')
+            scenes, durs, parents = prepare(scenes, durs, words, cfg)
+        else:
+            scenes, durs, parents = restore(scenes, durs, bound)
     elif planned:
         scenes, durs, parents = _visual_shots(scenes, durs, words, title, anime_only=anime_only)
     if anime_only:
@@ -414,7 +418,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
 
     # Record the sources actually encoded, including failed stock renders.
     increment_usage('graphic_scenes', len(scenes) - len(clips))
-    manifest.write_text(json.dumps([
+    manifest_rows = [
         {**records[i], 'scene': parents[i], 'visual_type': sc.get('visual_type', 'realistic'),
          **({'shot': i, 'duration': durs[i], 'query': sc.get('visual_query', ''),
              'typography': typography[i][0] if i in typography else None,
@@ -433,7 +437,13 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
          **({'motion': assets[i].motion['kind'], 'motion_subject': assets[i].motion['subject'],
              'caption_zone': assets[i].motion['zone']} if semantic else {})}
         for i, sc in enumerate(scenes)
-    ], ensure_ascii=False, indent=2), encoding='utf-8')
+    ]
+    if cfg.get('_bound_art') is not None:
+        for row in manifest_rows:
+            for key in ('query','motion_subject','source_url','license'):
+                row.pop(key,None)
+            row['asset_id'] = row['sha256']
+    manifest.write_text(json.dumps(manifest_rows, ensure_ascii=False, indent=2), encoding='utf-8')
     if remotion:
         from remotion_visual import render
         set_stage('render_remotion_visuals')

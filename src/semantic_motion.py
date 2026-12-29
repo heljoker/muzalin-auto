@@ -9,7 +9,7 @@ from shot_beats import normalize, plan
 KINDS = ('hold', 'spin', 'transfer')
 
 
-def prepare(scenes, durations, words, cfg):
+def prepare(scenes, durations, words, cfg, *, private=False):
     starts = [row[1] for row in words]
     beats, spans, parents = [], [], []
     elapsed = 0.
@@ -56,7 +56,7 @@ def prepare(scenes, durations, words, cfg):
             'from a named component, otherwise hold. Never infer a relationship absent from speech. '
             'Do not add text overlays or visual facts. Input utterances: ' + json.dumps(lines, ensure_ascii=False)
         )
-        selected = llm.ask_json(prompt, cfg, temperature=.1, max_tokens=2400, check=valid, lightweight=True)
+        selected = llm.ask_json(prompt, cfg, temperature=.1, max_tokens=2400, check=valid, lightweight=True, private=private)
         if not valid(selected):
             raise ValueError('Визуальный план не подтверждён произнесённым текстом')
         for i,(row,beat) in enumerate(zip(selected['shots'],batch)):
@@ -65,7 +65,8 @@ def prepare(scenes, durations, words, cfg):
             action_index = next(j for j in range(len(beat))
                                 if normalize(' '.join(w for w,_ in beat[j:])).split()[:len(action.split())]
                                 == action.split())
-            request = dict(subject=normalize(row['subject']), kind=row['kind'], cue=beat[action_index][1], duration=spans[index])
+            request = dict(subject=normalize(row['subject']), kind=row['kind'], cue=beat[action_index][1], duration=spans[index],
+                           action=action)
             output.append(dict(scenes[parents[index]], narration=lines[i],
                                visual_query=f"{row['subject']} {row['action']}",
                                _opening_subject=set(request['subject'].split()),
@@ -79,3 +80,39 @@ def _spoken_span(value, line):
         return False
     phrase = normalize(value)
     return 1 <= len(phrase.split()) <= 5 and re.search(r'\b'+re.escape(phrase)+r'\b',normalize(line)) is not None
+
+def serialize(scenes, durations, words, cfg, *, private=False):
+    from build import _scene_frame_counts, FPS
+    planned, spans, parents = prepare(scenes, durations, words, cfg, private=private)
+    return [dict(scene['_motion_request'], parent=parent, frames=frames, fps=FPS,
+                 caption_zones=['top','bottom'])
+            for scene,parent,frames in zip(planned,parents,_scene_frame_counts(spans))]
+
+
+def restore(scenes, durations, bound):
+    from build import _scene_frame_counts, FPS
+    beats, ids = bound
+    spans, parents, planned = [], [], []
+    totals = [0.] * len(scenes)
+    for beat, asset in zip(beats, ids):
+        parent, span, cue = beat.get('parent'), beat.get('duration'), beat.get('cue')
+        subject, action, kind = beat.get('subject'), beat.get('action'), beat.get('kind')
+        if (type(parent) is not int or not 0 <= parent < len(scenes)
+                or parents and parent < parents[-1]
+                or type(span) not in (int,float) or not 0 < span <= 3.001
+                or type(cue) not in (int,float) or not 0 <= cue < span
+                or beat.get('fps') != FPS or kind not in KINDS
+                or not _spoken_span(subject, scenes[parent]['narration'])
+                or not _spoken_span(action, scenes[parent]['narration'])):
+            raise ValueError('Сохранённый визуальный план не соответствует озвучке')
+        spans.append(span)
+        parents.append(parent)
+        totals[parent] += span
+        planned.append(dict(scenes[parent], visual_query=f'{subject} {action}',
+                            _opening_subject=set(subject.split()), _visual_query_gap=False,
+                            shot_prompt=None, _technical_visual=kind!='hold',
+                            _motion_request=dict(subject=subject,kind=kind,cue=cue,duration=span,asset_id=asset)))
+    if (any(abs(a-b) > .001 for a,b in zip(totals,durations))
+            or list(_scene_frame_counts(spans)) != [beat['frames'] for beat in beats]):
+        raise ValueError('Тайминг приватного каталога не соответствует озвучке')
+    return planned, spans, parents
