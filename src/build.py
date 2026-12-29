@@ -168,7 +168,8 @@ def _visual_shots(scenes, durs, words, title="", *, anime_only=False):
             shot_subject = subject
             if i == 0 and not shot_subject and shot['prompt']:
                 shot_subject = opening_subject(title, shot['phrase'], shot['query'])
-            row = dict(scene, _opening_subject=shot_subject)
+            row = dict(scene, _opening_subject=shot_subject,
+                       _technical_visual=bool(scene.get('mechanism')) or scene.get('visual_type') == 'infographic')
             if len(shots) > 1 and shot['phrase']:
                 row['narration'] = shot['phrase']
             if mode and shot['end'] <= mechanism_end and (index == 0 or mode in RICH_MODES):
@@ -198,7 +199,7 @@ def _visual_shots(scenes, durs, words, title="", *, anime_only=False):
 
 
 def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=None, *,
-                words=None, recent=(), title=""):
+                words=None, recent=(), title="", still_source=None):
     W, H = fmt['width'], fmt['height']
     palette = get_palette(cfg)
     if not scenes or len(scenes) != len(durs) or any(
@@ -262,6 +263,47 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                                          library, blocked_hashes)
     else:
         assets, reasons = _search_assets(scenes, orientation, W, cfg)
+
+    if anime_only and still_source is not None:
+        from flux_stills import MAX_JOB_IMAGES, StillUnavailable
+        from video_providers import VideoAsset
+        from visual_style import ANIME_IMAGE_STYLE
+
+        missing = [i for i, asset in enumerate(assets) if asset is None]
+        eligible = [i for i in missing
+                    if scenes[i].get('shot_prompt')
+                    and terms(scenes[i].get('visual_query', '')) & terms(scenes[i].get('narration', ''))
+                    and scenes[i].get('_opening_subject') != set()
+                    and not scenes[i].get('_technical_visual')]
+        if missing != eligible or len(missing) > MAX_JOB_IMAGES:
+            raise ValueError('Сначала дополните каталог аниме: нужны проверенные схемы '
+                             'и не более шести недостающих иллюстраций на задание')
+        generated = set()
+        for i in eligible:
+            prompt = scenes[i]['shot_prompt']
+            try:
+                data, _ = still_source(ANIME_IMAGE_STYLE + ' ' + prompt
+                                       + ' No text, labels, arrows or invented internal parts.', orientation)
+            except StillUnavailable as exc:
+                raise ValueError('Источник аниме недоступен: ' + str(exc)) from None
+            content = hashlib.sha256(data).hexdigest()
+            key = ('cloudflare_flux', content)
+            if key in blocked_ids or content in blocked_hashes or content in generated:
+                continue
+            generated.add(content)
+            still = workdir / f'flux-{i}.image'
+            still.write_bytes(data)
+            target = workdir / f'flux-{i}.mp4'
+            n = counts[i]
+            # Bounded centered move. No text or technical movement is inferred from pixels.
+            zoom = f"min(1.045,1+on*0.045/{max(1,n-1)})"
+            vf_still = (f"scale={W*2}:{H*2}:force_original_aspect_ratio=increase,"
+                        f"crop={W*2}:{H*2},zoompan=z='{zoom}':x='iw/2-iw/zoom/2':"
+                        f"y='ih/2-ih/zoom/2':d={n}:s={W}x{H}:fps={FPS},setsar=1")
+            run(['ffmpeg', '-y', '-i', str(still), '-vf', vf_still, '-frames:v',
+                 str(n), '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', str(target)], workdir)
+            assets[i] = VideoAsset('', key[0], key[1], 'Cloudflare FLUX generated illustration', target)
+            reasons[i] = ''
 
     if anime_only and any(asset is None for asset in assets):
         missing = ', '.join(str(i+1) for i, asset in enumerate(assets) if asset is None)
@@ -373,7 +415,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
          'provider': assets[i].provider if i in clips else 'generated_graphic',
          'asset_id': assets[i].asset_id if i in clips else 'scene-%02d' % i,
          'license': assets[i].license_name if i in clips else 'Original muzalinAI graphic',
-         **({'art_direction': 'brand_anime'} if i in clips and assets[i].provider == 'local_library'
+         **({'art_direction': 'brand_anime'} if i in clips and assets[i].provider in ('local_library', 'cloudflare_flux')
             and sc.get('art_direction') == 'brand_anime' else {}),
          'sha256': fingerprints.get(i, '') if i in clips else '',
          'source_url': assets[i].url.split('?', 1)[0].split('#', 1)[0] if i in clips else '',

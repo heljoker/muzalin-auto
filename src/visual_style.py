@@ -9,10 +9,14 @@ PALETTE = {
     'muted': '#94A3B8',
 }
 
+ANIME_IMAGE_STYLE = (
+    'Cinematic anime-inspired technical illustration, midnight navy #101827 and slate #24344B, '
+    'cyan #38BDF8 for active signals and coral #FF8A65 for a fault, with warm practical light for contrast.'
+)
+
 ANIME_ART_DIRECTION = (
     'For an illustrative establishing shot or a device close-up, optionally set art_direction to brand_anime. '
-    'Use cinematic anime-inspired technical illustration, midnight navy #101827 and slate #24344B, '
-    'cyan #38BDF8 for active signals and coral #FF8A65 for a fault, with warm practical light for contrast. '
+    + ANIME_IMAGE_STYLE + ' '
     'Keep the subject large, preserve caption space, and use a relevant new view across 1–3 second beats. '
     'Keep real footage when it supplies evidence and use a technical cutaway for an exact mechanism.'
 )
