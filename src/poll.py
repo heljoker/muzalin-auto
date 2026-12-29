@@ -655,6 +655,7 @@ def _begin_edit(job):
     job['status'] = 'await_script_edit'
     job['edit_started'] = time.time()
     job.pop('edit_token', None)
+    job.pop('edit_rejected', None)
     job['edit_parts'] = []
     tg.send('Отправьте исправленный полный сценарий текстом. Если он длинный, отправьте несколько сообщений подряд. После последней части нажмите «Завершить редакцию». Общий предел — 30 000 символов. Старый сценарий сохранён до успешной обработки.')
 
@@ -672,6 +673,7 @@ def _accept_edit(text, cfg, state, job):
             pipeline.apply_edited_draft(job, cfg, text)
         job['script_revision'] = int(job.get('script_revision', 1)) + 1
         job.pop('edit_parts', None)
+        job.pop('edit_rejected', None)
         job.pop('manual_script', None)
         job.pop('manual_script_error', None)
         job['status'] = 'await_script_approval'
@@ -682,11 +684,15 @@ def _accept_edit(text, cfg, state, job):
     except Exception:
         job['draft'] = previous
         job.update(manual)
-        job['edit_parts'] = []
+        job['edit_parts'] = [text]
+        job['edit_rejected'] = True
+        job['edit_token'] = uuid.uuid4().hex[:12]
         job['status'] = 'await_script_edit'
         save_state(state)
         common.persist('script: edit rejected')
-        tg.send('Не удалось преобразовать редакцию. Исходный сценарий сохранён. Попробуйте отправить текст яснее.' + NL + traceback.format_exc()[-1000:])
+        tg.send('Не удалось преобразовать редакцию. Исходный сценарий и ваш текст сохранены. '
+                'Повторите редакцию кнопкой или отправьте новый полный текст.' + NL + traceback.format_exc()[-1000:],
+                [[{'text': 'Повторить редакцию', 'callback_data': 'finish_edit:' + job['id'] + ':' + job['edit_token']} ]])
 
 
 def _finish_publication(state, job, decision):
@@ -1645,6 +1651,7 @@ def on_message(msg, cfg, state):
             tg.send('Пропустить можно только завершённое или ошибочное задание без активного worker.')
     elif job and job.get('status') == 'await_script_edit' and text == '/cancel_edit':
         job.pop('edit_parts', None)
+        job.pop('edit_rejected', None)
         job['status'] = 'await_script_approval'
         save_state(state)
         common.persist('script: edit cancelled')
@@ -1652,11 +1659,13 @@ def on_message(msg, cfg, state):
     elif job and job.get('status') == 'await_script_edit' and text == '/done':
         _accept_edit(NL.join(job.get('edit_parts') or []).strip(), cfg, state, job)
     elif job and job.get('status') == 'await_script_edit' and text:
-        parts = job.setdefault('edit_parts', [])
+        parts = [] if job.get('edit_rejected') else job.setdefault('edit_parts', [])
         if len(NL.join(parts + [text])) > 30000:
             tg.send('Превышен лимит 30 000 символов. Отправьте /cancel_edit и начните редакцию заново короче.')
         else:
             parts.append(text)
+            job['edit_parts'] = parts
+            job.pop('edit_rejected', None)
             job['edit_token'] = uuid.uuid4().hex[:12]
             save_state(state)
             common.persist('script: edit part received')
