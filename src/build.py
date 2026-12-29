@@ -16,7 +16,7 @@ from footage import download, find_clip
 from local_video import LocalVideoLibrary
 from graphics import FPS, background_filters
 from visual_style import get_palette
-from mechanism import SIMPLE_INSERT_SECONDS, append_mechanisms, mechanism_for
+from mechanism import RICH_MODES, SIMPLE_INSERT_SECONDS, append_mechanisms, mechanism_for
 from shot_beats import plan
 from shot_type import append_type, select_type
 from visual_terms import opening_subject, spoken_query, terms
@@ -91,6 +91,7 @@ def _render_segment(workdir, cmd, asset_hash, previous):
 def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, excluded=(),
                    library=None, blocked_hashes=()):
     assets, reasons, used = [], [], set()
+    timed = graphic_reasons is not None
     graphic_reasons = graphic_reasons or {}
     local_ids, local_hashes = set(), set(blocked_hashes)
     for index, scene in enumerate(scenes):
@@ -102,25 +103,29 @@ def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, exclud
             reason = 'spoken_visual_query_unavailable'
         elif scene.get('_opening_subject') == set():
             reason = 'opening_subject_unverified'
-        elif scene.get('visual_type') == 'infographic' and not (
-                orientation == 'portrait' and mechanism_for(scene)):
+        elif scene.get('visual_type') == 'infographic' and scene.get('art_direction') != 'brand_anime' and not (
+                timed and mechanism_for(scene)):
             reason = 'infographic'
         else:
             try:
-                options = {'require_relevance': True} if orientation == 'portrait' else {}
+                options = {'require_relevance': True} if orientation == 'portrait' or timed else {}
                 if excluded:
                     options['excluded'] = excluded
                 query = scene.get('visual_query', '')
                 subject = scene.get('_opening_subject')
                 if subject:
                     options['subject'] = subject
+                anime = scene.get('art_direction') == 'brand_anime'
                 if library:
                     asset = library.search(query, orientation, local_ids, excluded, local_hashes,
-                                           subject=subject)
-                if asset is None:
+                                           subject=subject, style='brand_anime' if anime else None)
+                sources = cfg.get('video_sources') or {}
+                strict_anime = isinstance(sources, dict) and sources.get('brand_anime_only') is True
+                if asset is None and not strict_anime and (not anime or scene.get('visual_type') != 'infographic'):
                     asset = find_clip(query, orientation, width, used, cfg, **options)
                 if asset is None:
-                    reason = 'opening_subject_media_unavailable' if subject else 'stock_unavailable'
+                    reason = ('brand_anime_unavailable' if anime else
+                              'opening_subject_media_unavailable' if subject else 'stock_unavailable')
             except Exception as exc:
                 # Provider failures must not stop rendering; do not log URLs/secrets.
                 log('Ошибка поиска видеоматериала:', type(exc).__name__)
@@ -130,7 +135,7 @@ def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, exclud
     return assets, reasons
 
 
-def _portrait_shots(scenes, durs, words, title=""):
+def _visual_shots(scenes, durs, words, title="", *, anime_only=False):
     expanded, lengths, parents = [], [], []
     elapsed = 0.
     for i, (scene, duration) in enumerate(zip(scenes, durs)):
@@ -138,19 +143,36 @@ def _portrait_shots(scenes, durs, words, title=""):
         local = [(word, start-elapsed, min(stop, end)-elapsed)
                  for word, start, stop in words if elapsed <= start < end and stop <= end + .001]
         query = scene.get('visual_query', '')
-        mode = mechanism_for(scene)
+        mode = None if anime_only else mechanism_for(scene)
+        if mode == 'zigbee_mesh' and duration < 8:
+            mode = None
+            scene = dict(scene, mechanism=None)
         spoken = scene.get('narration', '')
         subject = opening_subject(title, spoken, query) if i == 0 else None
-        shots = plan(local, duration, None if mode else scene.get('storyboard'), query)
+        mechanism_end = duration
+        if mode == 'zigbee_mesh':
+            # The authored eight-second sequence must include the delivery and result.
+            mechanism_end = 8.
+            first_words = [(word, start, min(stop, mechanism_end)) for word, start, stop in local
+                           if start < mechanism_end]
+            shots = plan(first_words, mechanism_end, None, query)
+            if duration > mechanism_end:
+                tail = [(word, start-mechanism_end, stop-mechanism_end)
+                        for word, start, stop in local if start >= mechanism_end]
+                shots += [dict(shot, start=shot['start']+mechanism_end, end=shot['end']+mechanism_end)
+                          for shot in plan(tail, duration-mechanism_end, None, query)]
+        else:
+            shots = plan(local, duration, None if mode else scene.get('storyboard'), query)
         seen_queries = set()
         for index, shot in enumerate(shots):
             shot_subject = subject
             if i == 0 and not shot_subject and shot['prompt']:
                 shot_subject = opening_subject(title, shot['phrase'], shot['query'])
-            row = dict(scene, _opening_subject=shot_subject)
+            row = dict(scene, _opening_subject=shot_subject,
+                       _technical_visual=bool(scene.get('mechanism')) or scene.get('visual_type') == 'infographic')
             if len(shots) > 1 and shot['phrase']:
                 row['narration'] = shot['phrase']
-            if mode and (index == 0 or mode in ('heat_pump_cycle', 'capacitive_touch')):
+            if mode and shot['end'] <= mechanism_end and (index == 0 or mode in RICH_MODES):
                 row['_mechanism_narration'] = spoken
             elif mode:
                 row['mechanism'] = None
@@ -177,35 +199,49 @@ def _portrait_shots(scenes, durs, words, title=""):
 
 
 def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=None, *,
-                words=None, recent=(), title=""):
+                words=None, recent=(), title="", still_source=None):
     W, H = fmt['width'], fmt['height']
     palette = get_palette(cfg)
     if not scenes or len(scenes) != len(durs) or any(
             not math.isfinite(d) or d <= 0 for d in durs):
         raise ValueError('Каждая сцена должна иметь положительную длительность озвучки')
-    portrait = orientation == 'portrait' and words is not None
+    sources = cfg.get('video_sources') or {}
+    anime_only = isinstance(sources, dict) and sources.get('brand_anime_only') is True
+    remotion = anime_only and sources.get('anime_renderer') == 'remotion'
+    if anime_only and words is None:
+        raise ValueError('Фирменное аниме требует сохранённых таймингов речи')
+    planned = words is not None
     parents = list(range(len(scenes)))
-    if portrait:
-        scenes, durs, parents = _portrait_shots(scenes, durs, words, title)
+    if planned:
+        scenes, durs, parents = _visual_shots(scenes, durs, words, title, anime_only=anime_only)
+    if anime_only:
+        # Technical motion clips are curated anime assets too. No legacy graphics or stock fallback.
+        scenes = [dict(scene, art_direction='brand_anime') for scene in scenes]
     counts = list(_scene_frame_counts(durs))
     rich, typography, graphic_reasons = {}, {}, {}
     fallback_type = {}
-    if portrait and prepare_captions is not None:
+    if planned and prepare_captions is not None and not anime_only:
         from rich_device import RICH_FRAMES
+        from zigbee_device import ZIGBEE_FRAMES
         remaining = RICH_FRAMES
         offsets, used_phrases = {}, set()
+        mesh_parent = None
         elapsed = 0.
         for i, (scene, count, duration) in enumerate(zip(scenes, counts, durs)):
             mode = mechanism_for(scene)
             end = elapsed + duration
             phrase = ' '.join(scene.get('narration', '').casefold().split())
-            if mode in ('heat_pump_cycle', 'capacitive_touch') and count <= remaining:
-                first = offsets.get(mode, 0)
+            first = offsets.get(mode, 0)
+            limit = ZIGBEE_FRAMES if mode == 'zigbee_mesh' else RICH_FRAMES
+            if mode == 'zigbee_mesh' and mesh_parent is None and remaining >= ZIGBEE_FRAMES:
+                mesh_parent = parents[i]
+            permitted = mode != 'zigbee_mesh' or mesh_parent == parents[i]
+            if permitted and mode in RICH_MODES and count <= remaining and first + count <= limit:
                 rich[i] = mode, first
                 offsets[mode] = first + count
                 remaining -= count
                 graphic_reasons[i] = 'rich_cutaway'
-            elif mode and mode != 'capacitive_touch' and duration <= SIMPLE_INSERT_SECONDS:
+            elif mode and mode not in ('capacitive_touch', 'zigbee_mesh') and duration <= SIMPLE_INSERT_SECONDS:
                 graphic_reasons[i] = 'mechanism_cutaway'
             elif scene.get('shot_prompt') and phrase not in used_phrases:
                 variant = scene.get('typography')
@@ -220,14 +256,59 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                         fallback_type[i] = (phrase, selected, end)
             elapsed = end
     set_stage('search_video_assets')
-    blocked_ids = {(row[0], row[1]) for row in recent} if portrait else set()
-    blocked_hashes = {row[2] for row in recent} if portrait else set()
-    if portrait:
+    blocked_ids = {(row[0], row[1]) for row in recent} if planned else set()
+    blocked_hashes = {row[2] for row in recent} if planned else set()
+    if planned:
         library = LocalVideoLibrary.from_config(cfg, workdir)
         assets, reasons = _search_assets(scenes, orientation, W, cfg, graphic_reasons, blocked_ids,
                                          library, blocked_hashes)
     else:
         assets, reasons = _search_assets(scenes, orientation, W, cfg)
+
+    if anime_only and still_source is not None:
+        from flux_stills import MAX_JOB_IMAGES, StillUnavailable
+        from video_providers import VideoAsset
+        from visual_style import ANIME_IMAGE_STYLE
+
+        missing = [i for i, asset in enumerate(assets) if asset is None]
+        eligible = [i for i in missing
+                    if scenes[i].get('shot_prompt')
+                    and terms(scenes[i].get('visual_query', '')) & terms(scenes[i].get('narration', ''))
+                    and scenes[i].get('_opening_subject') != set()
+                    and not scenes[i].get('_technical_visual')]
+        if missing != eligible or len(missing) > MAX_JOB_IMAGES:
+            raise ValueError('Сначала дополните каталог аниме: нужны проверенные схемы '
+                             'и не более шести недостающих иллюстраций на задание')
+        generated = set()
+        for i in eligible:
+            prompt = scenes[i]['shot_prompt']
+            try:
+                data, _ = still_source(ANIME_IMAGE_STYLE + ' ' + prompt
+                                       + ' No text, labels, arrows or invented internal parts.', orientation)
+            except StillUnavailable as exc:
+                raise ValueError('Источник аниме недоступен: ' + str(exc)) from None
+            content = hashlib.sha256(data).hexdigest()
+            key = ('cloudflare_flux', content)
+            if key in blocked_ids or content in blocked_hashes or content in generated:
+                continue
+            generated.add(content)
+            still = workdir / f'flux-{i}.image'
+            still.write_bytes(data)
+            target = workdir / f'flux-{i}.mp4'
+            n = counts[i]
+            # Bounded centered move. No text or technical movement is inferred from pixels.
+            zoom = f"min(1.045,1+on*0.045/{max(1,n-1)})"
+            vf_still = (f"scale={W*2}:{H*2}:force_original_aspect_ratio=increase,"
+                        f"crop={W*2}:{H*2},zoompan=z='{zoom}':x='iw/2-iw/zoom/2':"
+                        f"y='ih/2-ih/zoom/2':d={n}:s={W}x{H}:fps={FPS},setsar=1")
+            run(['ffmpeg', '-y', '-i', str(still), '-vf', vf_still, '-frames:v',
+                 str(n), '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', str(target)], workdir)
+            assets[i] = VideoAsset('', key[0], key[1], 'Cloudflare FLUX generated illustration', target)
+            reasons[i] = ''
+
+    if anime_only and any(asset is None for asset in assets):
+        missing = ', '.join(str(i+1) for i, asset in enumerate(assets) if asset is None)
+        raise ValueError('Нет подходящих утверждённых аниме-клипов для планов: ' + missing)
 
     set_stage('download_video_assets')
     clips, fingerprints, used_sources = {}, {}, set()
@@ -256,7 +337,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                 if digest in blocked_hashes:
                     reasons[i] = 'recent_content'
                     continue
-                if digest in fingerprints.values() or (portrait and source in used_sources):
+                if digest in fingerprints.values() or (planned and source in used_sources):
                     reasons[i] = 'duplicate_content'
                     continue
                 used_sources.add(source)
@@ -267,6 +348,9 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                 reasons[i] = 'download_failed'
                 increment_usage('video_asset_download_failures')
                 log('Клип сцены', i, 'не скачан:', type(exc).__name__)
+
+    if anime_only and len(clips) != len(scenes):
+        raise ValueError('Утверждённые аниме-клипы не прошли проверку уникальности или загрузки')
 
     set_stage('render_scene_segments')
     local = cfg.get('local_scene_cache') is True and not os.getenv('GITHUB_ACTIONS')
@@ -279,10 +363,10 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                 previous = {i: row for i, row in enumerate(rows) if isinstance(row, dict)}
         except (ValueError, OSError):
             log('Локальный манифест недоступен, пересобираю сцены')
-    records = []
+    records = [{} for _ in counts] if remotion else []
     parts = []
     vf = 'scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,fps=%d,setsar=1' % (W, H, W, H, FPS)
-    for i, frames in enumerate(counts):
+    for i, frames in enumerate(counts if not remotion else ()):
         prior = previous.get(i, {}) if local else None
         out = 's%02d.mp4' % i
         # Explicit frame counts align picture cuts with the TTS timeline.
@@ -290,9 +374,12 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                     '-crf', '20', '-pix_fmt', 'yuv420p', out]
         if i in clips:
             try:
-                cmd = ['ffmpeg', '-y', '-stream_loop', '-1', '-i', clips[i], '-vf', vf] + encoding
+                inputs = [] if anime_only else ['-stream_loop', '-1']
+                cmd = ['ffmpeg', '-y', *inputs, '-i', clips[i], '-vf', vf] + encoding
                 record = _render_segment(workdir, cmd, fingerprints[i], prior)
             except RuntimeError:
+                if anime_only:
+                    raise
                 # A corrupt/truncated stock clip must not kill the whole video.
                 reasons[i] = 'render_failed'
                 clips.pop(i)
@@ -325,23 +412,31 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
              'visual_gap_seconds': round(max(0, durs[i] - (
                  SIMPLE_INSERT_SECONDS if i in graphic_reasons and graphic_reasons[i] == 'mechanism_cutaway' else 0
              )), 3) if i not in clips and i not in rich and i not in typography else 0}
-            if portrait else {}),
+            if planned else {}),
          'provider': assets[i].provider if i in clips else 'generated_graphic',
          'asset_id': assets[i].asset_id if i in clips else 'scene-%02d' % i,
          'license': assets[i].license_name if i in clips else 'Original muzalinAI graphic',
+         **({'art_direction': 'brand_anime'} if i in clips and assets[i].provider in ('local_library', 'cloudflare_flux')
+            and sc.get('art_direction') == 'brand_anime' else {}),
          'sha256': fingerprints.get(i, '') if i in clips else '',
          'source_url': assets[i].url.split('?', 1)[0].split('#', 1)[0] if i in clips else '',
-         'fallback_reason': reasons[i]}
+         'fallback_reason': reasons[i], **({'renderer': 'remotion'} if remotion else {})}
         for i, sc in enumerate(scenes)
     ], ensure_ascii=False, indent=2), encoding='utf-8')
-    set_stage('concatenate_scene_segments')
-    (workdir / 'video_list.txt').write_text(NL.join('file ' + p for p in parts), encoding='utf-8')
-    run(['ffmpeg', '-y', '-f', 'concat', '-safe', '0', '-i', 'video_list.txt', '-c', 'copy', 'silent.mp4'], workdir)
+    if remotion:
+        from remotion_visual import render
+        set_stage('render_remotion_visuals')
+        render(workdir, clips, counts, W, H, FPS,
+               [bool(scene.get('_technical_visual')) for scene in scenes])
+    else:
+        set_stage('concatenate_scene_segments')
+        (workdir / 'video_list.txt').write_text(NL.join('file ' + p for p in parts), encoding='utf-8')
+        run(['ffmpeg', '-y', '-f', 'concat', '-safe', '0', '-i', 'video_list.txt', '-c', 'copy', 'silent.mp4'], workdir)
 
     # Финальный проход: субтитры + голос (+ тихая фоновая музыка, если задана)
     if prepare_captions is not None:
         set_stage('prepare_kinetic_subtitles')
-        if portrait:
+        if planned:
             covered = clips.keys() | rich.keys() | typography.keys()
             covered |= {i for i, reason in graphic_reasons.items() if reason == 'mechanism_cutaway'}
             fallback = set(parents) - {parents[i] for i in covered}

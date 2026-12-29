@@ -9,6 +9,27 @@ PALETTE = {
     'muted': '#94A3B8',
 }
 
+ANIME_IMAGE_STYLE = (
+    'Cinematic anime-inspired technical illustration, midnight navy #101827 and slate #24344B, '
+    'cyan #38BDF8 for active signals and coral #FF8A65 for a fault, with warm practical light for contrast.'
+)
+
+ANIME_ART_DIRECTION = (
+    'For an illustrative establishing shot or a device close-up, optionally set art_direction to brand_anime. '
+    + ANIME_IMAGE_STYLE + ' '
+    'Keep the subject large, preserve caption space, and use a relevant new view across 1–3 second beats. '
+    'Keep real footage when it supplies evidence and use a technical cutaway for an exact mechanism.'
+)
+
+ZIGBEE_CUTAWAY = (
+    'Use mechanism zigbee_mesh only in a dedicated animated or infographic explanation of a Zigbee mesh: '
+    'a wireless wall switch sends to a lamp receiver, its first router goes offline, a second powered router '
+    'provides an alternate path, and the lamp turns on after delivery. Keep that order in one scene of '
+    'at least eight spoken seconds. Do not imply that the battery switch relays or that the radio paths '
+    'are wires. Do not give measured times or imply guaranteed failover.'
+)
+
+
 def ass_colour(hex_color):
     value = hex_color.lstrip('#')
     if len(value) != 6:

@@ -128,17 +128,25 @@ def render(t):
 
 def render_segment(destination, width, height, first_frame, count, mode="heat_pump_cycle"):
     """Encode a continuous excerpt from the approved 12-second camera path."""
-    if first_frame < 0 or count < 1 or first_frame + count > RICH_FRAMES:
-        raise ValueError("Rich cutaway outside authored camera path")
-    renderer = render
+    renderer, limit = render, RICH_FRAMES
+    crop = ''
     if mode == 'capacitive_touch':
         from touch_device import render_touch
         renderer = render_touch
+    elif mode == 'zigbee_mesh':
+        from zigbee_device import ZIGBEE_FRAMES, render as render_mesh
+        renderer, limit = render_mesh, ZIGBEE_FRAMES
+        if width > height:
+            crop = 'crop=720:830:0:235,'
     elif mode != 'heat_pump_cycle':
         raise ValueError("Unsupported rich cutaway")
+    if first_frame < 0 or count < 1 or first_frame + count > limit:
+        raise ValueError("Rich cutaway outside authored camera path")
+    filters = (f'{crop}scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos,'
+               f'pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=0x101827,setsar=1')
     args = ['ffmpeg', '-nostdin', '-v', 'error', '-y', '-f', 'rawvideo',
             '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
-            '-vf', f'scale={width}:{height}:flags=lanczos,setsar=1',
+            '-vf', filters,
             '-an', '-c:v', 'libx264', '-preset', 'ultrafast',
             '-crf', '20', '-pix_fmt', 'yuv420p', str(destination)]
     with subprocess.Popen(args, stdin=subprocess.PIPE) as proc:

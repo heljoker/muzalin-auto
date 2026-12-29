@@ -76,15 +76,17 @@ class LocalVideoLibrary:
                 and isinstance(row.get('file'), str) and re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9._-]{0,120}\.mp4', row['file'])
                 and isinstance(row.get('sha256'), str) and re.fullmatch(r'[a-f0-9]{64}', row['sha256'])
                 and isinstance(row.get('tags'), str) and 0 < len(row['tags']) <= 300 and terms(row['tags'])
+                and row.get('style') in (None, 'brand_anime')
                 and row.get('orientation') in ('portrait', 'landscape'))
 
-    def search(self, query, orientation, used, excluded, blocked_hashes, *, subject=None):
+    def search(self, query, orientation, used, excluded, blocked_hashes, *, subject=None, style=None):
         requested = terms(query)
         if not requested:
             return None
         minimum = min(2, len(requested))
         scored = [(len(requested & terms(row['tags'])), row) for row in self.clips
                   if row['orientation'] == orientation and row['id'] not in self.rejected
+                  and row.get('style') == style
                   and (self.name, row['id']) not in excluded | used
                   and row['sha256'] not in blocked_hashes
                   and (not subject or subject & terms(row['tags']))]

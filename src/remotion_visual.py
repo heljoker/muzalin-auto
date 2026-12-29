@@ -1,0 +1,41 @@
+"""Compose validated local anime clips on the existing post-TTS frame clock."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+
+PROJECT = Path(__file__).resolve().parents[1] / 'visuals/remotion'
+
+
+def render(workdir, clips, counts, width, height, fps, technical):
+    executable = PROJECT / 'node_modules/.bin/remotion'
+    if not executable.is_file():
+        raise RuntimeError('Remotion не установлен в среде рендера')
+    output = workdir.resolve() / 'silent.mp4'
+    with tempfile.TemporaryDirectory(prefix='remotion-', dir=workdir) as folder:
+        root = Path(folder).resolve()
+        public = root / 'assets'
+        public.mkdir()
+        shots = []
+        for i, frames in enumerate(counts):
+            if frames < 1:
+                raise ValueError('План Remotion должен содержать хотя бы один кадр')
+            filename = f'shot-{i}.mp4'
+            shutil.copyfile(workdir / clips[i], public / filename)
+            shots.append(dict(file=filename, frames=frames, lead=technical[i]))
+        props = root / 'timeline.json'
+        props.write_text(json.dumps(dict(width=width, height=height, fps=fps, shots=shots)), encoding='utf-8')
+        command = [str(executable), 'render', 'index.jsx', 'AnimeTimeline', str(output),
+                   '--props=' + str(props), '--public-dir=' + str(public), '--codec=h264',
+                   '--pixel-format=yuv420p', '--muted', '--concurrency=2', '--is-production=false',
+                   '--license-key=free-license', '--log=error']
+        browser = os.getenv('MUZALIN_REMOTION_BROWSER')
+        if browser:
+            command.append('--browser-executable=' + browser)
+        env = {key: os.environ[key] for key in ('PATH', 'HOME', 'TMPDIR', 'TMP', 'TEMP', 'LANG',
+                                               'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR') if key in os.environ}
+        env.update(DO_NOT_TRACK='1', REMOTION_DISABLE_TELEMETRY='1')
+        subprocess.run(command, cwd=PROJECT, check=True, timeout=1200, env=env)

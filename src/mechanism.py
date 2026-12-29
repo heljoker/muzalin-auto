@@ -1,4 +1,4 @@
-"""Two bounded, text-free engineering cutaways for portrait scenes."""
+"""Select engineering cutaways only when narration supports the depicted mechanism."""
 import re
 
 from mechanism_layouts import heat_pump, optical_fiber
@@ -10,8 +10,13 @@ REQUIRED = {
     'belt_drive': (r'belts?', r'pulleys?', r'turn(?:s|ed|ing)?|rotat(?:es|ed|ing|ion)'),
     'heat_pump_cycle': (r'heat pumps?', r'refrigerant', r'heat|compress(?:or|es|ion)|valves?|coils?'),
     'capacitive_touch': (r'touchscreens?|touch screens?|phones?|smartphones?', r'mutual.capacitance', r'electrodes?|transmit(?:ter|s)?|receiv(?:er|es)|controller'),
+    'zigbee_mesh': (r'zigbee(?: wireless)? mesh', r'(?:wall |wireless |light )switch(?:es)?',
+                    r'routers?', r'(?:backup|alternate|alternative|second|another)',
+                    r'offline|unavailable|fails?|failed', r'receiv(?:er|es|ed)|deliv(?:ery|ers|ered)',
+                    r'lamps?|lights?', r'turns? on|lights? up|glows?|switches? on'),
     'optical_fiber': (r'(?:optical |optic )?fib(?:er|re)s?', r'light|pulse(?:s)?', r'core|cladding|reflect(?:s|ion)|receiv(?:er|es)'),
 }
+RICH_MODES = ('heat_pump_cycle', 'capacitive_touch', 'zigbee_mesh')
 SIMPLE_INSERT_SECONDS = 2.75
 
 FOCI = {
@@ -27,6 +32,8 @@ def mechanism_for(scene):
             not isinstance(mode,str) or mode not in REQUIRED):
         return None
     spoken = str(scene.get('_mechanism_narration', scene.get('narration', ''))).casefold()
+    if mode == 'zigbee_mesh' and re.search(r'\b(?:not zigbee|instead of zigbee|wi-fi mesh|thread mesh)\b', spoken):
+        return None
     if mode == 'heat_pump_cycle' and re.search(r'\b(?:cooling mode|reversing valve|cools)\b', spoken):
         return None
     if not all(re.search(r'\b(?:' + pattern + r')\b', spoken) for pattern in REQUIRED[mode]):
@@ -48,7 +55,7 @@ def append_mechanisms(path, scenes, durations, width, height, palette):
         duration = min(duration, SIMPLE_INSERT_SECONDS)
         end = start + duration
         mode = mechanism_for(scene)
-        if not mode or mode == 'capacitive_touch':
+        if not mode or mode in ('capacitive_touch', 'zigbee_mesh'):
             start = scene_end
             continue
 

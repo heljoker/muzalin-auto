@@ -1,3 +1,5 @@
+from visual_style import ANIME_ART_DIRECTION, ZIGBEE_CUTAWAY
+
 # ВСЕ промпты проекта. Правьте формулировки здесь, код трогать не нужно.
 # Подстановки в фигурных скобках заполняет программа.
 
@@ -64,8 +66,9 @@ Requirements:
 - Do not mention inside the narration that the video is AI generated.
 
 - Optional mechanism: use piston_compression only when the narration says piston, cylinder, and compress. Use belt_drive only when narration says belt, pulley, and turn. Use heat_pump_cycle for a heating-mode heat pump and refrigerant circuit. Use capacitive_touch only for a mutual-capacitance phone touchscreen or touch screen, naming electrodes and how touch changes the received coupling. Use optical_fiber when explaining how light travels through the core or reaches a receiver. Use infographic or animated for these cutaways. Repeat the specific part and action in each cutaway narration. Omit mechanism for all other scenes. Show the physical action and result in narration.
+''' + ANIME_ART_DIRECTION + '\n' + ZIGBEE_CUTAWAY + '''
 For opening_hook, storyboard is required. For other scenes without a supported mechanism, storyboard is optional. Use storyboard as a list of short sequential visual beats covering the whole scene verbatim. Each beat has integer first and last (zero-based, last exclusive, indexing spoken words), phrase (the exact contiguous spoken phrase), object, action, framing and effect (visible result). Choose natural phrase boundaries that target 1–3 seconds of speech. Show a different subject, action or result in each beat. Do not invent details or repeat a visual. Only for a two-to-four-word spoken sequence or a short phrase with a meaningful number, optionally set typography to sequence or emphasis. Prefer physical imagery for mechanisms and actions.
-Return JSON with keys: title (max 90 chars, curiosity but honest), description (2-3 sentences that naturally use the 5 SEO phrases, then an empty line, then 3-5 hashtags, the last one must be #Shorts), keywords (exactly 5 SEO keyword phrases), tags (list of 8-12 YouTube tags), scenes (list of objects with keys role, narration, visual_query and visual_type and optional mechanism or storyboard), fact_notes (list of strings: each factual claim used and how a human can verify it).
+Return JSON with keys: title (max 90 chars, curiosity but honest), description (2-3 sentences that naturally use the 5 SEO phrases, then an empty line, then 3-5 hashtags, the last one must be #Shorts), keywords (exactly 5 SEO keyword phrases), tags (list of 8-12 YouTube tags), scenes (list of objects with keys role, narration, visual_query and visual_type and optional mechanism, storyboard or art_direction), fact_notes (list of strings: each factual claim used and how a human can verify it).
 '''
 
 # 3) Добавка, если ролик вышел не той длины
@@ -98,5 +101,7 @@ What the previous chapters already said (do not repeat it): {summary}
 {source_block}
 Across the full video, blend realistic footage, animated explanations and infographic-style scenes where they improve understanding; do not force irrelevant visuals. Rules: {fact_rule} In this tech niche never state exact prices, benchmark numbers or release dates unless the source material above gives them, and never present rumors as facts. Do not say that the video is AI generated. No filler like 'in this chapter'. Do not greet or sign off unless this is the first or the last chapter.
 Split the text into 3-5 paragraphs. Each paragraph has role (opening_hook, body, mid_hook, audience_question, or final_cta), narration (30-70 words), visual_type (realistic, animated, or infographic), and visual_query (2-4 English words for concrete visible things). Use each named non-body role from the required structure exactly once; all remaining paragraphs use role body. The first spoken token of opening_hook must be a truthful, topic-relevant number. For chapter 1, begin with the numbered opening_hook and use body paragraphs after it. Put the single mid_hook at the very beginning of chapter 4, targeting approximately 50% of the full video's spoken duration; use body paragraphs after it. Do not put the mid_hook in chapter 1 or any other chapter. End the final chapter with audience_question then final_cta; the CTA must be the last spoken words.
-Return JSON with keys: paragraphs (list of objects with keys role, narration, visual_query and visual_type), facts (list of strings: the factual claims used and how a human can verify each), summary (one sentence about what this chapter covered).
+''' + ANIME_ART_DIRECTION + '\n' + ZIGBEE_CUTAWAY + '''
+For a paragraph without a supported mechanism, optionally add a storyboard list of sequential 1–3 second spoken beats. Use zero-based first and last (exclusive) word indices and exact phrase plus object, action, framing and effect. Keep the narration unchanged.
+Return JSON with keys: paragraphs (list of objects with keys role, narration, visual_query and visual_type, and optional mechanism, art_direction or storyboard), facts (list of strings: the factual claims used and how a human can verify each), summary (one sentence about what this chapter covered).
 '''

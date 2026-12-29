@@ -1,0 +1,45 @@
+name: Anime Remotion offline check
+on:
+  push:
+    branches: [review/shared-brand-visuals]
+    paths: [visuals/remotion/**, src/remotion_visual.py, tests/test_remotion_visual.py, .github/workflows/anime-remotion-check.yml]
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      DO_NOT_TRACK: '1'
+      REMOTION_DISABLE_TELEMETRY: '1'
+      MUZALIN_REMOTION_QA: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Install pinned Remotion and browser
+        working-directory: visuals/remotion
+        run: |
+          npm ci --no-audit --no-fund
+          node_modules/.bin/browsers install chrome-headless-shell@139.0.7258.68 --path /tmp/muzalin-browser
+          echo 'MUZALIN_REMOTION_BROWSER=/tmp/muzalin-browser/chrome-headless-shell/linux-139.0.7258.68/chrome-headless-shell-linux64/chrome-headless-shell' >> "$GITHUB_ENV"
+      - name: Ensure FFmpeg and fonts
+        run: |
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get install -y ffmpeg fonts-dejavu-core; fi
+      - name: Render both real entry points
+        run: |
+          mkdir -p "$RUNNER_TEMP/anime-review"
+          MUZALIN_REMOTION_QA_OUTPUT="$RUNNER_TEMP/anime-review" PYTHONPATH=src:tests python -m unittest test_remotion_visual -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: anime-remotion-technical-smoke
+          path: ${{ runner.temp }}/anime-review
+          retention-days: 3
