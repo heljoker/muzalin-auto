@@ -415,6 +415,31 @@ class ScriptValidationTests(unittest.TestCase):
         self.assertTrue(any('scenes:' in error for error in errors))
         self.assertTrue(any('narration:' in error and 'получено 0' in error for error in errors))
 
+    def test_generated_and_edited_short_reject_clearly_late_hook(self):
+        cfg = {'short': {'words_min': 155, 'words_max': 195, 'min_seconds': 62, 'max_seconds': 90},
+               'channel_name': 'Test', 'niche': 'tech', 'tts_rate': '+0%'}
+        scene = lambda role, text: dict(role=role, narration=text, visual_query='device')
+        for late in (True, False):
+            script = dict(title='Test', description='Description', keywords=list('abcde'),
+                          tags=[f'tag{i}' for i in range(8)], scenes=[
+                scene('opening_hook', '3 devices ' + 'word ' * 22),
+                *[scene('body', 'word ' * (24 if late else 12)) for _ in range(5)],
+                scene('mid_hook', 'But why?'),
+                *([] if late else [scene('body', 'word ' * 61)]),
+                scene('audience_question', 'What would you choose? Tell us in the comments.'),
+                scene('final_cta', 'Like, subscribe and share with your friends.'),
+            ])
+            def ask(prompt, config, *, check):
+                result = check(script)
+                self.assertEqual(result is True, not late)
+                if late:
+                    self.assertTrue(any('mid_hook:' in error and '28–32' in error for error in result))
+                return script
+            with self.subTest(late=late), patch.object(pipeline.llm, 'ask_json', side_effect=ask):
+                pipeline.write_short({'title': 'Test', 'angle': 'Device'}, cfg, ('', ''))
+                errors = pipeline._edited_script_validation_errors(script, cfg['short'], cfg['tts_rate'])
+                self.assertEqual(any('mid_hook:' in error for error in errors), late)
+
     def test_long_outline_validation(self):
         outline = {'title': 'Test', 'description': 'Desc',
                    'keywords': ['one', 'two', 'three', 'four', 'five'],
@@ -597,6 +622,34 @@ class QueueFlowTests(unittest.TestCase):
         resume.assert_called_once_with(state)
         self.assertEqual(send.call_args.args[0], 'Рестарт выполнен. Продолжаю сохранённое задание; очередь и данные задания сохранены.')
         self.assertNotIn('Microwave turntables', send.call_args.args[0])
+
+    def test_restart_after_late_short_hook_requires_edit_without_dispatch(self):
+        for kind, reason, return_to_edit in (
+            ('short', 'Второй хук начинается на 53.2 сек., а должен начинаться на 24–36 сек.', True),
+            ('short', 'Озвучка Shorts длиннее 90 секунд', False),
+            ('long', 'Второй хук начинается на 53.2 сек., а должен начинаться на 24–36 сек.', False),
+        ):
+            with self.subTest(kind=kind, reason=reason):
+                state = common._default_state()
+                draft = {'title': 'Saved script'}
+                job = dict(id='job1', status='failed', worker_mode='voice', kind=kind, draft=draft,
+                           failed_stage='validate_voice_duration', error=repr(RuntimeError(reason)),
+                           voice_artifact_run_id=11, script_revision=2)
+                state.update(current=job, queue=[{'id': 'job2'}])
+                with patch.object(poll, '_resume_current') as resume, \
+                     patch.object(poll, '_send_script') as send_script, patch.object(poll.tg, 'send'):
+                    poll._restart(state, {})
+                self.assertIs(job['draft'], draft)
+                self.assertEqual(state['queue'], [{'id': 'job2'}])
+                if return_to_edit:
+                    self.assertEqual(job['status'], 'await_script_approval')
+                    self.assertEqual(job['hook_edit_revision'], 3)
+                    self.assertNotIn('voice_artifact_run_id', job)
+                    send_script.assert_called_once_with(job)
+                    resume.assert_not_called()
+                else:
+                    self.assertEqual(job['status'], 'queued_voice')
+                    resume.assert_called_once_with(state)
 
     def test_restart_preserves_legacy_archive_without_replaying_work(self):
         state = common._default_state()
