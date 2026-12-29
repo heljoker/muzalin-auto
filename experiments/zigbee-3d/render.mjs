@@ -10,7 +10,7 @@ import { route, storyboard, cuts } from './storyboard.mjs';
 
 const root=dirname(fileURLToPath(import.meta.url));
 const output=resolve(process.env.PILOT_OUTPUT||'output');
-const proofFrames=[18,37,85,126,163,201,219,249,292];
+const proofFrames=[18,30,114,173,201,219,254,268,292];
 const previewOnly=process.argv.includes('--preview-frames');
 const frameNumbers=previewOnly?proofFrames:Array.from({length:300},(_,i)=>i);
 assert.deepEqual(route(),['switch','near','lamp']);
@@ -18,8 +18,8 @@ assert.deepEqual(route(['near']),['switch','far','lamp']);
 assert.equal(route(['near','far']),null);
 assert.equal(route(['switch']),null);
 assert.deepEqual(cuts,[0,60,135,210,300]);
-for(const i of [189,272,299])assert.equal(storyboard(i).lampOn,false);
-for(const i of [190,209,210,219,226,271])assert.equal(storyboard(i).lampOn,true);
+for(const i of [190,210,226,271])assert.equal(storyboard(i).lampOn,false);
+for(const i of [189,272,299])assert.equal(storyboard(i).lampOn,true);
 await mkdir(output,{recursive:true});
 const server=createServer(async (req,res)=>{
   const path=resolve(root,'.'+(req.url==='/'?'/index.html':req.url));

@@ -53,6 +53,7 @@ jobs:
           print(d)
           PY
           ffmpeg -nostdin -v error -xerror -i output/Remotion-Zigbee-Bench.mp4 -f null -
+          ffmpeg -nostdin -v error -i output/Remotion-Zigbee-Bench.mp4 -vf "select='eq(n,18)+eq(n,30)+eq(n,114)+eq(n,173)+eq(n,201)+eq(n,219)+eq(n,254)+eq(n,268)+eq(n,292)',scale=270:480,tile=3x3" -frames:v 1 output/Remotion-Zigbee-Frames.png
           cat output/render-seconds.txt
       - uses: actions/upload-artifact@v4
         if: always()

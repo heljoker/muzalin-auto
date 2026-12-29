@@ -29,5 +29,5 @@ export function storyboard(frame) {
   const retry = frame >= 226;
   const active = shot < 2 || (shot === 3 && !retry) ? null : route(shot === 3 ? ['near'] : []);
   const progress = active ? Math.min(1, Math.max(0, (frame-(shot===3?226:141))/(shot===3?46:49))) : 0;
-  return {shot, active, progress, lampOn: frame >= 190 && frame < 272, broken: shot===3};
+  return {shot, active, progress, lampOn: frame < 190 || frame >= 272, broken: shot===3};
 }

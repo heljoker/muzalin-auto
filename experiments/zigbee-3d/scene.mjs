@@ -5,21 +5,21 @@ import { storyboard, devices } from './storyboard.mjs';
 
 const W=1080, H=1920;
 const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
-r.setSize(W,H); r.shadowMap.enabled=true; r.shadowMap.type=T.PCFShadowMap;
-r.toneMapping=T.ACESFilmicToneMapping; r.toneMappingExposure=1.13;
+r.setSize(W,H); r.shadowMap.enabled=true; r.shadowMap.type=T.PCFSoftShadowMap;
+r.toneMapping=T.ACESFilmicToneMapping; r.toneMappingExposure=1.06;
 document.body.append(r.domElement);
 const scene=new T.Scene(); scene.background=new T.Color('#111b2c');
 const camera=new T.PerspectiveCamera(31,W/H,.08,100);
 scene.add(new T.HemisphereLight('#e8f4ff','#8e8072',2.38));
 const key=new T.DirectionalLight('#fff0d9',2.45);
-key.position.set(4,8,6); key.castShadow=true; key.shadow.mapSize.set(1536,1536);
+key.position.set(-3,8,6); key.castShadow=true; key.shadow.mapSize.set(1536,1536);
 Object.assign(key.shadow.camera,{left:-8,right:8,top:9,bottom:-9,near:.1,far:26});
-key.shadow.bias=-.0005; key.shadow.normalBias=.025; scene.add(key);
+key.shadow.bias=-.0005; key.shadow.normalBias=.012; scene.add(key);
 const rim=new T.DirectionalLight('#90caff',1.35); rim.position.set(-4,3,-6); scene.add(rim);
 const mat=(color,roughness=.52,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
 const cream=mat('#eee6d9',.57), trim=mat('#b8a593'), pcb=mat('#136657'), gold=mat('#caa457',.31,.68);
 const metal=mat('#c9cccf',.31,.7), dark=mat('#263449'), socket=mat('#e6edf3');
-const skin=mat('#dcaa88',.59), shade=mat('#f4e4c3',.67), copper=mat('#c19358',.32,.62);
+const shade=mat('#f4e4c3',.67), copper=mat('#c19358',.32,.62);
 const cyan=new T.MeshBasicMaterial({color:'#80efff'}), coral=new T.MeshBasicMaterial({color:'#ff836d'});
 const faint=new T.MeshBasicMaterial({color:'#477b91'}), glass=mat('#567f9e',.21,.22);
 const v=(x,y,z)=>new T.Vector3(x,y,z);
@@ -62,17 +62,25 @@ function switchModel(){
   }
   box(actuator,1.035,1.37,.085,cream,0,0,.285,.09);
   box(actuator,.776,1.12,.012,trim,0,0,.332,.06);
+  for(const x of [-.40,.40])for(const y of [-.50,.50]) {
+    box(actuator,.10,.14,.10,cream,x,y,.29);
+    const boss=cyl(shell,.055,.063,.12,cream,x,y,-.003);
+    boss.rotation.x=Math.PI/2;
+    const recess=cyl(shell,.025,.025,.008,trim,x,y,.060);
+    recess.rotation.x=Math.PI/2;
+  }
+  box(actuator,.20,.23,.08,trim,-.12,.13,.24);
+  for(let i=0;i<6;i++) {
+    box(card,.048,.027,.021,i%3===0?trim:dark,.21+i%2*.09,-.07+Math.floor(i/2)*.12,.141);
+  }
   box(face,.73,1.075,.09,cream,0,0,.356,.075);
   box(face,.09,.024,.006,cyan,0,.35,.403,.006);
   return {root,shell,card,actuator,face};
 }
-const sw=switchModel(), apartment=new T.Group(), wall=new T.Group(), hand=new T.Group();
-scene.add(sw.root,wall,hand,apartment);
-box(wall,3.75,5.5,.26,mat('#8c7566',.86),0,0,-.29);
-const finger=mesh(hand,new T.CapsuleGeometry(.15,.92,8,20),skin,0,0,0);
-finger.rotation.z=-.62;
-const nail=ball(hand,.14,mat('#edc2a9'),.245,.44,.085);nail.scale.set(.65,.97,.58);nail.rotation.z=-.62;
-const palm=ball(hand,.33,skin,-.37,-.63,.16);palm.scale.set(1.05,1.36,.7);
+const sw=switchModel(), apartment=new T.Group(), wall=new T.Group();
+scene.add(sw.root,wall,apartment);
+box(wall,1.96,5.5,.26,mat('#ab9b89',.86),.35,0,-.29,.06);
+box(wall,6,6,.18,mat('#3b4655',.91),-1.3,0,-1.05);
 const wallM=mat('#b9a793',.78), wood=mat('#806451',.71), blue=mat('#536378',.86);
 for(let k=0;k<24;k++){
   const plank=mat(['#836957','#967b63','#8d705b','#9b8068'][k%4],.7);
@@ -115,7 +123,10 @@ const near=identity(new T.Group(),'near'),far=identity(new T.Group(),'far');
 const indicators=new Map();
 for(const [o,x,y,z] of [[near,.65,.15,-.2],[far,1.72,.69,2.75]]){
   o.position.set(x,y,z);apartment.add(o);
-  box(o,.43,.27,.40,socket,0,0,0,.075);
+  const width=o===near?.44:.57;
+  box(o,width,.27,.40,socket,0,0,0,.075);
+  box(o,width*.85,.036,.34,dark,0,-.117,0);
+  for(let i=0;i<4;i++)box(o,.019,.012,.10,trim,-.10+i*.067,.136,-.05,.005);
   indicators.set(o,box(o,.17,.017,.047,cyan,0,.06,.202,.009));
 }
 const lamp=identity(new T.Group(),'lamp');lamp.position.set(1.82,0,-2.88);apartment.add(lamp);
@@ -132,9 +143,8 @@ function curve(a,b,lift=.53){
 const edges={};
 for(const [a,b] of [['switch','near'],['near','lamp'],['switch','far'],['far','lamp']]){
   const c=curve(nodes[a],nodes[b]), dash=new T.Group();
-  const secondary=a==='far'||b==='far';
-  for(let i=0;i<18;i+=2)rod(dash,c.getPoint(i/18),c.getPoint((i+1)/18),.013,faint);
-  const active=mesh(apartment,new T.TubeGeometry(c,40,.028,7,false),cyan);
+  for(let i=0;i<18;i+=2)rod(dash,c.getPoint(i/18),c.getPoint((i+1)/18),.020,faint);
+  const active=mesh(apartment,new T.TubeGeometry(c,40,.040,8,false),cyan);
   active.castShadow=false;active.receiveShadow=false;
   apartment.add(dash);edges[a+b]={curve:c,dash,active};
 }
@@ -149,37 +159,46 @@ function sample(path,p){
 const ease=x=>{x=T.MathUtils.clamp(x,0,1);return x*x*(3-2*x)};
 function render(frame){
   const st=storyboard(frame), sec=frame/30, macro=st.shot<2;
-  sw.root.visible=macro;wall.visible=st.shot===0;hand.visible=wall.visible;apartment.visible=!macro;
-  camera.fov=st.shot===0?34:st.shot===1?40:49; camera.updateProjectionMatrix();
+  sw.root.visible=macro;wall.visible=st.shot===0;apartment.visible=!macro;
+  camera.fov=st.shot===0?32:st.shot===1?36:frame>=265?34:46; camera.updateProjectionMatrix();
   if(st.shot===0){
-    sw.root.position.set(0,.11,0);sw.root.rotation.set(0,.0,0);
-    sw.face.position.set(0,0,-.044*ease((sec-.67)/.35)*(1-ease((sec-1.36)/.38)));
+    sw.root.position.set(.17,.11,0);sw.root.rotation.set(0,.0,0);
+    sw.face.position.set(0,0,-.018*ease((sec-.67)/.35)*(1-ease((sec-1.36)/.38)));
     sw.card.position.set(0,0,0);sw.actuator.position.set(0,0,0);sw.shell.position.set(0,0,0);
-    const press=ease((sec-.22)/.79)*(1-ease((sec-1.29)/.58));
-    hand.rotation.z=-.10+.11*press;
-    hand.position.set(-.36+.09*press,-.62+.10*press,.96-.45*press);
-    camera.position.set(.66-.22*sec,-.02,4.65-.16*sec);camera.lookAt(-.04,-.05,.20);
+    const press=ease((sec-.67)/.21)*(1-ease((sec-1.36)/.38));
+    sw.face.rotation.x=.026*press;
+    camera.position.set(-1.5+.38*sec,.42-.25*sec,4.23-.13*sec);
+    camera.lookAt(.17,.11,.22);
   }else if(st.shot===1){
-    const f=ease((sec-2)/1.35);
-    sw.root.position.set(-.10,0,0);sw.root.rotation.set(-.10,-.28-.12*f,.035);
-    sw.face.position.set(-.49*f,.86*f,.43*f);
-    sw.card.position.set(-.60*f,-.80*f,.24*f);
-    sw.actuator.position.set(.69*f,.82*f,.17*f);
-    sw.shell.position.set(.68*f,-.80*f,-.09*f);
-    camera.position.set(.73-.33*f,.18,7.25-.20*f);camera.lookAt(0,.04,.23);
+    const f=ease((sec-2)/1.02);
+    sw.face.rotation.x=0;
+    sw.root.position.set(0,0,0);sw.root.rotation.set(.07,-.37-.17*f,-.13);
+    sw.face.position.set(-.43*f,1.34*f,.43*f);
+    sw.actuator.position.set(-.16*f,.50*f,.32*f);
+    sw.card.position.set(.13*f,-.59*f,.22*f);
+    sw.shell.position.set(.40*f,-1.43*f,-.10*f);
+    camera.position.set(.55+.2*f,.32,6.33+1.34*f);camera.lookAt(0,.03,.23);
   }else{
-    const angle=.54+.12*ease((sec-4.5)/5.5);
-    camera.position.set(13*Math.sin(angle),12.2,13*Math.cos(angle));
+    const angle=st.shot===2?.17+.095*ease((sec-4.5)/2.5):.29-.11*ease((sec-7)/2.2);
+    if(frame>=265){
+      camera.position.set(4.96-(sec-8.833)*.37,2.1,-.16-(sec-8.833)*.36);
+      camera.lookAt(1.85,.86,-2.88);
+    }else{
+      camera.position.set(13.2*Math.sin(angle),12.2,13.2*Math.cos(angle));
+      camera.lookAt(0,.35,.13);
+    }
     for(const [id,edge] of Object.entries(edges)){
       const path=st.active;
-      edge.active.visible=Boolean(path && st.progress>0 && (id===path[0]+path[1] || id===path[1]+path[2]));
-      edge.dash.visible=!edge.active.visible;
+      const leg=path && (id===path[0]+path[1]?0:id===path[1]+path[2]?1:-1);
+      const drawn=path && leg>=0 ? T.MathUtils.clamp(st.progress*2-leg,0,1) : 0;
+      edge.active.visible=drawn>0;
+      edge.active.geometry.setDrawRange(0,Math.ceil(drawn*40)*8*6);
+      edge.dash.visible=drawn<1 && !(st.broken && id.includes('near'));
     }
-    camera.lookAt(0,.07,.13);
-    const arrival=ease((frame-190)/7)*(1-ease((frame-272)/7));
+    const arrival=1-ease((frame-190)/6)+ease((frame-272)/7);
     illuminated.emissiveIntensity=arrival*1.31;light.intensity=arrival*34;
     indicators.get(near).material=st.broken?coral:cyan;
-    fault.visible=st.broken;
+    fault.visible=st.broken && frame<265;
     for(let i=0;i<pulses.length;i++){
       const progress=st.progress-i*.017;
       pulses[i].visible=Boolean(st.active && progress>0 && st.progress<1);
