@@ -487,18 +487,32 @@ def _ask_provider(p, prompt, temperature, max_tokens, check):
 
 
 def ask_edited_json(prompt, cfg, *, check):
-    """Use the same direct reserve for an empty reply during manual editing."""
+    """Convert an edit with explicit scene enums and at most two corrective retries."""
+    prompt = (
+        'Use only these exact role values: opening_hook, body, mid_hook, audience_question, final_cta. '
+        'All ordinary explanatory scenes or paragraphs must use body. '
+        'Use only these exact visual_type values: realistic, animated, infographic. '
+        'Do not invent other values. Preserve the user-edited narration.\n\n' + prompt
+    )
     direct = False
     skipped = set()
-    for _ in range(3):
+    feedback = ''
+    for attempt in range(3):
         try:
             return ask_json(prompt, dict(cfg, _draft_capture=lambda _: None,
-                                         _draft_direct=direct, _draft_skip=skipped), check=check)
+                                         _draft_direct=direct, _draft_skip=skipped,
+                                         _draft_feedback=feedback), check=check)
         except EmptyPinnedDraft as exc:
             if direct:
                 skipped.add(exc.model)
             direct = True
-    raise DraftRejected('Бесплатные модели не вернули текст редакции.')
+            if attempt == 2:
+                raise
+        except DraftRejected as exc:
+            if attempt == 2:
+                raise
+            feedback = str(exc)
+            direct = True
 
 
 def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None, *, lightweight=False):
