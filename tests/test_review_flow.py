@@ -56,7 +56,7 @@ class PlanAndEdit(unittest.TestCase):
 
     def test_one_scene_invalidates_old_button(self):
         self.p.pipeline=pipeline
-        lines=['5 things','Old','More','But why?','Next','What do you own? Tell us in the comments.',
+        lines=['5 things ' + 'opening ' * 39,'Old','More ' + 'detail ' * 39,'But why?','Next','What do you own? Tell us in the comments.',
                'Like, subscribe and share with friends.']
         roles=['opening_hook','body','body','mid_hook','body','audience_question','final_cta']
         scenes=[dict(role=r,narration=t,visual_query='devices') for t,r in zip(lines,roles)]
