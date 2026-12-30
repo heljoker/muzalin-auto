@@ -377,6 +377,8 @@ class Bridge:
             if patches:
                 clip['id'] = 'shot-' + str(index)
             ordered.append(clip)
+            if orientation == 'portrait' and bound.get('motion_version') == 2 and index == 0:
+                beat = dict(beat, _legacy_motion=True)
             beats.append(beat)
         (root / 'clips.json').write_bytes(canonical({'version':1,'clips':ordered}))
         return beats, [clip['id'] for clip in ordered]

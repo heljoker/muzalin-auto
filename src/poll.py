@@ -342,6 +342,9 @@ def _mix_panel(job, path):
         if 'motion_percent' in coverage:
             caption += NL + ('Планы с проверенным движением после сигнала занимают %.1f%% ролика. Статичные планы %.2f с.'
                              % (coverage['motion_percent'], coverage['hold_seconds']))
+        if 'anime_percent' in coverage:
+            caption += NL + ('Аниме без схем %.1f%%. Постепенное появление деталей %.2f с.'
+                             % (coverage['anime_percent'], coverage['reveal_seconds']))
     if job.get('art_receipt') and job.get('assets'):
         caption += NL + f"Таймкоды — /shot. Замена — /shot N, номер плана от 1 до {len(job['assets'])}."
     tg.send_video(path, caption, rows)
