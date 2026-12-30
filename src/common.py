@@ -440,7 +440,7 @@ def merge_worker_usage(artifact_dir, baseline=None, run_id=None):
                             add_nested(child, value)
                     elif isinstance(value, (int, float)):
                         target[key] = target.get(key, 0) + max(0, int(value))
-            for source in (current.get(field, {}), incoming.get(field, {})):
+            for source in (current.get(field, {}) if current.get('date') == today else {}, incoming.get(field, {})):
                 if isinstance(source, dict):
                     add_nested(merged_map, source)
             return merged_map

@@ -129,6 +129,78 @@ def recent_assets(state, current_id):
     return [[provider, asset_id, digest] for (provider, asset_id), digest in list(seen.items())[:96]]
 
 
+class MotionDefect(ValueError):
+    def __init__(self, shots):
+        self.shots = shots
+        super().__init__('Нет видимого движения объекта на планах: ' + ', '.join(map(str, shots)))
+
+
+def verify_object_motion(path, motions, counts, fps):
+    """Measure visible changes after the cue, inside the approved sprite or signal route.
+
+    This is a freeze detector, not a check of the underlying mechanical claim.
+    A single jump, subtitles, or movement elsewhere must not qualify a shot.
+    """
+    import subprocess
+    from PIL import Image, ImageChops, ImageDraw
+
+    if len(motions) != len(counts):
+        raise ValueError('Неполный план проверки движения')
+    fractions = [None] * len(counts)
+    if all(m['kind'] == 'hold' for m in motions):
+        return fractions
+    # Stream alternate frames in one decode pass. No full-size frames or captions.
+    side = 256
+    command = ['ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-i', str(path),
+               '-vf', f'framestep=2,scale={side}:{side}:flags=area', '-fps_mode', 'passthrough',
+               '-an', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-']
+    errors = []
+    start = 0
+    with subprocess.Popen(command, stdout=subprocess.PIPE) as process:
+        for i, (motion, frames) in enumerate(zip(motions, counts)):
+            stop = start + frames
+            active = motion['kind'] != 'hold'
+            if active:
+                onset = start + round(motion['cue'] * fps)
+                mask = Image.new('L', (side, side))
+                draw = ImageDraw.Draw(mask)
+                if motion['kind'] == 'transfer':
+                    draw.line([(x*side, y*side) for x, y in motion['points']], fill=255, width=3)
+                else:
+                    x, y, w, h = motion['box']
+                    draw.rectangle((x*side, y*side, (x+w)*side, (y+h)*side), fill=255)
+                area = mask.histogram()[255]
+                previous = None
+                changes = 0
+                fractions[i] = 0.
+            for frame in range(start + start % 2, stop, 2):
+                raw = process.stdout.read(side*side*3)
+                if len(raw) != side*side*3:
+                    raise ValueError(f'Видеоряд оборвался на плане {i+1}')
+                if not active or frame < onset:
+                    continue
+                image = Image.frombytes('RGB', (side, side), raw)
+                if previous is not None:
+                    diff = ImageChops.difference(image, previous).convert('L')
+                    # Ignore minor H.264 noise. Accumulate gradual motion between updates.
+                    fraction = sum(diff.histogram(mask)[22:]) / max(1, area)
+                    if fraction < .01:
+                        continue
+                    changes += 1
+                    fractions[i] = max(fractions[i], round(fraction, 4))
+                previous = image
+            if active and changes < 2:
+                errors.append(i+1)
+            start = stop
+        if process.stdout.read(1):
+            raise ValueError('Видеоряд длиннее плана движения')
+        if process.wait():
+            raise ValueError('Не удалось декодировать видеоряд для проверки движения')
+    if errors:
+        raise MotionDefect(errors)
+    return fractions
+
+
 def visual_coverage(assets):
     """Report the duration of selected media, intentional graphics and uncovered time."""
     total = sum(row['duration'] for row in assets)
@@ -139,7 +211,14 @@ def visual_coverage(assets):
         reason = row.get('fallback_reason')
         if reason:
             reasons[reason] = reasons.get(reason, 0) + 1
+    motion = {}
+    if any(row.get('motion') for row in assets):
+        checked = sum(row['duration'] for row in assets if row.get('motion_changed_fraction'))
+        held = sum(row['duration'] for row in assets if row.get('motion') == 'hold')
+        motion = dict(motion_percent=round(100*checked/total, 1) if total else 0,
+                      hold_seconds=round(held, 2))
     return {
+        **motion,
         'media_percent': round(100 * media / total, 1) if total else 0,
         'graphic_percent': round(100 * max(0, total - media - gap) / total, 1) if total else 0,
         'gap_seconds': round(gap, 2),

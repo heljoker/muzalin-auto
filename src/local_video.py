@@ -158,7 +158,7 @@ class LocalVideoLibrary:
         with tempfile.NamedTemporaryFile(dir=self.workdir,prefix='motion-',suffix='.png',delete=False) as sprite:
             sprite.write(data)
         result.update(file=sprite.name, box=box, reverse=spec.get('reverse') is True,
-                      spin=request['kind'] == 'spin' or spec.get('spin') is True)
+                      spin=request['kind'] == 'spin' or (request['kind'] == 'transfer' and spec.get('spin') is True))
         return result
 
     def _stage(self, row, *, required_duration=None):

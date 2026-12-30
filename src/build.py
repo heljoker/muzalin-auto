@@ -447,9 +447,23 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     if remotion:
         from remotion_visual import render
         set_stage('render_remotion_visuals')
-        render(workdir, clips, counts, W, H, FPS,
-               [bool(scene.get('_technical_visual')) for scene in scenes],
-               motions=[asset.motion for asset in assets] if semantic else None)
+        technical = [bool(scene.get('_technical_visual')) for scene in scenes]
+        motions = [asset.motion for asset in assets] if semantic else None
+        if semantic and cfg.get('_visual_cache'):
+            import visual_cache
+            hits = visual_cache.render(workdir, clips, counts, W, H, FPS, technical,
+                                       motions, fingerprints, cfg['_visual_cache'])
+            for i, row in enumerate(manifest_rows):
+                row['reused'] = i in hits
+        else:
+            render(workdir, clips, counts, W, H, FPS, technical, motions=motions)
+        if semantic:
+            from shot_beats import verify_object_motion
+            set_stage('verify_object_motion')
+            changes = verify_object_motion(workdir / 'silent.mp4', motions, counts, FPS)
+            for row, fraction in zip(manifest_rows, changes, strict=True):
+                row['motion_changed_fraction'] = fraction
+            manifest.write_text(json.dumps(manifest_rows, ensure_ascii=False, indent=2), encoding='utf-8')
     else:
         set_stage('concatenate_scene_segments')
         (workdir / 'video_list.txt').write_text(NL.join('file ' + p for p in parts), encoding='utf-8')

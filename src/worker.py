@@ -10,6 +10,7 @@ import common
 import art_bridge
 import final_archive
 import pipeline
+from shot_beats import MotionDefect
 
 
 def _redact_secrets(text):
@@ -46,6 +47,7 @@ def _create_art_request(job, cfg, out, bridge, run_id):
         scenes = ([p for ch in draft['chapters'] for p in ch['paragraphs']]
                   if orientation == 'landscape' else draft['scenes'])
         # Provider diagnostics can contain response fragments. Keep those out of the public log.
+        os.environ['MUZALIN_STAGE'] = 'storyboard'
         return serialize(scenes, data['durs'], data['words'], cfg, private=True)
 
     return bridge.publish(binding, plan)
@@ -74,8 +76,28 @@ def _render_with_art(job, cfg, out):
         consumed = bridge.materialize(ref, receipt, catalog, art_bridge.file_digest(out/'narration.mp3'),
                                       art_bridge.file_digest(out/'audio_manifest.json'), orientation)
         visual = dict(cfg['video_sources'], local_library_root=temp)
-        meta = _render_job(job, dict(cfg, video_sources=visual, _bound_art=consumed), out)
+        cache = None
+        if job.get('kind') == 'short' and os.getenv('GITHUB_ACTIONS') and os.getenv('ART_BRIDGE_TOKEN'):
+            cache = dict(binding=[job['id'], _draft_id(job), run_id], run=job.get('picture_run'))
+        meta = _render_job(job, dict(cfg, video_sources=visual, _bound_art=consumed, _visual_cache=cache), out)
     return meta
+
+
+def _generation(job, cfg, mode):
+    sources = cfg.get('video_sources') or {}
+    try:
+        usage = json.loads((common.ROOT / 'usage.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        usage = {}
+    return dict(models=sorted(usage.get('token_usage', {})), commit=os.getenv('GITHUB_SHA'),
+                run=os.getenv('GITHUB_RUN_ID'), mode=mode, kind=job.get('kind'),
+                revision=job.get('script_revision'), voice=cfg.get('tts_voice'), rate=cfg.get('tts_rate'),
+                renderer=sources.get('anime_renderer'), semantic=sources.get('semantic_motion'),
+                format={k:v for k,v in cfg.get(job.get('kind'), {}).items()
+                        if k in ('width', 'height', 'font_size', 'margin_v', 'min_seconds', 'max_seconds')},
+                art_commit=(job.get('art_receipt') or {}).get('commit'),
+                voice_run=job.get('voice_artifact_run_id'), picture_run=job.get('picture_run'),
+                mix_db=job.get('mix_level'), mix_index=job.get('mix_index'))
 
 
 def main():
@@ -154,6 +176,9 @@ def main():
             if preview_src.resolve() != preview_dst.resolve():
                 shutil.copy2(preview_src, preview_dst)
             result = {'ok': True, 'mode': mode, 'job_id': job['id'], 'meta': meta}
+        result['generation'] = _generation(job, cfg, mode)
+        if (out / 'picture.enc').is_file():
+            result['picture_cached'] = True
         (out / 'result.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
         _copy_usage(out)
         _remove_heavy_files(out, 'mix' if result.get('meta', {}).get('review_mix') else mode,
@@ -166,6 +191,11 @@ def main():
         failure = {'ok': False, 'mode': mode, 'job_id': job.get('id'),
                    'failed_stage': common.current_stage(), 'error': _redact_secrets(repr(exc)),
                    'traceback': _redact_secrets(traceback.format_exc())[-12000:]}
+        failure['generation'] = _generation(job, cfg, mode)
+        if (out / 'picture.enc').is_file():
+            failure['picture_cached'] = True
+        if isinstance(exc, MotionDefect):
+            failure['repair_shots'] = exc.shots
         (out / 'result.json').write_text(json.dumps(failure, ensure_ascii=False, indent=2), encoding='utf-8')
         _copy_usage(out)
         _remove_heavy_files(out, 'failed', keep_master=(
@@ -183,6 +213,8 @@ def _copy_usage(out):
 def _remove_heavy_files(out, mode='render', *, keep_master=False):
     # В voice artifact сохраняем только аудио, тайминги и служебные метаданные.
     keep = {'result.json', 'usage.json', 'script.txt', 'upload_receipt.json'}
+    if mode in ('mix', 'failed'):
+        keep.add('picture.enc')
     if mode == 'voice':
         keep.update({'audio_manifest.json', 'narration.mp3'})
     elif mode == 'mix':

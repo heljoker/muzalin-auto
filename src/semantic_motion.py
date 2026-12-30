@@ -6,13 +6,22 @@ from bisect import bisect_left
 import llm
 from shot_beats import normalize, plan
 
-KINDS = ('hold', 'spin', 'transfer')
-
-
-# A local fallback describes only explicit cues. Complex mechanisms require approved art.
-_SPIN = re.compile(r'^(?P<actor>[a-z][a-z ]{1,60}?) (?P<cue>spins?|rotates?|revolves?)$')
-_TRANSFER = re.compile(r'^(?P<actor>[a-z][a-z ]{1,60}?) (?P<cue>drives?) (?:the |a )?motor$')
-_UNCERTAIN = set('not no never cannot can could may might would should if unless and or which who it they'.split())
+# Only an explicitly named action may move an approved object layer.
+_CUES = {
+    'spin': r'spin(?:s|ning)?|rotat(?:e[sd]?|ing)|revolv(?:e[sd]?|ing)',
+    'transfer': r'driv(?:e[sn]?|ing)|pass(?:es|ed|ing)?|send(?:s|ing)?|transmit(?:s|ted|ting)?|'
+                r'transfer(?:s|red|ring)?|flow(?:s|ed|ing)?|return(?:s|ed|ing)?|feed(?:s|ing)?|carr(?:y|ies|ied|ying)',
+    'expand': r'expand(?:s|ed|ing)?|inflat(?:e[sd]?|ing)',
+    'contract': r'contract(?:s|ed|ing)?|shrink(?:s|ing)?|deflat(?:e[sd]?|ing)',
+    'vibrate': r'vibrat(?:e[sd]?|ing)|oscillat(?:e[sd]?|ing)',
+    'pulse': r'puls(?:e[sd]?|ing)|blink(?:s|ed|ing)?|flash(?:es|ed|ing)?',
+}
+KINDS = ('hold', *_CUES)
+_LITERAL = {kind: re.compile(r'(?P<actor>[a-z][a-z ]{1,60}?) (?P<cue>' + pattern + r')')
+            for kind, pattern in _CUES.items() if kind != 'transfer'}
+_LITERAL['transfer'] = re.compile(r'(?P<actor>[a-z][a-z ]{1,60}?) (?P<cue>drives?) (?:the |a )?motor')
+_MODAL = set('not no never cannot can could may might would should if unless doesn didn isn aren won don wouldn couldn'.split())
+_UNCERTAIN = _MODAL | set('and or which who it they'.split())
 _STOP = _UNCERTAIN | set('the a an is are was were be been to for of by with as in on at that this these those'.split())
 
 
@@ -24,7 +33,7 @@ def _literal_plan(lines):
         if not tokens:
             raise ValueError('В визуальном плане обнаружен фрагмент без слов')
         kind, subject, action = 'hold', '', ' '.join(tokens[:5])
-        for candidate, pattern in (('spin', _SPIN), ('transfer', _TRANSFER)):
+        for candidate, pattern in _LITERAL.items():
             match = pattern.fullmatch(spoken)
             if not match or _UNCERTAIN.intersection(tokens):
                 continue
@@ -50,7 +59,7 @@ def prepare(scenes, durations, words, cfg, *, private=False):
         end = elapsed + duration
         local = [(w, start-elapsed, min(stop, end)-elapsed) for w,start,stop in
                  words[bisect_left(starts, elapsed):bisect_left(starts, end)]]
-        for beat in plan(local, duration, None):
+        for beat in plan(local, duration, scenes[i].get('storyboard')):
             left, right = beat['start'], beat['end']
             spoken = [(w, t-left) for w,t,_ in local if left <= t < right]
             beats.append(spoken)
@@ -59,6 +68,8 @@ def prepare(scenes, durations, words, cfg, *, private=False):
         elapsed = end
     if not beats or len(beats) > 640 or any(not beat for beat in beats):
         raise ValueError('Для анимации нужны полные тайминги утверждённой речи')
+    from build import FPS, _scene_frame_counts
+    counts = list(_scene_frame_counts(spans))
     output = []
     local_only = False
     for start in range(0, len(beats), 28):
@@ -78,12 +89,10 @@ def prepare(scenes, durations, words, cfg, *, private=False):
                     rejections.add('index_kind_or_spoken_span')
                     return False
                 cue = normalize(row['action'])
-                if row['kind'] == 'spin' and not re.search(r'\b(?:spin\w*|rotat\w*|turn\w*|revolv\w*)\b', cue):
-                    rejections.add('spin_cue')
-                    return False
-                if row['kind'] == 'transfer' and not re.search(
-                        r'\b(?:driv\w*|pass\w*|send\w*|transmit\w*|transfer\w*|flow\w*|return\w*|feed\w*|carr\w*)\b',cue):
-                    rejections.add('transfer_cue')
+                kind = row['kind']
+                if kind != 'hold' and (not re.search(r'\b(?:' + _CUES[kind] + r')\b', cue)
+                                       or _MODAL.intersection(normalize(line).split())):
+                    rejections.add(kind + '_cue')
                     return False
             return True
 
@@ -93,13 +102,15 @@ def prepare(scenes, durations, words, cfg, *, private=False):
             'Subject is a specific visible entity; for a transfer name the actual initiating component, '
             'not a nearby rotating part. Action is the spoken cue. Copy both spans verbatim, 1–5 words each. '
             'kind is spin for explicitly rotating matter, transfer for explicit motion or energy transmission '
-            'from a named component, otherwise hold. Never infer a relationship absent from speech. '
+            'from a named component, expand or contract for physical size changes, vibrate for mechanical '
+            'oscillation, pulse for blinking lights. Otherwise use hold, including negations, hypotheticals '
+            'and nonphysical metaphors. Never infer a relationship absent from speech. '
             'Do not add text overlays or visual facts. Input utterances: ' + json.dumps(lines, ensure_ascii=False)
         )
         if not local_only:
             try:
                 selected = llm.ask_json(prompt, cfg, temperature=.1, max_tokens=2400, check=valid,
-                                        lightweight=True, private=private)
+                                        lightweight=False, private=private)
                 if not valid(selected):
                     raise ValueError('Визуальный план не подтверждён произнесённым текстом')
             except (RuntimeError, ValueError):
@@ -115,10 +126,15 @@ def prepare(scenes, durations, words, cfg, *, private=False):
         for i,(row,beat) in enumerate(zip(selected['shots'],batch)):
             index = start+i
             action = normalize(row['action'])
-            action_index = next(j for j in range(len(beat))
-                                if normalize(' '.join(w for w,_ in beat[j:])).split()[:len(action.split())]
-                                == action.split())
-            request = dict(subject=normalize(row['subject']), kind=row['kind'], cue=beat[action_index][1], duration=spans[index],
+            # A single TTS token may contain multiple words (e.g. "fast-spinning").
+            timed = [(word, ts) for token, ts in beat for word in normalize(token).split()]
+            tokens = [word for word, _ in timed]
+            cue = action.split()
+            onset = next(ts for j, (_, ts) in enumerate(timed) if tokens[j:j+len(cue)] == cue)
+            # Never start early to fit a late cue. Author a still before requesting its art.
+            if row['kind'] != 'hold' and counts[index] - round(onset*FPS) < 8:
+                row = dict(row, kind='hold')
+            request = dict(subject=normalize(row['subject']), kind=row['kind'], cue=onset, duration=spans[index],
                            action=action)
             output.append(dict(scenes[parents[index]], narration=lines[i],
                                visual_query=f"{row['subject']} {row['action']}",
@@ -145,6 +161,8 @@ def serialize(scenes, durations, words, cfg, *, private=False):
 def restore(scenes, durations, bound):
     from build import _scene_frame_counts, FPS
     beats, ids = bound
+    if len(beats) != len(ids):
+        raise ValueError('Не все планы связаны с иллюстрациями')
     spans, parents, planned = [], [], []
     totals = [0.] * len(scenes)
     for beat, asset in zip(beats, ids):

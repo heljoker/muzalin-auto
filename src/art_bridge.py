@@ -163,8 +163,19 @@ class Bridge:
             return ref, None
         if epoch:
             previous = self.bound_request(ref)
+            beats = previous['beats']
             binding = dict(previous['binding'], epoch=epoch)
-            ref = self.publish(binding, lambda: previous['beats'])
+            if isinstance(epoch, dict):
+                # The producer sees only the failed subset, numbered from zero as in v1.
+                shots = epoch['shots']
+                original = self.bound_request(previous['binding']['original']) if 'original' in previous['binding'] else previous
+                beats = original['beats']
+                if not shots or any(type(i) is not int or not 1 <= i <= len(beats) for i in shots):
+                    raise BridgeError('План для исправления отсутствует')
+                binding['original'] = previous['binding'].get('original', ref)
+                binding['parent_request'] = ref
+                beats = [beats[i-1] for i in shots]
+            ref = self.publish(binding, lambda: beats)
         receipt = self._json(self._path(ref['key'], 'receipt.json'),
                              limit=CONTROL_BYTES, raw=True, missing=True)
         if receipt is None:
@@ -175,7 +186,7 @@ class Bridge:
             raise BridgeError('Результат не подтверждён для текущего плана')
         return ref, {k: receipt[k] for k in ('commit','catalog_sha256','request_digest')}
 
-    def materialize(self, ref, receipt, root, voice, timing, orientation):
+    def _catalog(self, ref, receipt, voice, timing, orientation):
         if self.cancelled(ref):
             raise BridgeError('Запрос иллюстраций отменён')
         request = self.bound_request(ref)
@@ -228,11 +239,51 @@ class Bridge:
                 raise ValueError
         except (ValueError, KeyError, AttributeError, TypeError):
             raise BridgeError('Каталог не покрывает утверждённые планы или нарушает ограничения') from None
-        for filename, hashed in needed.items():
-            size = files[filename]['bytes']
-            data = self._call(path + filename, size, ref=commit, raw=True)
-            if len(data) != size or sha256(data).hexdigest() != hashed:
-                raise BridgeError('Файл иллюстрации не совпадает с каталогом')
-            (root / filename).write_bytes(data)
+        return bound, [(beat, clip, path, commit, files) for beat, clip in zip(beats, ordered)]
+
+    def materialize(self, ref, receipt, root, voice, timing, orientation):
+        patches = []
+        while True:
+            bound, rows = self._catalog(ref, receipt, voice, timing, orientation)
+            if 'parent_request' not in bound:
+                break
+            epoch = bound['epoch']
+            patches.append((epoch['shots'], rows))
+            ref, receipt = bound['parent_request'], epoch['receipt']
+            if len(patches) > 8 or not pointer_ok(ref, bound['job_id'], bound['draft_id'], bound['voice_run_id']):
+                raise BridgeError('Неверная цепочка исправлений иллюстраций')
+        for shots, changes in reversed(patches):
+            for number, row in zip(shots, changes, strict=True):
+                if not 1 <= number <= len(rows) or rows[number-1][0] != row[0]:
+                    raise BridgeError('Правка изменила тайминг или действие')
+                rows[number-1] = row
+
+        ordered, beats, saved = [], [], set()
+        total = 0
+        for index, (beat, clip, path, commit, files) in enumerate(rows):
+            clip['shot'] = index
+            for layer in ([clip] if beat['kind'] == 'hold' else [clip, clip['motion']]):
+                filename, hashed = layer['file'], layer['sha256']
+                # Different catalog revisions can legitimately reuse the same filename.
+                suffix = '.mp4' if layer is clip else '.png'
+                if not filename.endswith(suffix):
+                    raise BridgeError('Некорректный тип слоя')
+                local = hashed + suffix
+                layer['file'] = local
+                if local in saved:
+                    continue
+                size = files[filename]['bytes']
+                total += size
+                if total > MAX_TOTAL_BYTES:
+                    raise BridgeError('Превышен допустимый размер каталога')
+                data = self._call(path + filename, size, ref=commit, raw=True)
+                if len(data) != size or sha256(data).hexdigest() != hashed:
+                    raise BridgeError('Файл иллюстрации не совпадает с каталогом')
+                (root / local).write_bytes(data)
+                saved.add(local)
+            if patches:
+                clip['id'] = 'shot-' + str(index)
+            ordered.append(clip)
+            beats.append(beat)
         (root / 'clips.json').write_bytes(canonical({'version':1,'clips':ordered}))
-        return beats, ids
+        return beats, [clip['id'] for clip in ordered]

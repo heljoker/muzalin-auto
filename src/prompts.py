@@ -1,12 +1,28 @@
-from visual_style import ANIME_ART_DIRECTION, ZIGBEE_CUTAWAY
+from visual_style import ANIME_ART_DIRECTION, ANIME_IMAGE_STYLE, ZIGBEE_CUTAWAY
 
 # ВСЕ промпты проекта. Правьте формулировки здесь, код трогать не нужно.
 # Подстановки в фигурных скобках заполняет программа.
 
+def visual_brief(cfg):
+    if (cfg.get('video_sources') or {}).get('brand_anime_only') is True:
+        return ('Use original anime technical illustrations and animated diagrams only. '
+                'Use visual_type animated or infographic. Show a concrete object, its action and the visible result. '
+                'Keep the object large and leave space for captions. ' + ANIME_IMAGE_STYLE)
+    return 'Use visual_type realistic, animated or infographic. ' + ANIME_ART_DIRECTION
+
+
+OPENINGS = """
+Before writing narration, draft three distinct, truthful opening sentences: a surprising result, a question and a contrast.
+Start each with a relevant number. For news use a quantity in article_text with its original units and meaning.
+Rank by evidence, specificity and curiosity. Return opening_options as an array of the three strings, best first.
+Begin the first spoken paragraph verbatim with opening_options[0]. Do not read the alternatives aloud.
+"""
+
 # 1) Выбор пяти тем. Блок {format_block} зависит от формата (шортс или длинное видео)
 TOPICS = '''
 You are the editorial planner of the YouTube channel {channel} (niche: {niche}).
-Audience: English speakers in the US and Europe. Faceless narrated videos with stock footage.
+Audience: English speakers in the US and Europe. Faceless narrated videos.
+{visual_brief}
 {format_block}
 
 Currently trending tech videos on YouTube (title | region | views per hour). Use them only as a signal of what people are interested in right now.
@@ -25,11 +41,11 @@ Rules:
 - A news-based topic may only use facts that appear in the news item itself. Never base a topic on rumors, leaks or unreleased products.
 - Evergreen topics must rest on stable, well documented facts.
 - Avoid medical, financial and legal advice, politics, tragedies, accusations against real people, and anything that needs a face on screen.
-- It must be possible to illustrate the topic with generic stock footage.
+- Choose a subject whose mechanism can be shown accurately in a short visual sequence.
 - Each topic needs a concrete, surprising angle, not a broad subject.
-- The visual_idea must fit the selected visual_type; do not label ordinary stock footage as infographic.
+- The visual_idea must describe one physical object, its action and the visible result, matching visual_type.
 
-Every topic must include visual_type (realistic, animated, or infographic). Return JSON: an object with key topics, a list of exactly 5 objects with keys: title (working title, max 70 chars), angle (one sentence), why_now (one short sentence), visual_idea (what kind of stock footage fits), source_id (number of the news item or null).
+Return JSON: an object with key topics, a list of exactly 5 objects with keys: title (working title, max 70 chars), angle (one sentence), why_now (one short sentence), visual_type (follow the visual brief), visual_idea (one sentence showing object, action, result), source_id (number of the news item or null).
 '''
 
 FORMAT_SHORT = ('Format: vertical YouTube Shorts of 62-90 seconds. Each topic must be ONE narrow idea that can be told '
@@ -45,8 +61,8 @@ You write narration scripts for the faceless YouTube Shorts channel {channel} (n
 
 Topic: {title}
 Angle: {angle}
-Footage idea: {visual_idea}
-Preferred visual treatment: {visual_type}
+Visual idea: {visual_idea}
+Suggested visual treatment (subject to the visual brief): {visual_type}
 
 {source_block}
 
@@ -61,14 +77,15 @@ Requirements:
 - Short sentences, written for the ear. No lists, no parentheses, no emojis. Write small numbers as words except the mandatory first number, which may be digits or words.
 - {fact_rule}
 - Tech niche: do not state exact prices, benchmark numbers or release dates unless the source material above gives them; prefer how it works and why it matters. Never present rumors or leaks as facts.
-- Across the video, deliberately blend realistic footage, animated explanations and infographic-style scenes when they clarify the topic; do not force a style where it does not fit.
-- Split the narration into 7-10 scenes. Each scene has role (opening_hook, body, mid_hook, audience_question, or final_cta), narration, visual_type (realistic, animated, or infographic), and visual_query: 2-4 English words for a visual search (concrete visible things).
+- {visual_brief}
+- Split the narration into 7-10 scenes. Each scene has role (opening_hook, body, mid_hook, audience_question, or final_cta), narration, visual_type (follow the visual brief), and visual_query: 2-4 concrete English words identifying the object and action.
 - Do not mention inside the narration that the video is AI generated.
 
 - Optional mechanism: use piston_compression only when the narration says piston, cylinder, and compress. Use belt_drive only when narration says belt, pulley, and turn. Use heat_pump_cycle for a heating-mode heat pump and refrigerant circuit. Use capacitive_touch only for a mutual-capacitance phone touchscreen or touch screen, naming electrodes and how touch changes the received coupling. Use optical_fiber when explaining how light travels through the core or reaches a receiver. Use infographic or animated for these cutaways. Repeat the specific part and action in each cutaway narration. Omit mechanism for all other scenes. Show the physical action and result in narration.
-''' + ANIME_ART_DIRECTION + '\n' + ZIGBEE_CUTAWAY + '''
+''' + ZIGBEE_CUTAWAY + '''
 For opening_hook, storyboard is required. For other scenes without a supported mechanism, storyboard is optional. Use storyboard as a list of short sequential visual beats covering the whole scene verbatim. Each beat has integer first and last (zero-based, last exclusive, indexing spoken words), phrase (the exact contiguous spoken phrase), object, action, framing and effect (visible result). Choose natural phrase boundaries that target 1–3 seconds of speech. Show a different subject, action or result in each beat. Do not invent details or repeat a visual. Only for a two-to-four-word spoken sequence or a short phrase with a meaningful number, optionally set typography to sequence or emphasis. Prefer physical imagery for mechanisms and actions.
-Return JSON with keys: title (max 90 chars, curiosity but honest), description (2-3 sentences that naturally use the 5 SEO phrases, then an empty line, then 3-5 hashtags, the last one must be #Shorts), keywords (exactly 5 SEO keyword phrases), tags (list of 8-12 YouTube tags), scenes (list of objects with keys role, narration, visual_query and visual_type and optional mechanism, storyboard or art_direction), fact_notes (list of strings: each factual claim used and how a human can verify it).
+''' + OPENINGS + '''
+Return JSON with keys: opening_options, title (max 90 chars, curiosity but honest), description (2-3 sentences that naturally use the 5 SEO phrases, then an empty line, then 3-5 hashtags, the last one must be #Shorts), keywords (exactly 5 SEO keyword phrases), tags (list of 8-12 YouTube tags), scenes (list of objects with keys role, narration, visual_query and visual_type and optional mechanism, storyboard or art_direction), fact_notes (strings for manual checking, never claim a fact was verified).
 '''
 
 # 3) Добавка, если ролик вышел не той длины
