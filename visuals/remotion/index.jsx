@@ -1,4 +1,5 @@
 import React from 'react';
+import {FloatSwitch} from './FloatSwitch';
 import {AbsoluteFill, Composition, Img, OffthreadVideo, Sequence, interpolate,
   registerRoot, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
 
@@ -6,6 +7,7 @@ function Mechanism({motion, frames}) {
   const frame = useCurrentFrame();
   const {fps,width,height} = useVideoConfig();
   if (motion.kind === 'hold') return null;
+  if (motion.kind === 'mechanism') return <FloatSwitch rig={motion.rig}/>;
   const active = Math.max(0, frame - motion.onset);
   const rotary = motion.kind === 'spin' || motion.kind === 'transfer';
   const turn = rotary && motion.spin ? active / fps * (motion.reverse ? -360 : 360) : 0;
@@ -18,12 +20,26 @@ function Mechanism({motion, frames}) {
   const scale = motion.kind === 'expand' ? .68 + .32*eased
     : motion.kind === 'contract' ? 1 - .32*eased : motion.kind === 'vibrate' ? .9 : 1;
   const shift = motion.kind === 'vibrate' ? 5*Math.sin(8*Math.PI*active/fps) : 0;
+  // The approved box is the full travel envelope. Keep the sprite inside it.
+  const travel = {
+    move_up:[0,1-eased], move_down:[0,eased], move_left:[1-eased,0], move_right:[eased,0],
+    open:[0,1-eased], close:[0,eased], explode:[eased,0],
+  }[motion.kind];
+  const pivot = motion.kind === 'pivot';
+  const wipe = motion.kind === 'cutaway' || motion.kind === 'reveal';
+  const vertical = ['move_up','move_down','open','close'].includes(motion.kind);
   const opacity = motion.kind === 'pulse' ? .6 - .4*Math.cos(4*Math.PI*active/fps) : 1;
   return <>
     <div style={{position:'absolute',left:`${x}%`,top:`${y}%`,width:`${w}%`,height:`${h}%`,
       overflow:'hidden',borderRadius:rotary ? '50%' : 0}}>
-      <Img src={staticFile(motion.file)} style={{width:'100%',height:'100%',opacity,
-        transform:rotary ? `scaleX(${ratio}) rotate(${turn}deg) scaleX(${1/ratio})`
+      <Img src={staticFile(motion.file)} style={{
+        position:'absolute', left:0, top:0, objectFit:'contain', opacity,
+        width:travel && !vertical ? '60%' : '100%', height:travel && vertical ? '60%' : '100%',
+        clipPath:wipe ? `inset(0 ${100*(1-eased)}% 0 0)` : undefined,
+        transformOrigin:pivot ? '25% 50%' : 'center',
+        transform:travel ? `translate(${travel[0]*200/3}%,${travel[1]*200/3}%)`
+          : pivot ? `scale(.62) rotate(${(motion.reverse ? -1 : 1)*45*eased}deg)`
+          : rotary ? `scaleX(${ratio}) rotate(${turn}deg) scaleX(${1/ratio})`
           : `translateX(${shift}%) scale(${scale})`}} />
     </div>
     {points && <svg viewBox="0 0 1000 1000" preserveAspectRatio="none"

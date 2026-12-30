@@ -29,7 +29,7 @@ def render(workdir, clips, counts, width, height, fps, technical, *, motions=Non
             if motions is not None:
                 motion = dict(motions[i])
                 onset = round(motion.pop('cue') * fps)
-                if motion['kind'] != 'hold':
+                if motion['kind'] not in ('hold', 'mechanism'):
                     if not 0 <= onset <= frames - 8:
                         raise ValueError('Техническому движению не хватает кадров после произнесённого сигнала')
                     sprite = f'layer-{i}.png'
