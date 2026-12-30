@@ -48,7 +48,26 @@ def _layout(tokens, budget):
     return lines
 
 
-def _groups(words, group, budget_for_scene, cuts, coral_ranges):
+def _phrase_break(items, pairs):
+    """Prefer a new clause. Keep modifiers, quantities and named terms together."""
+    def score(i):
+        left, right = (_clean(x[0]) for x in items[i-1:i+1])
+        if (left, right) in pairs or (left and left[-1].isdigit() and right.isalpha()):
+            return -2
+        determiners = {'the', 'a', 'an', 'this', 'that', 'these', 'those', 'your', 'our', 'its'}
+        if left in determiners or left == 'not':
+            return -1
+        if right in {'but', 'and', 'or', 'so', 'because', 'while', 'when', 'if', 'which', 'then'}:
+            return 3
+        if right in determiners:
+            return 2
+        if left in _STOPWORDS:
+            return -1
+        return 1 if right in _STOPWORDS else 0
+    return max(range(1, len(items)), key=lambda i: (score(i), i))
+
+
+def _groups(words, group, budget_for_scene, cuts, coral_ranges, pairs=()):
     current = []
     for word, start, end in words:
         start, end = float(start), float(end)
@@ -62,13 +81,15 @@ def _groups(words, group, budget_for_scene, cuts, coral_ranges):
         item = (token, start, end, coral, scene)
         if current:
             previous = current[-1]
-            if (len(current) >= group or start - previous[2] > .32
-                    or previous[0].endswith(('.', '?', '!', ';'))
-                    or previous[3:] != item[3:]
-                    or len(_layout([x[0] for x in current] + [token], budget_for_scene(scene))) > 2):
+            if (start - previous[2] > .32 or previous[0].endswith(('.', '?', '!', ';', ':', ','))
+                    or previous[3:] != item[3:]):
                 yield current
                 current = []
         current.append(item)
+        while len(current) > group or len(_layout([x[0] for x in current], budget_for_scene(scene))) > 2:
+            split = _phrase_break(current, pairs)
+            yield current[:split]
+            current = current[split:]
     if current:
         yield current
 
@@ -135,7 +156,11 @@ def build_ass(words, path, width, height, font_size, margin_v, group=3, keywords
     ]
     # Одни и те же границы нужны при группировке слов и обрезке субтитров на стыках.
     cuts = list(accumulate([row[0] for row in motion_captions] if motion_captions else scene_durations or []))
-    groups = list(_groups(words, max(1, int(group)), budget_for_scene, cuts, coral_ranges))
+    pairs = set()
+    for phrase in [*(keywords or []), *(row[2] for row in motion_captions)]:
+        tokens = [_clean(word) for word in str(phrase).split()]
+        pairs.update(zip(tokens, tokens[1:]))
+    groups = list(_groups(words, max(1, int(group)), budget_for_scene, cuts, coral_ranges, pairs))
     events = []
     for i, g in enumerate(groups):
         start = g[0][1]

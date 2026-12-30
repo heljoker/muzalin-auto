@@ -7,17 +7,24 @@ function Mechanism({motion, frames}) {
   const {fps,width,height} = useVideoConfig();
   if (motion.kind === 'hold') return null;
   const active = Math.max(0, frame - motion.onset);
-  const turn = motion.spin ? active / fps * (motion.reverse ? -360 : 360) : 0;
+  const rotary = motion.kind === 'spin' || motion.kind === 'transfer';
+  const turn = rotary && motion.spin ? active / fps * (motion.reverse ? -360 : 360) : 0;
   const [x,y,w,h] = motion.box.map(value => value * 100);
   const ratio = (w*width)/(h*height);
   const points = motion.points;
   const progress = interpolate(frame, [motion.onset, frames-3], [0,1],
                                {extrapolateLeft:'clamp',extrapolateRight:'clamp'});
+  const eased = progress * progress * (3 - 2*progress);
+  const scale = motion.kind === 'expand' ? .68 + .32*eased
+    : motion.kind === 'contract' ? 1 - .32*eased : motion.kind === 'vibrate' ? .9 : 1;
+  const shift = motion.kind === 'vibrate' ? 5*Math.sin(8*Math.PI*active/fps) : 0;
+  const opacity = motion.kind === 'pulse' ? .6 - .4*Math.cos(4*Math.PI*active/fps) : 1;
   return <>
     <div style={{position:'absolute',left:`${x}%`,top:`${y}%`,width:`${w}%`,height:`${h}%`,
-      overflow:'hidden',borderRadius:'50%'}}>
-      <Img src={staticFile(motion.file)} style={{width:'100%',height:'100%',
-        transform:`scaleX(${ratio}) rotate(${turn}deg) scaleX(${1/ratio})`}} />
+      overflow:'hidden',borderRadius:rotary ? '50%' : 0}}>
+      <Img src={staticFile(motion.file)} style={{width:'100%',height:'100%',opacity,
+        transform:rotary ? `scaleX(${ratio}) rotate(${turn}deg) scaleX(${1/ratio})`
+          : `translateX(${shift}%) scale(${scale})`}} />
     </div>
     {points && <svg viewBox="0 0 1000 1000" preserveAspectRatio="none"
       style={{position:'absolute',inset:0,width:'100%',height:'100%'}}>

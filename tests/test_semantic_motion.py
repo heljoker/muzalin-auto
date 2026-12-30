@@ -53,6 +53,48 @@ class MotionPlanTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'не подтверждён'):
                 semantic_motion.prepare(scenes,[2,2],WORDS,{})
 
+    def test_motion_needs_an_explicit_action_and_enough_remaining_frames(self):
+        lines = ['The membrane vibrates.', 'The LED blinks.', 'The balloon expands.',
+                 'The seal contracts.', 'The motor does not vibrate.', 'The light might pulse.']
+        rows = semantic_motion._literal_plan(lines)['shots']
+        self.assertEqual([r['kind'] for r in rows], ['vibrate', 'pulse', 'expand', 'contract', 'hold', 'hold'])
+        words = [('The', 0., .2), ('membrane', .2, .8), ('vibrates.', .81, .99)]
+        with patch.object(semantic_motion.llm, 'ask_json', return_value={'shots': rows[:1]}) as ask:
+            plan, _, _ = semantic_motion.prepare([{'narration': lines[0]}], [1.], words, {})
+            self.assertEqual(plan[0]['_motion_request']['kind'], 'hold')
+            self.assertFalse(ask.call_args.kwargs['lightweight'])
+            check = ask.call_args.kwargs['check']
+            self.assertFalse(check({'shots': [dict(rows[0], kind='contract')]}))
+
+    def test_caption_breaks_preserve_terms_units_and_clause_starts(self):
+        from subs import _groups
+        def captions(line):
+            words = [(word, .2*i, .2*i+.18) for i, word in enumerate(line.split())]
+            return [' '.join(x[0] for x in group)
+                    for group in _groups(words, 3, lambda _: 40, [], [], {('rear', 'wheel')})]
+        self.assertEqual(captions('Look at the rear wheel'), ['LOOK AT', 'THE REAR WHEEL'])
+        self.assertEqual(captions('It makes 268 horsepower'), ['IT MAKES', '268 HORSEPOWER'])
+        self.assertEqual(captions('It spins but stays cool'), ['IT SPINS', 'BUT STAYS COOL'])
+
+    def test_motion_qa_ignores_background_activity_and_intentional_holds(self):
+        from shot_beats import MotionDefect, verify_object_motion, visual_coverage
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td)/'activity.mp4'
+            ffmpeg('-f', 'lavfi', '-i', 'testsrc2=s=256x256:r=30:d=1',
+                   '-vf', 'drawbox=x=0:y=0:w=128:h=256:color=black:t=fill', path)
+            moving = dict(kind='spin', box=[.55, .1, .4, .8], cue=.1)
+            frozen = dict(moving, box=[.05, .1, .4, .8])
+            with self.assertRaisesRegex(MotionDefect, 'планах: 2') as error:
+                verify_object_motion(path, [moving, frozen], [15, 15], 30)
+            self.assertEqual(error.exception.shots, [2])
+            scores = verify_object_motion(path, [moving, dict(kind='hold')], [15, 15], 30)
+            self.assertGreater(scores[0], 0.)
+            self.assertIsNone(scores[1])
+            coverage = visual_coverage([dict(duration=.5, sha256='fixture', motion=kind,
+                                             visual_gap_seconds=0, motion_changed_fraction=score)
+                                        for kind, score in zip(['spin', 'hold'], scores)])
+            self.assertEqual((coverage['motion_percent'], coverage['hold_seconds']), (50., .5))
+
     def test_route_from_other_wheel_is_refused(self):
         from local_video import LocalVideoLibrary
         adapter = LocalVideoLibrary.__new__(LocalVideoLibrary)
@@ -67,6 +109,24 @@ class MotionPlanTests(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv('MUZALIN_REMOTION_QA') == '1','isolated browser run')
 class MotionWorkerTests(unittest.TestCase):
+    def test_expansion_contraction_oscillation_and_light_pulse(self):
+        import remotion_visual
+        from shot_beats import verify_object_motion
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sprite = root/'layer.png'
+            image = Image.new('RGBA', (128, 128))
+            ImageDraw.Draw(image).ellipse((6, 6, 122, 122), fill='#FF8A65', outline='#94A3B8', width=8)
+            image.save(sprite)
+            ffmpeg('-f', 'lavfi', '-i', 'color=0x101827:s=320x480:r=30',
+                   '-frames:v', '30', '-pix_fmt', 'yuv420p', root/'still.mp4')
+            motions = [dict(kind=kind, box=[.2, .3, .3, .2], cue=.2, spin=False, file=str(sprite))
+                       for kind in ('expand', 'contract', 'vibrate', 'pulse')]
+            counts = [30]*len(motions)
+            remotion_visual.render(root, ['still.mp4']*4, counts, 320, 480, 30, [True]*4, motions=motions)
+            scores = verify_object_motion(root/'silent.mp4', motions, counts, 30)
+            self.assertTrue(all(score > 0 for score in scores))
+
     def test_real_worker_at_1080p_in_both_formats(self):
         destination = Path(os.environ['MUZALIN_REMOTION_QA_OUTPUT'])
         with tempfile.TemporaryDirectory() as tmp:

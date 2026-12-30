@@ -23,6 +23,9 @@ OPENROUTER_MODELS = (
 )
 OPENROUTER_KEY_ENV = 'OPENROUTER_API_KEY'
 
+# https://developers.cloudflare.com/workers-ai/platform/pricing/ (per million tokens)
+CF_NEURONS = {'@cf/openai/gpt-oss-120b': (31818, 68182), '@cf/openai/gpt-oss-20b': (18182, 27273)}
+
 FREE_MODEL_ALLOWLIST = {
     'openrouter': frozenset(OPENROUTER_MODELS),
     'cloudflare': frozenset({
@@ -106,9 +109,16 @@ def _spent(name):
     return _load_usage()['n'].get(name, 0)
 
 
-def _spend(name):
+def _stage_record(usage, key):
+    stage = os.environ.get('MUZALIN_STAGE', 'script_edit')
+    return usage.setdefault('token_usage_by_stage', {}).setdefault(stage, {}).setdefault(key, {})
+
+
+def _spend(name, model):
     u = _load_usage()
     u['n'][name] = u['n'].get(name, 0) + 1
+    record = _stage_record(u, name + '/' + model)
+    record['attempts'] = record.get('attempts', record.get('requests', 0)) + 1
     USAGE_FILE.write_text(json.dumps(u), encoding='utf-8')
 
 
@@ -208,27 +218,21 @@ def _record_token_usage(provider, model, response_data):
     u = _load_usage()
     records = u.setdefault('token_usage', {})
     key = provider + '/' + model
-    item = records.setdefault(key, {
-        'requests': 0, 'prompt_tokens': 0, 'completion_tokens': 0,
-        'total_tokens': 0, 'reasoning_tokens': 0, 'missing_fields': 0,
-    })
-    item['requests'] += 1
-    for field, value in values.items():
-        if isinstance(value, (int, float)):
-            item[field] += int(value)
-        else:
-            item['missing_fields'] += 1
-    stage = os.environ.get('MUZALIN_STAGE', 'unspecified')
-    stage_item = u.setdefault('token_usage_by_stage', {}).setdefault(stage, {}).setdefault(key, {
-        'requests': 0, 'prompt_tokens': 0, 'completion_tokens': 0,
-        'total_tokens': 0, 'reasoning_tokens': 0, 'missing_fields': 0,
-    })
-    stage_item['requests'] += 1
-    for field, value in values.items():
-        if isinstance(value, (int, float)):
-            stage_item[field] += int(value)
-        else:
-            stage_item['missing_fields'] += 1
+    rates = CF_NEURONS.get(model) if provider == 'cloudflare' else None
+    for item in (records.setdefault(key, {}), _stage_record(u, key)):
+        item['requests'] = item.get('requests', 0) + 1
+        item.setdefault('missing_fields', 0)
+        for field, value in values.items():
+            item.setdefault(field, 0)
+            if isinstance(value, (int, float)):
+                item[field] += int(value)
+            else:
+                item['missing_fields'] += 1
+        if rates and all(type(n) is int and n >= 0 for n in (prompt, completion)):
+            # Use integers throughout: coordinator merges integer deltas by run ID.
+            item['neuron_micros'] = item.get('neuron_micros', 0) + prompt*rates[0] + completion*rates[1]
+            item['priced_requests'] = item.get('priced_requests', 0) + 1
+    stage = os.environ.get('MUZALIN_STAGE', 'script_edit')
     log('ИИ TOKENS: stage=%s provider=%s model=%s prompt=%s completion=%s total=%s reasoning=%s id=%s' %
         (stage, provider, model, prompt if prompt is not None else 'unknown',
          completion if completion is not None else 'unknown',
@@ -271,13 +275,13 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
         cap = p.get('daily_cap')
         if cap and _spent(p['name']) >= cap:
             raise _Stop('локальный суточный лимит %d запросов исчерпан' % cap)
-        _spend(p['name'])
+        _spend(p['name'], model)
         body = {'model': model, 'temperature': temperature, token_key: max_tokens,
                 'messages': [{'role': 'user', 'content': request_prompt + NL + NL + SUFFIX}]}
         # Reasoning models otherwise spend the entire completion budget thinking and return no JSON.
         # Cloudflare GPT-OSS supports the OpenAI reasoning_effort control.
         if p['name'] == 'cloudflare' and reasoning_effort:
-            body['reasoning_effort'] = 'low' if lightweight else 'high'
+            body['reasoning_effort'] = 'low' if lightweight or p.get('_structured_edit') else 'high'
         # Nemotron 3.5 defaults to thinking=True; its model card documents this
         # chat-template switch for direct-answer workloads.
         if p['name'] == 'requesty':
@@ -436,7 +440,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
                     'fix every listed issue, and obey the original requirements. Do not explain the corrections.'
                 )
                 log('ИИ: %s / %s отклонён валидатором; одна исправляющая попытка без reasoning. Причины: %s' %
-                    (p['name'], model, reason))
+                    (p['name'], model, 'private' if p.get('_private_plan') else reason))
                 continue
             raise _Skip('валидация не пройдена после исправления: ' + reason)
         except (_Skip, DraftRejected):
@@ -462,6 +466,9 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
 
 def _ask_provider(p, prompt, temperature, max_tokens, check):
     models = p.get('models') or []
+    if p['name'] == 'cloudflare':
+        primary = '@cf/openai/gpt-oss-20b' if '_topic_retry' in p or p.get('_structured_edit') else '@cf/openai/gpt-oss-120b'
+        models = sorted(models, key=lambda model: model != primary)
     if p['name'] == 'requesty':
         models = _requesty_free_models(p)
         if not models:
@@ -499,7 +506,7 @@ def ask_edited_json(prompt, cfg, *, check):
     feedback = ''
     for attempt in range(3):
         try:
-            return ask_json(prompt, dict(cfg, _draft_capture=lambda _: None,
+            return ask_json(prompt, dict(cfg, _draft_capture=lambda _: None, _structured_edit=True,
                                          _draft_direct=direct, _draft_skip=skipped,
                                          _draft_feedback=feedback), check=check)
         except EmptyPinnedDraft as exc:
@@ -535,7 +542,7 @@ def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None, *, light
             if private:
                 p = dict(p, _private_plan=True)
             if capture_draft:
-                p = dict(p, _draft_capture=capture_draft, _draft_direct=cfg.get('_draft_direct'),
+                p = dict(p, _draft_capture=capture_draft, _structured_edit=cfg.get('_structured_edit'), _draft_direct=cfg.get('_draft_direct'),
                          models=[model for model in p['models'] if model not in cfg.get('_draft_skip', ())])
             return _ask_provider(p, prompt, temperature, max_tokens, check)
         except DraftRejected:

@@ -81,7 +81,8 @@ def _send_script(job):
             tg.send('Черновик не прошёл проверку: ' + job['manual_script_error'] +
                     NL + 'Нажмите «Редакция» и пришлите исправленный полный текст.', buttons[1:])
             return
-        tg.send_document(path, 'Сценарий для согласования (версия %d): %s' %
+        tg.send_document(path, ('Shorts' if job.get('kind') == 'short' else 'Длинное видео') +
+                         ' · Сценарий для согласования (версия %d): %s' %
                          (job.get('script_revision', 1), job.get('draft', {}).get('title', job['topic']['title'])))
         tg.send('Проверьте полный сценарий. Для продолжения нажмите «Согласовано». Для изменений нажмите «Редакция» и пришлите исправленный полный текст отдельным сообщением. До согласования генерация не продолжится.', buttons)
     finally:
@@ -146,6 +147,9 @@ def _start_worker(state, job, mode):
         raise RuntimeError('Не удалось подтвердить сохранение намерения запуска')
     # No mutable references into coordinator state cross the thread boundary.
     snapshot = json.loads(json.dumps(job))
+    # A mix reuses the result artifact. Large shot metadata stays with the coordinator.
+    snapshot.pop('assets', None)
+    snapshot.pop('generation', None)
     if mode == 'render' and job.get('kind') == 'short' and not job.get('mix_run'):
         snapshot['recent_visual_assets'] = recent_assets(state, job['id'])
     try:
@@ -335,6 +339,11 @@ def _mix_panel(job, path):
     if coverage:
         caption += NL + ('Видеоряд: клипы %.1f%%, схемы и типографика %.1f%%, без подходящего кадра %.2f с.'
                          % (coverage['media_percent'], coverage['graphic_percent'], coverage['gap_seconds']))
+        if 'motion_percent' in coverage:
+            caption += NL + ('Движение подтверждено на %.1f%% хронометража. Статичные планы %.2f с.'
+                             % (coverage['motion_percent'], coverage['hold_seconds']))
+    if job.get('art_receipt') and job.get('assets'):
+        caption += NL + f"Таймкоды — /shot. Замена — /shot N, номер плана от 1 до {len(job['assets'])}."
     tg.send_video(path, caption, rows)
 
 
@@ -400,6 +409,26 @@ def _tick_art_cancellations(cfg, state, task, pool):
         art_bridge.Bridge(cfg).cancel(marker)
 
     return key, pool.submit(deliver), 0
+
+
+def _repair_art(state, job, shots):
+    if (state.get('control', {}).get('stopped') or job.get('kind') != 'short' or state.get('worker') or job.get('video_id') or not job.get('art_receipt')
+            or not art_bridge.pointer_ok(job.get('art_request'), job['id'], art_bridge.draft_id(job),
+                                         job.get('voice_artifact_run_id'))
+            or job.get('art_repairs', 0) >= 8 or not shots
+            or any(type(n) is not int or not 1 <= n <= 640 for n in shots)):
+        return False
+    job['art_epoch'] = dict(shots=sorted(set(shots)), receipt=job.pop('art_receipt'))
+    job['art_repairs'] = job.get('art_repairs', 0) + 1
+    job['status'] = 'await_art'
+    for key in ('approve_mix', 'mix_run', 'mix_hash', 'assets', 'visual_coverage', 'error',
+                'failure_traceback', 'failed_stage', 'last_worker_conclusion', 'repair_shots'):
+        job.pop(key, None)
+    save_state(state)
+    common.persist('art: request selected replacements')
+    tg.send('Жду новые иллюстрации для планов ' + ', '.join(map(str, shots)) +
+            '. Остальные иллюстрации и озвучка сохранены.')
+    return True
 
 
 def _tick_art(cfg, state, task, pool):
@@ -537,6 +566,7 @@ def _worker_finished(state):
         save_state(state)
         common.persist('control: legacy restart converted to resume')
     if conclusion != 'success':
+        repair_shots = []
         failure_stage = 'unknown'
         failure_reason = 'Worker завершился: ' + str(conclusion)
         failure_traceback = ''
@@ -545,6 +575,12 @@ def _worker_finished(state):
             common.merge_worker_usage(failed_folder, job.get('_usage_baseline'), worker.get('run_id'))
             if isinstance(failed_result, dict):
                 failure_stage = str(failed_result.get('failed_stage') or failure_stage)
+                if (mode == 'render' and failed_result.get('mode') == mode
+                        and failed_result.get('job_id') == job['id'] and not job.get('mix_run')):
+                    if failed_result.get('picture_cached'):
+                        job['picture_run'] = int(worker['run_id'])
+                    if failure_stage == 'verify_object_motion':
+                        repair_shots = failed_result.get('repair_shots') or []
                 failure_reason = str(failed_result.get('error') or failure_reason)
                 failure_traceback = str(failed_result.get('traceback') or '')[-5000:]
             receipt_path = failed_folder / 'upload_receipt.json'
@@ -594,13 +630,20 @@ def _worker_finished(state):
             job['failure_traceback'] = failure_traceback
         state['worker'] = None
         save_state(state)
+        if (repair_shots and not job.get('art_repairs') and not state['control'].get('stopped')
+                and _repair_art(state, job, repair_shots)):
+            return
+        if repair_shots:
+            job['repair_shots'] = repair_shots
+            save_state(state)
         common.persist('worker: failed')
         if not state.get('control', {}).get('stopped'):
             detail = ('\nСтадия: ' + failure_stage + '\nПричина: ' + failure_reason[:900])
             if failure_traceback:
                 detail += '\nФрагмент журнала: ' + failure_traceback[-700:]
             tg.send('Сборка завершилась с ошибкой (' + str(conclusion) + '). Задание сохранено.' +
-                    detail + '\nПосле исправления нажмите «Рестарт».')
+                    detail + ('\nДля повторной замены проблемных планов отправьте /shot.' if repair_shots
+                              else '\nПосле исправления нажмите «Рестарт».'))
         return
     state.setdefault('control', {}).pop('resume_pending', None)
     try:
@@ -611,6 +654,9 @@ def _worker_finished(state):
         result_id = (result.get('job') or {}).get('id') if mode == 'draft' else result.get('job_id')
         if result.get('mode') != mode or result_id != job['id']:
             raise RuntimeError('Результат worker относится к другому заданию или этапу')
+        if result.get('generation'):
+            stage = 'mix' if mode == 'render' and job.get('mix_run') else mode
+            job.setdefault('generation', {})[stage] = result['generation']
         if mode == 'draft':
             common.increment_usage('drafts_generated')
             job.update(result['job'])
@@ -635,6 +681,9 @@ def _worker_finished(state):
             if not (folder / 'audio_manifest.json').exists():
                 raise RuntimeError('Voice worker завершился без audio_manifest.json')
             job['voice_artifact_run_id'] = int(worker['run_id'])
+            job.pop('repair_shots', None)
+            job.pop('art_repairs', None)
+            job.pop('picture_run', None)
             job['voice_seconds'] = (result.get('audio') or {}).get('audio_seconds')
             request = result.get('art_request')
             if art_bridge.enabled(load_config()) or request is not None:
@@ -661,6 +710,8 @@ def _worker_finished(state):
             if meta.get('review_mix'):
                 job.update(meta)
                 job['mix_run'] = int(worker['run_id'])
+                if result.get('picture_cached'):
+                    job['picture_run'] = job['mix_run']
                 job['status'] = 'await_mix'
                 state['worker'] = None
                 save_state(state)
@@ -1004,6 +1055,7 @@ def on_callback(cb, cfg, state):
             return
         _clear_inline_buttons(cb)
         kind = proposal['kind']
+        label = 'Shorts' if kind == 'short' else 'Длинное видео'
         for idx in selected:
             topic = proposal['topics'][idx]
             state['queue'].append({'id': uuid.uuid4().hex[:12], 'kind': kind, 'topic': topic,
@@ -1016,7 +1068,7 @@ def on_callback(cb, cfg, state):
         control['queue_finished_notified'] = False
         save_state(state)
         common.persist('queue: created')
-        tg.send('В очередь добавлено роликов: %d. Каждая тема получит статус «Использовано» при фактическом старте своего задания. Генерация строго последовательная.' % count)
+        tg.send(label + '. В очередь добавлено роликов: %d. Каждая тема получит статус «Использовано» при фактическом старте своего задания. Генерация строго последовательная.' % count)
         _start_next(state)
         return
 
@@ -1355,7 +1407,7 @@ def _restart(state, cfg):
                 tg.send('Проверьте /preview. Если срок хранения истёк, повторная загрузка заблокирована.')
                 return
             if mode == 'render' and (job.get('video_id') or job.get('failed_stage') not in {
-                    'restore_voice_artifact', 'restore_private_art', 'render_remotion_visuals',
+                    'restore_voice_artifact', 'restore_private_art', 'render_remotion_visuals', 'verify_object_motion',
                     'search_video_assets', 'download_video_assets',
                     'render_scene_segments', 'concatenate_scene_segments', 'prepare_kinetic_subtitles',
                     'encode_final_video', 'verify_final_video', 'encode_telegram_preview'}):
@@ -1434,9 +1486,15 @@ def _usage_report():
             lines.append('- %s: %s токенов' % (stage, format(total, ',')))
             for model, values in providers.items():
                 if isinstance(values, dict):
-                    lines.append('  %s: %s токенов / %s запросов' %
-                                 (model, format(int(values.get('total_tokens', 0)), ','),
-                                  int(values.get('requests', 0))))
+                    attempts = values.get('attempts', values.get('requests', 0))
+                    cost = ''
+                    if model.startswith('cloudflare/'):
+                        unknown = max(0, attempts - values.get('priced_requests', 0))
+                        cost = ' · ≈%.2f Neurons' % (values.get('neuron_micros', 0) / 1e6)
+                        if unknown:
+                            cost += ' · без данных: %d' % unknown
+                    lines.append('  %s: %s токенов / %s попыток%s' %
+                                 (model, format(int(values.get('total_tokens', 0)), ','), attempts, cost))
     else:
         lines.append('LLM-токены по этапам: пока нет данных')
     if 'video_generation' not in stages:
@@ -1472,7 +1530,12 @@ def _edit_scene(job, text, cfg, state):
             or len(parts[1]) > 3 or not 1 <= int(parts[1]) <= len(scenes) or len(parts[2]) > 1500):
         tg.send('Формат /scene 2 новый текст сцены')
         return
-    scenes[int(parts[1])-1]['narration'] = parts[2]
+    index = int(parts[1]) - 1
+    scenes[index]['narration'] = parts[2]
+    for key in ('storyboard', 'art_direction', 'mechanism', 'semantic_motion'):
+        scenes[index].pop(key, None)
+    if index == 0:
+        draft.pop('opening_options', None)
     if not pipeline._script_roles_ok(scenes):
         tg.send('Проверьте хуки, вопрос и призыв к действию.')
         return
@@ -1487,7 +1550,7 @@ def _edit_scene(job, text, cfg, state):
         pipeline._record_opening_evidence(evidence, job['topic'], context)
         draft['opening_evidence'] = evidence['opening_evidence']
     draft['review_notes'] = editorial.review(draft, job['topic'], context, cfg)
-    job.update(draft=draft, script_revision=job.get('script_revision', 1)+1)
+    job.update(draft=draft, fact_notes=editorial.fact_notes(draft), script_revision=job.get('script_revision', 1)+1)
     for key in ('voice_artifact_run_id', 'approve_mix', 'mix_run', 'claims_for',
                 'art_request','art_receipt','art_epoch'):
         job.pop(key, None)
@@ -1519,15 +1582,22 @@ def _topic_busy(state):
 
 
 def _request_topics(kind, state, scheduled=False, query=None, *, schedule_request=None):
-    if state.get('control', {}).get('stopped') or _topic_busy(state) or state.get('topic_request'):
+    if state.get('control', {}).get('stopped') or any(state.get(k) for k in ('current', 'queue', 'worker')):
+        if not scheduled:
+            tg.send('Есть незавершённое задание. Формат сохранён. Проверьте /status. Для сброса всей очереди нажмите «Стоп».')
+        return
+    pending = state.get('proposal') or state.get('topic_request')
+    if pending and (scheduled or (pending.get('kind') == kind and not query)):
         if not scheduled:
             if state.get('proposal'):
                 send_topics.send_proposal(state['proposal'])
             else:
-                tg.send('Подбор уже идёт или очередь занята. Проверьте /status.')
+                tg.send('Подбор тем уже идёт.')
         return
+    # A new request ID invalidates both stale inline buttons and late subprocess results.
     if not scheduled:
-        tg.send('Команда получена. Подбираю темы.')
+        tg.send('Команда получена. Подбираю темы для ' + ('Shorts.' if kind == 'short' else 'длинного видео.'))
+    state['proposal'] = None
     state['topic_request'] = {'id': uuid.uuid4().hex[:12], 'kind': kind,
                               'blocked': send_topics.blocked_topics(state), 'query': query}
     if schedule_request is not None:
@@ -1611,7 +1681,7 @@ def on_message(msg, cfg, state):
     text = (msg.get('text') or '').strip()
     job = state.get('current')
     if text == '/start' or text == '/menu':
-        tg.send_menu('/topic /longtopic /scene /day /week /queue /history /buffer /usage /status /preview — управление выпусками. Выберите формат ролика или используйте «Стоп»/«Рестарт».')
+        tg.send_menu('/topic /longtopic /scene /shot /day /week /queue /history /buffer /usage /status /preview — управление выпусками. Выберите формат ролика или используйте «Стоп»/«Рестарт».')
     elif text.split()[:1] == ['/schedule']:
         _schedule_command(state, job, text.partition(' ')[2].strip())
     elif text == '/schedule_status':
@@ -1635,6 +1705,23 @@ def on_message(msg, cfg, state):
         _stop(state)
     elif text == BTN_RESTART or text == '/restart':
         _restart(state, cfg)
+    elif text == '/shot' and job and job.get('status') == 'failed' and job.get('repair_shots'):
+        if not _repair_art(state, job, job['repair_shots']):
+            tg.send('Повторная замена недоступна. Проверьте /status.')
+    elif text == '/shot' and job and job.get('status') == 'await_mix' and job.get('art_receipt'):
+        lines = ['Для замены отправьте /shot N. Время в секундах.']
+        start = 0.
+        for n, row in enumerate(job.get('assets') or [], 1):
+            end = start + float(row.get('duration', 0))
+            lines.append(f"{n} · {start:.2f}–{end:.2f} · {row.get('motion', '')}")
+            start = end
+        tg.send(NL.join(lines))
+    elif text.split()[:1] == ['/shot']:
+        number = re.fullmatch(r'/shot +([1-9][0-9]{0,2})', text)
+        if (not number or not job or job.get('status') != 'await_mix'
+                or int(number[1]) > len(job.get('assets') or [])
+                or not _repair_art(state, job, [int(number[1])])):
+            tg.send('Укажите номер плана из текущего превью Shorts до загрузки. Допустимо до 8 правок.')
     elif text.split()[:1] == ['/scene']:
         _edit_scene(job, text, cfg, state)
     elif text == '/script' and job and job.get('status') == 'await_script_approval':

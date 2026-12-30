@@ -1,5 +1,6 @@
 """Isolated topic computation. No Telegram polling, state or publication writes."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -39,6 +40,7 @@ def main(folder):
     request = payload['request']
     baseline = payload['baseline']
     # Only the coordinator merges counters into the repository's usage file.
+    os.environ['MUZALIN_STAGE'] = 'topic_selection'
     send_topics.llm.USAGE_FILE = folder / 'usage.json'
     send_topics.llm.USAGE_FILE.write_text(json.dumps(baseline))
     result = {'id': request['id'], 'topics': []}
