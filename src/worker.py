@@ -141,13 +141,9 @@ def main():
         shutil.rmtree(out)
     out.mkdir(parents=True)
     try:
-        if smart.enabled(cfg):
-            stage = 'mix' if mode == 'render' and job.get('mix_run') else mode
-            common.log('Smart route', smart.route(stage, job['kind']))
-            if not art_bridge.enabled(cfg):
-                raise ValueError('Требуется приватная очередь производства')
-            if mode == 'voice' and not smart.reviewed(job):
-                raise ValueError('ChatGPT не проверил эту редакцию')
+        plan = smart.worker_plan(job, mode, cfg)
+        if plan:
+            common.log('Smart route', plan)
         if mode == 'draft':
             if job.get('kind') == 'long':
                 import long_form

@@ -348,6 +348,8 @@ def _mix_panel(job, path):
         elif 'motion_percent' in coverage:
             caption += NL + ('Планы с проверенным движением после сигнала занимают %.1f%% ролика. Статичные планы %.2f с.'
                              % (coverage['motion_percent'], coverage['hold_seconds']))
+        if 'active_frame_percent' in coverage:
+            caption += NL + ('Изменения в области действия обнаружены в %.1f%% замеров.' % coverage['active_frame_percent'])
         if 'anime_percent' in coverage:
             caption += NL + ('Аниме без схем %.1f%%. Постепенное появление деталей %.2f с.'
                              % (coverage['anime_percent'], coverage['reveal_seconds']))
@@ -744,7 +746,6 @@ def _worker_finished(state):
             job['script_revision'] = int(job.get('script_revision', 0)) + 1
             job.pop('error', None)
             state['worker'] = None
-            save_state(state)
             if smart.enabled(load_config()):
                 _queue_editor(job)
                 save_state(state)
@@ -752,6 +753,7 @@ def _worker_finished(state):
                 shutil.rmtree(folder, ignore_errors=True)
                 tg.send('ChatGPT проверит факты и смысл перед согласованием. Если текст отсутствует, подготовит сценарий с нуля.')
                 return
+            save_state(state)
             common.persist('script: generated')
             _progress(job, 'Черновик требует редакции.' if job.get('manual_script')
                       else 'Сценарий готов. Жду согласования.')
@@ -871,7 +873,7 @@ def _worker_finished(state):
             return
         state['worker'] = None
         # После успешной загрузки видео не запускаем повторный рендер: он создал бы дубликат на YouTube.
-        if job.get('status') not in ('await_script_approval', 'await_ready', 'await_mix', 'dispatch_uncertain'):
+        if job.get('status') not in ('await_script_approval', 'await_editor', 'await_ready', 'await_mix', 'dispatch_uncertain'):
             job['status'] = 'failed'
         job['error'] = details
         save_state(state)
@@ -1835,6 +1837,8 @@ def on_message(msg, cfg, state):
             tg.send('Укажите номер плана из текущего превью Shorts до загрузки. Допустимо до 8 правок.')
     elif text.split()[:1] == ['/scene']:
         _edit_scene(job, text, cfg, state)
+    elif text == '/script' and job and job.get('status') == 'await_editor':
+        tg.send('Сценарий ожидает проверки ChatGPT. Показать непроверенную версию для согласования пока нельзя.')
     elif text == '/script' and job and job.get('status') == 'await_script_approval':
         try:
             _send_script(job)

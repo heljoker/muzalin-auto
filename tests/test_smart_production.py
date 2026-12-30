@@ -105,3 +105,51 @@ class SmartProduction(TestCase):
             result['quality']['checks']=dict(geometry=True,captions=True,motion=True,consistency=True)
             self.session.files[target,None]=art.canonical(result)
             self.assertEqual(self.bridge.status(order)[1]['commit'],'d'*40)
+
+    def test_worker_stages_do_not_accept_changed_reviews(self):
+        self.assertEqual(smart.worker_plan(self.job,'draft',self.cfg)['profile'],'routine')
+        with self.assertRaises(ValueError):
+            smart.worker_plan(self.job,'voice',self.cfg)
+        self.job['editor_receipt']=dict(revision=1,draft=art.digest(self.job['draft']))
+        self.assertEqual(smart.worker_plan(self.job,'voice',self.cfg)['stage'],'voice')
+        with self.assertRaises(ValueError):
+            smart.worker_plan(self.job,'render',self.cfg)
+        self.job.update(art_request=dict(motion_version=4),
+                        art_receipt={role:record(smart.route(role,'short')) for role in ('layers','quality')})
+        self.assertEqual(smart.worker_plan(self.job,'render',self.cfg)['stage'],'render')
+        self.job.update(mix_run=51)
+        self.assertEqual(smart.worker_plan(self.job,'render',self.cfg)['stage'],'mix')
+        self.job['draft']['title']='changed'
+        with self.assertRaises(ValueError):
+            smart.worker_plan(self.job,'render',self.cfg)
+
+    def test_invalid_answer_has_one_repair_notice(self):
+        req=smart.request(self.job)
+        key=art.digest(req)
+        self.session.files['/contents/editor/'+key+'/review.json',None]=art.canonical({})
+        for _ in range(2):
+            with self.assertRaises(ValueError):
+                smart.exchange(self.bridge,req,self.cfg)
+        self.assertEqual(self.session.puts,2)
+
+    def test_long_form_uses_same_fact_gate(self):
+        self.job.update(kind='long')
+        req=smart.request(self.job)
+        chapters=[]
+        for i in range(6):
+            paragraphs=[]
+            for j in range(3):
+                role={(0,0):'opening_hook',(3,0):'mid_hook',(5,1):'audience_question',(5,2):'final_cta'}.get((i,j),'body')
+                content={'audience_question':'What? Tell us in the comments.',
+                         'final_cta':'Like subscribe and share with friends.'}.get(role,'Example')
+                paragraphs.append(dict(role=role,narration=f'1 fact {i} {j} {content} '+' detail'*60,visual_query='chip'))
+            chapters.append(dict(title=str(i),paragraphs=paragraphs))
+        data=draft()
+        data.pop('scenes')
+        data['chapters']=chapters
+        answer=record(req['route'],'ChatGPT',request_digest=art.digest(req),fact_checked=True,draft=data,
+                      evidence=[dict(claim='A documented example',url='https://example.org/doc')])
+        self.assertEqual(smart.validate(req,answer,self.cfg)['chapters'],chapters)
+        chapters[3]['paragraphs'][0]['role']='body'
+        with self.assertRaises(ValueError):
+            smart.validate(req,answer,self.cfg)

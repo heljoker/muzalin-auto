@@ -33,7 +33,7 @@ def request(job):
     raw = job.get('manual_script', '')
     draft = job.get('draft') or ('' if raw.startswith('[ПУСТОЙ ШАБЛОН') else raw)
     topic = {k: job['topic'][k] for k in ('kind', 'title', 'angle', 'source_url',
-             'source_title', 'source_date', 'visual_idea') if k in job['topic']}
+             'source_title', 'source_date', 'source_summary', 'visual_idea') if k in job['topic']}
     return dict(version=1, job_id=job['id'], revision=job['script_revision'],
                 kind=job['kind'], topic=topic, draft=draft,
                 route=route('edit' if draft else 'write', job['kind']))
@@ -57,6 +57,8 @@ def validate(req, answer, cfg):
     if not isinstance(data, dict) or len(art.canonical(data)) > 48000:
         raise ValueError('Неверный размер сценария')
     short = req['kind'] == 'short'
+    if ('chapters' if short else 'scenes') in data:
+        raise ValueError('Смешаны два формата')
     if short:
         errors = pipeline._edited_script_validation_errors(data, cfg['short'], cfg.get('tts_rate'))
         if errors:
@@ -92,6 +94,8 @@ def validate(req, answer, cfg):
             data['description'] += '\n\nSource: ' + topic['source_url']
         notes.extend(editorial.review(data, topic, ctx, cfg, generated=True))
     data['review_notes'] = ['ChatGPT · проверка фактов и редактура', *notes]
+    if len(art.canonical(data)) > 44000:
+        raise ValueError('Сократите редакторские заметки перед отправкой в worker')
     return data
 
 
@@ -112,7 +116,16 @@ def exchange(bridge, req, cfg):
     answer = read('review.json')
     if answer is None:
         return None
-    draft = validate(req, answer, cfg)
+    try:
+        draft = validate(req, answer, cfg)
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        # A rejected answer may be repaired once per content revision. No script in commit logs.
+        name = 'reject-' + art.digest(answer) + '.json'
+        if read(name) is None:
+            notice = dict(reason=str(error)[:800] if isinstance(error,ValueError) else 'Invalid response schema')
+            bridge._call(root+name, art.CONTROL_BYTES, method='PUT', payload={
+                'message': 'Smart editor ' + key, 'content': base64.b64encode(art.canonical(notice)).decode()})
+        raise
     return dict(draft=draft, fact_notes=draft['review_notes'][1:],
                 editor_receipt=dict(key=key, model=answer['model'], route=req['route'],
                                     draft=art.digest(draft), revision=req['revision']))
@@ -122,3 +135,22 @@ def reviewed(job):
     receipt = job.get('editor_receipt') or {}
     return (bool(job.get('draft')) and receipt.get('revision') == job.get('script_revision')
             and receipt.get('draft') == art.digest(job['draft']))
+
+
+def worker_plan(job, mode, cfg):
+    """Select the bounded local execution path and enforce its upstream handoff."""
+    stage = 'mix' if mode == 'render' and job.get('mix_run') else mode
+    if not enabled(cfg):
+        return None
+    if not art.enabled(cfg):
+        raise ValueError('Требуется приватная очередь производства')
+    plan = route(stage, job['kind'])
+    if mode == 'voice' and not reviewed(job):
+        raise ValueError('ChatGPT не проверил эту редакцию')
+    if mode == 'render' and job.get('editor_receipt'):
+        if not reviewed(job) or (job.get('art_request') or {}).get('motion_version',0) < 4:
+            raise ValueError('Задание не соответствует проверенным материалам')
+        receipt = job.get('art_receipt') or {}
+        for role in ('layers','quality'):
+            proof(receipt.get(role), route(role,job['kind']), 'Codex')
+    return plan
