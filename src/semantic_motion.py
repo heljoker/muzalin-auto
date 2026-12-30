@@ -2,6 +2,7 @@
 import json
 import re
 from bisect import bisect_left
+from hashlib import sha256
 
 import llm
 from shot_beats import normalize, plan
@@ -122,8 +123,17 @@ def _rows(result):
     return rows if isinstance(rows, list) else []
 
 
-def _plan_batch(lines, cfg, private):
-    from common import log
+def _candidates(result, pending):
+    candidates = {}
+    for row in _rows(result):
+        i = row.get('i') if isinstance(row, dict) else None
+        if type(i) is int and i in pending:
+            candidates[i] = None if i in candidates else row
+    return candidates
+
+
+def _plan_batch(lines, cfg, private, *, shorts=False, checkpoint=None, local_only=False):
+    from common import _atomic_write_bytes, log
 
     def valid(result):
         rows = _rows(result)
@@ -134,20 +144,35 @@ def _plan_batch(lines, cfg, private):
             isinstance(row, dict) and type(row.get('i')) is int and row['i'] == i
             and not _row_error(row, lines[i]) for i, row in enumerate(rows))
 
-    prompt = _PLAN + 'Input utterances: ' + json.dumps(lines, ensure_ascii=False)
     accepted = {}
     pending = dict.fromkeys(range(len(lines)), 'missing')
-    unavailable = False
-    for attempt in range(3):
-        if attempt:
+    encoded_lines = json.dumps(lines, ensure_ascii=False)
+    if checkpoint is not None:
+        signature = sha256(encoded_lines.encode('utf-8')).hexdigest()
+        try:
+            saved = json.loads(checkpoint.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            saved = None
+        if isinstance(saved, dict) and saved.get('signature') == signature:
+            for i, row in _candidates(saved, pending).items():
+                if row and not _row_error(row, lines[i]):
+                    accepted[i] = row
+                    del pending[i]
+
+    options = {'short_storyboard': True} if shorts else {}
+    unavailable = local_only
+    for attempt in range(0 if local_only or not pending else 3):
+        if attempt or accepted:
             repairs = [dict(i=i, line=lines[i], reason=reason,
                             before=lines[i-1] if i else '', after=lines[i+1] if i+1 < len(lines) else '')
                        for i, reason in pending.items()]
             prompt = (_PLAN + 'Repair only these indices. Copy spans from line, not before/after. '
                       + json.dumps(repairs, ensure_ascii=False))
+        else:
+            prompt = _PLAN + 'Input utterances: ' + encoded_lines
         try:
             result = llm.ask_json(prompt, cfg, temperature=.1, max_tokens=2400, check=valid,
-                                  lightweight=False, private=private)
+                                  lightweight=False, private=private, **options)
         except (RuntimeError, ValueError):
             if not private:
                 raise
@@ -157,18 +182,20 @@ def _plan_batch(lines, cfg, private):
             if not valid(result):
                 raise ValueError('Визуальный план не подтверждён произнесённым текстом')
             return _rows(result), False
-        candidates = {}
-        for row in _rows(result):
-            i = row.get('i') if isinstance(row, dict) else None
-            if type(i) is int and i in pending:
-                candidates[i] = None if i in candidates else row
-        for i, row in candidates.items():
+        previous_count = len(accepted)
+        for i, row in _candidates(result, pending).items():
             reason = _row_error(row, lines[i]) if row else 'duplicate_index'
             if reason:
                 pending[i] = reason
             else:
-                accepted[i] = row
+                accepted[i] = {key: row[key] for key in ('i', 'subject', 'action', 'kind')}
                 del pending[i]
+        if checkpoint is not None and len(accepted) > previous_count:
+            contents = dict(signature=signature, shots=list(accepted.values()))
+            try:
+                _atomic_write_bytes(checkpoint, json.dumps(contents, ensure_ascii=False).encode('utf-8'))
+            except OSError:
+                log('Art plan: could not save checkpoint')
         if not pending:
             break
         log('Art plan: validation=' + ','.join(f'{i}:{reason}' for i, reason in pending.items()))
@@ -179,7 +206,7 @@ def _plan_batch(lines, cfg, private):
     return [accepted[i] for i in range(len(lines))], unavailable
 
 
-def prepare(scenes, durations, words, cfg, *, private=False):
+def prepare(scenes, durations, words, cfg, *, private=False, shorts=False, checkpoint_dir=None):
     starts = [row[1] for row in words]
     beats, spans, parents = [], [], []
     elapsed = 0.
@@ -200,14 +227,20 @@ def prepare(scenes, durations, words, cfg, *, private=False):
     counts = list(_scene_frame_counts(spans))
     output = []
     local_only = cfg.get('_local_motion_only') is True
-    for start in range(0, len(beats), 28):
-        batch = beats[start:start+28]
+    short_storyboard = private and shorts
+    batch_size = 7 if short_storyboard else 28
+    if local_only or not short_storyboard:
+        checkpoint_dir = None
+    for start in range(0, len(beats), batch_size):
+        batch = beats[start:start+batch_size]
         lines = [' '.join(w for w,_ in beat) for beat in batch]
 
-        if local_only:
+        if local_only and checkpoint_dir is None:
             rows = _literal_plan(lines)['shots']
         else:
-            rows, local_only = _plan_batch(lines, cfg, private)
+            checkpoint = checkpoint_dir / f'group-{start // batch_size}.json' if checkpoint_dir is not None else None
+            rows, local_only = _plan_batch(lines, cfg, private, shorts=short_storyboard,
+                                           checkpoint=checkpoint, local_only=local_only)
         for i,(row,beat) in enumerate(zip(rows,batch)):
             index = start+i
             action = normalize(row['action'])
@@ -236,9 +269,10 @@ def _spoken_span(value, line):
     return 1 <= len(phrase.split()) <= 5 and re.search(r'\b'+re.escape(phrase)+r'\b',normalize(line)) is not None
 
 
-def serialize(scenes, durations, words, cfg, *, private=False):
+def serialize(scenes, durations, words, cfg, *, private=False, shorts=False, checkpoint_dir=None):
     from build import _scene_frame_counts, FPS
-    planned, spans, parents = prepare(scenes, durations, words, cfg, private=private)
+    planned, spans, parents = prepare(scenes, durations, words, cfg, private=private, shorts=shorts,
+                                      checkpoint_dir=checkpoint_dir)
     return [dict(scene['_motion_request'], parent=parent, frames=frames, fps=FPS,
                  caption_zones=['top','bottom'])
             for scene,parent,frames in zip(planned,parents,_scene_frame_counts(spans))]

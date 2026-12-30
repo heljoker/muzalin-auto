@@ -80,12 +80,27 @@ def _check_mix(beats):
         raise ValueError('Нужны аниме-вступление и более половины хронометража без схем')
 
 
-def direct(scenes, data, cfg):
+_EDITORIAL = {
+    'reveal': 'Reveal a contrasting ink outline or highlight around the visible detail.',
+    'cutaway': 'Wipe in a magnified anime inset of the same visible detail, left to right.',
+    'explode': 'Slide a framed detail inset to the right within its box. Keep the actual part fixed.',
+}
+
+
+def _editorial(beat, kind):
+    beat.update(kind=kind, cue=0.)
+    beat['art'] = (beat.get('art') or _STYLE) + ' ' + _EDITORIAL[kind] + (
+        ' Supply only the overlay as a separate transparent RGBA PNG layer, off the caption band. '
+        'Keep the subject on the plate. No invented internals or physical motion.')
+
+
+def direct(scenes, data, cfg, *, checkpoint_dir=None):
     from build import FPS
     from semantic_motion import serialize
     events = float_events(data['words'], FPS)
     beats = serialize(scenes, data['durs'], data['words'],
-                      dict(cfg, _local_motion_only=True) if events else cfg, private=True)
+                      dict(cfg, _local_motion_only=True) if events else cfg, private=True,
+                      shorts=True, checkpoint_dir=checkpoint_dir)
     for i, (beat, (offset, active)) in enumerate(zip(beats, _windows(beats, events, FPS))):
         if active:
             beat.update(kind='mechanism', cue=0., caption_zones=['bottom'],
@@ -95,7 +110,7 @@ def direct(scenes, data, cfg):
                         'Leave the center clear for the animated assembly.')
             continue
         view = ('Open on her surprised reaction beside the device, with the subject visible.'
-                if not i else ('Macro detail.', 'Over her shoulder.', 'Inside the device.',
+                if not i else ('Macro detail.', 'Over her shoulder.', 'Detail in context.',
                                'Reaction in context.')[i % 4])
         if events:
             sec = offset / FPS
@@ -114,28 +129,43 @@ def direct(scenes, data, cfg):
             elif offset >= events['dry']:
                 view = ('Dry tub and mesh filter detail.' if sec < events['dry']/FPS + 7
                         else 'She smiles holding the tiny yellow chip beside the dishwasher.')
-            # An editorial layer reveal makes no assertion about physical movement.
-            if beat['kind'] == 'hold' and beat['frames'] >= 12:
-                beat.update(kind='reveal', cue=0.)
         beat['art'] = _STYLE + view + ' Match the narrated subject. Vary framing from the last shot.'
-        if beat['kind'] == 'reveal':
-            beat['art'] += ' Supply the focal detail separately as a transparent foreground layer.'
+    if events or needs_review(beats):
+        # The renderer also rotates through four reveal masks by shot index.
+        for i, beat in enumerate(beats):
+            if beat['kind'] == 'hold' and beat['frames'] >= 8:
+                _editorial(beat, 'reveal' if events or i % 3 != 1 else 'cutaway')
     _check_mix(beats)
     return beats
 
 
+def _motion_stats(beats):
+    from semantic_motion import KINDS
+    animated = set(KINDS) - {'hold'} | _EDITORIAL.keys() | {'mechanism'}
+    total = moving = gap = longest = 0
+    for beat in beats:
+        frames, fps = beat['frames'], beat['fps']
+        total += frames
+        # Camera motion and unknown effects do not interrupt a static interval.
+        active = frames - round(beat['cue'] * fps) if beat['kind'] in animated else 0
+        if not 8 <= active <= frames and beat['kind'] != 'mechanism':
+            active = 0
+        moving += active
+        gap += (frames - active) / fps
+        longest = max(longest, gap)
+        if active:
+            gap = 0
+    return moving / total if total else 0., longest
+
+
 def coverage(beats):
-    total = sum(b['frames'] for b in beats)
-    moving = sum(max(0, b['frames'] - round(b['cue']*b['fps']))
-                 for b in beats if b['kind'] != 'hold')
-    return moving / total if total else 0.
+    return _motion_stats(beats)[0]
 
 
 def needs_review(beats):
-    if not beats or not any(b['kind'] != 'hold' for b in beats):
-        return True
-    # Short synthetic samples and single-shot repairs are tested separately.
-    return sum(b['duration'] for b in beats) >= 20 and coverage(beats) < MIN_FRACTION
+    fraction, longest = _motion_stats(beats)
+    # A single-shot repair may start late to match the spoken verb.
+    return not fraction or longest > 2 or (len(beats) > 1 and fraction < MIN_FRACTION)
 
 
 def apply_direction(beats, edits):
@@ -148,10 +178,9 @@ def apply_direction(beats, edits):
             raise ValueError('Недопустимые поля поправки')
         i = edit['shot']
         if (type(i) is not int or not 0 <= i < len(out) or out[i]['kind'] != 'hold'
-                or edit['kind'] not in ('cutaway', 'explode', 'reveal')):
+                or edit['kind'] not in _EDITORIAL):
             raise ValueError('Недопустимая поправка движения')
-        out[i]['kind'] = edit['kind']
-        out[i]['cue'] = 0.
+        _editorial(out[i], edit['kind'])
     if needs_review(out):
         raise ValueError('Недостаточное покрытие анимацией')
     return out

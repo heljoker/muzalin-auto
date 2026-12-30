@@ -39,7 +39,7 @@ class DirectorTests(unittest.TestCase):
         self.assertEqual(bridge.directed(self.binding,self.fail),ref)
         path = '/contents/motion/'+ref['key']+'/direction.json'
         answer = dict(approved=True,plan_digest='a'*64,
-                      edits=[dict(shot=i,kind='cutaway') for i in range(19)])
+                      edits=[dict(shot=i,kind='cutaway') for i in range(26) if i % 4 != 3])
         self.session.files[path,None] = art.canonical(answer)
         with self.assertRaises(art.BridgeError):
             bridge.status(ref)
@@ -139,7 +139,8 @@ class DirectorTests(unittest.TestCase):
         self.assertIn('anime', plan[0]['art'])
         audio['words'] = [('A',0,.1),('wheel',.2,.4)]
         plan = director.direct([dict(narration='A wheel')], audio, {'_local_motion_only': True})
-        self.assertTrue(director.needs_review(plan))
+        self.assertEqual(plan[0]['kind'], 'reveal')
+        self.assertFalse(director.needs_review(plan))
 
     def test_coverage_separates_reveals_from_rig_time(self):
         from shot_beats import visual_coverage
