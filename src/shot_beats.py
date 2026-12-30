@@ -148,7 +148,14 @@ def verify_object_motion(path, motions, counts, fps):
         raise ValueError('Неполный план проверки движения')
     fractions = [None] * len(counts)
     if all(m['kind'] == 'hold' for m in motions):
-        return fractions
+        raise ValueError('Нет ни одного анимированного плана')
+    events = next((m['rig']['events'] for m in motions if m['kind']=='mechanism'), None)
+    if events:
+        from motion_director import sample_frames, verify_float
+        checkpoints = sample_frames(events, fps)
+    else:
+        checkpoints = set()
+    samples = {}
     # Stream alternate frames in one decode pass. No full-size frames or captions.
     side = 256
     command = ['ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-i', str(path),
@@ -180,11 +187,15 @@ def verify_object_motion(path, motions, counts, fps):
                 if not active or frame < onset:
                     continue
                 image = Image.frombytes('RGB', (side, side), raw)
+                if frame in checkpoints:
+                    samples[frame] = image
                 if previous is not None:
                     diff = ImageChops.difference(image, previous).convert('L')
                     # Ignore minor H.264 noise. Accumulate gradual motion between updates.
                     fraction = sum(diff.histogram(mask)[22:]) / max(1, area)
-                    if fraction < .01:
+                    # Fine contacts occupy a small part of a full assembly. They are
+                    # checked independently below, including the stationary fault state.
+                    if fraction < (.0004 if motion['kind'] == 'mechanism' else .01):
                         continue
                     changes += 1
                     fractions[i] = max(fractions[i], round(fraction, 4))
@@ -196,6 +207,10 @@ def verify_object_motion(path, motions, counts, fps):
             raise ValueError('Видеоряд длиннее плана движения')
         if process.wait():
             raise ValueError('Не удалось декодировать видеоряд для проверки движения')
+    if events:
+        verify_float(samples, events, fps)
+        if any(motions[n-1]['kind']=='mechanism' for n in errors):
+            raise ValueError('Остановилась программная анимация, повтор ImageGen не нужен: '+str(errors))
     if errors:
         raise MotionDefect(errors)
     return fractions
@@ -213,7 +228,8 @@ def visual_coverage(assets):
             reasons[reason] = reasons.get(reason, 0) + 1
     motion = {}
     if any(row.get('motion') for row in assets):
-        checked = sum(row['duration'] for row in assets if row.get('motion_changed_fraction'))
+        checked = sum(row.get('motion_seconds', row['duration']) for row in assets
+                      if row.get('motion_changed_fraction'))
         held = sum(row['duration'] for row in assets if row.get('motion') == 'hold')
         motion = dict(motion_percent=round(100*checked/total, 1) if total else 0,
                       hold_seconds=round(held, 2))

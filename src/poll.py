@@ -340,7 +340,7 @@ def _mix_panel(job, path):
         caption += NL + ('Видеоряд: клипы %.1f%%, схемы и типографика %.1f%%, без подходящего кадра %.2f с.'
                          % (coverage['media_percent'], coverage['graphic_percent'], coverage['gap_seconds']))
         if 'motion_percent' in coverage:
-            caption += NL + ('Движение подтверждено на %.1f%% хронометража. Статичные планы %.2f с.'
+            caption += NL + ('Планы с проверенным движением после сигнала занимают %.1f%% ролика. Статичные планы %.2f с.'
                              % (coverage['motion_percent'], coverage['hold_seconds']))
     if job.get('art_receipt') and job.get('assets'):
         caption += NL + f"Таймкоды — /shot. Замена — /shot N, номер плана от 1 до {len(job['assets'])}."
@@ -450,9 +450,16 @@ def _tick_art(cfg, state, task, pool):
             try:
                 updated, receipt = task[1].result()
             except Exception as error:
+                if job.get('kind') == 'short' and not job.get('art_wait_warning'):
+                    job['art_wait_warning'] = True
+                    save_state(state)
+                    common.persist('art: pending verification')
+                    tg.send('Не удалось проверить план движения или ответ на иллюстрации. '
+                            'Задание сохранено. Повторю проверку автоматически.')
                 log('Art bridge ожидает:', type(error).__name__)
                 return identity, None, time.monotonic()+60
             before = dict(job)
+            job.pop('art_wait_warning', None)
             job['art_request'] = updated
             job.pop('art_epoch',None)
             if receipt:
@@ -465,13 +472,20 @@ def _tick_art(cfg, state, task, pool):
                     save_state(state)
                 elif receipt:
                     tg.send('Иллюстрации готовы. Запускаю проверку и сборку.')
+                elif updated != ref and not epoch:
+                    tg.send('Озвучка сохранена. ' + ('План требует доработки движения. ImageGen не запущен.'
+                            if updated.get('motion_review') else 'План движения обновлён. Жду иллюстрации.'))
             return (identity[0],identity[1],identity[2],job['art_request']['key'],
                     job.get('art_epoch',0)), None, time.monotonic()+60
 
     snapshot = dict(ref)
+    saved_job = dict(job)
 
     def check():
-        return art_bridge.Bridge(cfg).status(snapshot,epoch)
+        bridge = art_bridge.Bridge(cfg)
+        if saved_job.get('kind') == 'short' and not epoch:
+            return bridge.pending_short(snapshot, saved_job)
+        return bridge.status(snapshot,epoch)
 
     return identity, pool.submit(check), 0
 
@@ -700,7 +714,9 @@ def _worker_finished(state):
             committed = common.persist('voice: generated')
             shutil.rmtree(folder, ignore_errors=True)
             if job['status'] == 'await_art':
-                tg.send('Озвучка готова. Жду иллюстрации ImageGen для утверждённого сценария.')
+                tg.send('Озвучка сохранена. Мало движения. Жду доработку плана, ImageGen не запущен.'
+                        if request.get('motion_review') else
+                        'Озвучка готова. Жду иллюстрации ImageGen для утверждённого сценария.')
             elif committed is not False:
                 _start_worker(state, job, 'render')
         else:

@@ -41,6 +41,10 @@ def _create_art_request(job, cfg, out, bridge, run_id):
                    voice_run_id=run_id, voice_sha256=art_bridge.file_digest(out/'narration.mp3'),
                    timing_sha256=art_bridge.file_digest(out/'audio_manifest.json'), epoch=0)
 
+    if orientation == 'portrait':
+        import motion_director
+        binding['motion_version'] = motion_director.VERSION
+
     def plan():
         data = load_manifest(out/'audio_manifest.json')
         draft = job['draft']
@@ -48,8 +52,12 @@ def _create_art_request(job, cfg, out, bridge, run_id):
                   if orientation == 'landscape' else draft['scenes'])
         # Provider diagnostics can contain response fragments. Keep those out of the public log.
         os.environ['MUZALIN_STAGE'] = 'storyboard'
+        if orientation == 'portrait':
+            return motion_director.direct(scenes, data, cfg)
         return serialize(scenes, data['durs'], data['words'], cfg, private=True)
 
+    if orientation == 'portrait':
+        return bridge.directed(binding, plan)
     return bridge.publish(binding, plan)
 
 

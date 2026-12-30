@@ -94,6 +94,7 @@ def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, exclud
     timed = graphic_reasons is not None
     graphic_reasons = graphic_reasons or {}
     local_ids, local_hashes = set(), set(blocked_hashes)
+    plate = None
     for index, scene in enumerate(scenes):
         reason = ''
         asset = None
@@ -117,9 +118,17 @@ def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, exclud
                     options['subject'] = subject
                 anime = scene.get('art_direction') == 'brand_anime'
                 if library:
-                    asset = library.search(query, orientation, local_ids, excluded, local_hashes,
+                    # Only an authored continuous assembly can reuse its own static plate.
+                    rig = scene.get('_motion_request', {}).get('rig')
+                    allowed = local_hashes - {plate} if rig and plate else local_hashes
+                    asset = library.search(query, orientation, local_ids, excluded, allowed,
                                            subject=subject, style='brand_anime' if anime else None,
                                            **({'motion': scene['_motion_request']} if '_motion_request' in scene else {}))
+                    if rig and asset:
+                        plate = _digest(asset.local_path)
+                        local_hashes.add(plate)
+                    else:
+                        plate = None
                 sources = cfg.get('video_sources') or {}
                 strict_anime = isinstance(sources, dict) and sources.get('brand_anime_only') is True
                 if asset is None and not strict_anime and (not anime or scene.get('visual_type') != 'infographic'):
@@ -225,6 +234,9 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
             set_stage('plan_semantic_visuals')
             scenes, durs, parents = prepare(scenes, durs, words, cfg)
         else:
+            if orientation == 'portrait':
+                from motion_director import validate_bound
+                validate_bound(bound[0], words, FPS)
             scenes, durs, parents = restore(scenes, durs, bound)
     elif planned:
         scenes, durs, parents = _visual_shots(scenes, durs, words, title, anime_only=anime_only)
@@ -350,7 +362,9 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                 if digest in blocked_hashes:
                     reasons[i] = 'recent_content'
                     continue
-                if digest in fingerprints.values() or (planned and source in used_sources):
+                continuous = (semantic and i > 0 and digest == fingerprints.get(i-1)
+                              and assets[i].motion.get('rig') and assets[i-1].motion.get('rig'))
+                if (digest in fingerprints.values() and not continuous) or (planned and source in used_sources):
                     reasons[i] = 'duplicate_content'
                     continue
                 used_sources.add(source)
@@ -461,7 +475,8 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
             from shot_beats import verify_object_motion
             set_stage('verify_object_motion')
             changes = verify_object_motion(workdir / 'silent.mp4', motions, counts, FPS)
-            for row, fraction in zip(manifest_rows, changes, strict=True):
+            for row, fraction, motion in zip(manifest_rows, changes, motions, strict=True):
+                row['motion_seconds'] = max(0., row['duration'] - motion['cue']) if fraction else 0.
                 row['motion_changed_fraction'] = fraction
             manifest.write_text(json.dumps(manifest_rows, ensure_ascii=False, indent=2), encoding='utf-8')
     else:

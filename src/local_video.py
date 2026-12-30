@@ -120,6 +120,11 @@ class LocalVideoLibrary:
             raise ValueError('Artwork must explicitly cover this subject and action')
         zone = spec['caption_zone']
         result = dict(kind=request['kind'], cue=request['cue'], zone=zone, subject=request['subject'])
+        if request['kind'] == 'mechanism':
+            rig = request['rig']
+            if rig['type'] != 'float_switch' or zone != 'bottom':
+                raise ValueError('Unknown mechanism or caption zone')
+            return dict(result, rig=rig, box=[.08, .23, .84, .48])
         if request['kind'] == 'hold':
             return result
 

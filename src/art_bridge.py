@@ -132,6 +132,56 @@ class Bridge:
         if not self.cancelled(marker):
             raise BridgeError('Отмена иллюстраций не подтверждена')
 
+    def directed(self, binding, prepare):
+        """Keep blocked plans outside queue/. No ImageGen consumer can see them as orders."""
+        from motion_director import needs_review
+        key = digest(binding)
+        if self.cancelled(binding):
+            raise BridgeError('Запрос иллюстраций отменён')
+        if self.request(key) is not None:
+            return self.publish(binding, prepare)
+        path = '/contents/motion/' + key + '/plan.json'
+        review = self._json(path, limit=CONTROL_BYTES, raw=True, missing=True)
+        if review is None:
+            beats = prepare()
+            if not needs_review(beats):
+                return self.publish(binding, lambda: beats)
+            review = dict(binding=binding, beats=beats)
+            body = canonical(review)
+            if len(body) > CONTROL_BYTES:
+                raise BridgeError('План движения слишком велик')
+            self._call(path, CONTROL_BYTES, method='PUT', payload={
+                'message': 'Hold for motion direction', 'content': base64.b64encode(body).decode()})
+            review = self._json(path, limit=CONTROL_BYTES, raw=True)
+        if not isinstance(review, dict) or review.get('binding') != binding:
+            raise BridgeError('План движения изменён')
+        return {k: binding[k] for k in ('job_id','draft_id','voice_run_id')} | {
+            'key': key, 'digest': digest(review), 'motion_review': True}
+
+    def _direction(self, ref):
+        from motion_director import apply_direction
+        key = ref['key']
+        if not sha_ok(key):
+            raise BridgeError('Неверный ключ плана')
+        path = '/contents/motion/' + key
+        answer = self._json(path+'/direction.json', limit=CONTROL_BYTES, raw=True, missing=True)
+        if answer is None:
+            return ref
+        review = self._json(path+'/plan.json', limit=CONTROL_BYTES, raw=True)
+        if (not isinstance(answer, dict) or answer.get('approved') is not True
+                or digest(review) != ref['digest'] or answer.get('plan_digest') != ref['digest']
+                or digest(review['binding']) != key):
+            raise BridgeError('Не подтверждена версия правок движения')
+        beats = apply_direction(review['beats'], answer.get('edits'))
+        return self.publish(dict(review['binding'], direction=digest(answer)), lambda: beats)
+
+    @staticmethod
+    def _check_motion(binding, request):
+        if binding.get('motion_version') and 'parent_request' not in binding:
+            from motion_director import needs_review
+            if needs_review(request['beats']):
+                raise BridgeError('План не прошёл контроль движения')
+
     def publish(self, binding, prepare):
         if self.cancelled(binding):
             raise BridgeError('Запрос иллюстраций отменён')
@@ -139,6 +189,7 @@ class Bridge:
         request = self.request(key)
         if request is None:
             request = {'binding': binding, 'beats': prepare()}
+            self._check_motion(binding, request)
             body = canonical(request)
             if len(body) > CONTROL_BYTES:
                 raise BridgeError('Визуальный план слишком велик')
@@ -147,8 +198,10 @@ class Bridge:
             request = self.request(key)  # Verify committed content following success or a conflict.
         if not isinstance(request, dict) or request.get('binding') != binding:
             raise BridgeError('Сохранённый запрос не совпадает с озвучкой')
+        self._check_motion(binding, request)
         return {k: binding[k] for k in ('job_id', 'draft_id', 'voice_run_id')} | {
-            'key': key, 'digest': digest(request)}
+            'key': key, 'digest': digest(request),
+            **({'motion_version': binding['motion_version']} if 'motion_version' in binding else {})}
 
     def bound_request(self, ref):
         request = self.request(ref['key'])
@@ -158,9 +211,49 @@ class Bridge:
             raise BridgeError('Запрос на иллюстрации изменился или отсутствует')
         return request
 
+    def pending_short(self, ref, job):
+        """Migrate an unrendered v1 static plan. Do not accept a late v1 receipt."""
+        if ref.get('motion_review') or ref.get('motion_version') or self.cancelled(ref):
+            return self.status(ref)
+        import common
+        import motion_director
+        import tts
+        import worker
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        old = self.bound_request(ref)
+        binding = old['binding']
+        if (binding.get('orientation') != 'portrait' or 'parent_request' in binding
+                or not motion_director.needs_review(old['beats'])):
+            return self.status(ref)
+        if not pointer_ok(ref, job['id'], draft_id(job), job.get('voice_artifact_run_id')):
+            raise BridgeError('Озвучка относится к другой редакции')
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            common.gh('run','download',str(ref['voice_run_id']),'-n','worker-output','-D',tmp,timeout=300)
+            worker._verify_voice(root, job)
+            if (file_digest(root/'narration.mp3') != binding['voice_sha256']
+                    or file_digest(root/'audio_manifest.json') != binding['timing_sha256']):
+                raise BridgeError('Изменились файлы озвучки')
+            audio = tts.load_manifest(root/'audio_manifest.json')
+        # Never dispatch a text model from the coordinator. Reuse the verified timing.
+        def plan():
+            return motion_director.direct(job['draft']['scenes'], audio, {'_local_motion_only': True})
+
+        new = dict(binding, motion_version=motion_director.VERSION, supersedes=ref['key'])
+        marker = self._path(ref['key'], 'superseded.json')
+        value = canonical(dict(request_digest=ref['digest'], replacement=digest(new)))
+        self._call(marker, CONTROL_BYTES, method='PUT', payload={
+            'message':'Retire static plan', 'content':base64.b64encode(value).decode()})
+        if self._call(marker, CONTROL_BYTES, raw=True) != value:
+            raise BridgeError('Конфликт версий плана движения')
+        return self.directed(new, plan), None
+
     def status(self, ref, epoch=0):
         if self.cancelled(ref):
             return ref, None
+        if ref.get('motion_review'):
+            return self._direction(ref), None
         if epoch:
             previous = self.bound_request(ref)
             beats = previous['beats']
@@ -220,7 +313,7 @@ class Bridge:
                     raise ValueError
                 ids.append(clip['id'])
                 for filename, hashed in [(clip['file'],clip['sha256'])] + (
-                        [(motion['file'],motion['sha256'])] if beat['kind'] != 'hold' else []):
+                        [(motion['file'],motion['sha256'])] if beat['kind'] not in ('hold','mechanism') else []):
                     if (not isinstance(filename,str) or not NAME.fullmatch(filename)
                             or not sha_ok(hashed) or filename in needed and needed[filename] != hashed):
                         raise ValueError
@@ -262,7 +355,7 @@ class Bridge:
         total = 0
         for index, (beat, clip, path, commit, files) in enumerate(rows):
             clip['shot'] = index
-            for layer in ([clip] if beat['kind'] == 'hold' else [clip, clip['motion']]):
+            for layer in ([clip] if beat['kind'] in ('hold','mechanism') else [clip, clip['motion']]):
                 filename, hashed = layer['file'], layer['sha256']
                 # Different catalog revisions can legitimately reuse the same filename.
                 suffix = '.mp4' if layer is clip else '.png'
