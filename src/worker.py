@@ -53,7 +53,8 @@ def _create_art_request(job, cfg, out, bridge, run_id):
         # Provider diagnostics can contain response fragments. Keep those out of the public log.
         os.environ['MUZALIN_STAGE'] = 'storyboard'
         if orientation == 'portrait':
-            return motion_director.direct(scenes, data, cfg)
+            checkpoints = out.parent / '.storyboard-checkpoints' / art_bridge.digest(binding)
+            return motion_director.direct(scenes, data, cfg, checkpoint_dir=checkpoints)
         return serialize(scenes, data['durs'], data['words'], cfg, private=True)
 
     if orientation == 'portrait':

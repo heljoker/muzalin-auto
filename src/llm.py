@@ -265,8 +265,9 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
     draft_direct = p.get('_draft_direct', False)
     topic_retry = p.get('_topic_retry')
     lightweight = topic_retry is not None
+    storyboard = p.get('_short_storyboard', False)
     reasoning_effort = p['name'] != 'openrouter'
-    thinking_enabled = True
+    thinking_enabled = not storyboard
     json_mode = True
     reasoning_fallback_used = False
     repair_used = False
@@ -281,7 +282,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
         # Reasoning models otherwise spend the entire completion budget thinking and return no JSON.
         # Cloudflare GPT-OSS supports the OpenAI reasoning_effort control.
         if p['name'] == 'cloudflare' and reasoning_effort:
-            body['reasoning_effort'] = 'low' if lightweight or p.get('_structured_edit') else 'high'
+            body['reasoning_effort'] = 'low' if lightweight or storyboard or p.get('_structured_edit') else 'high'
         # Nemotron 3.5 defaults to thinking=True; its model card documents this
         # chat-template switch for direct-answer workloads.
         if p['name'] == 'requesty':
@@ -292,7 +293,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
                 'max_price': {'prompt': 0, 'completion': 0, 'request': 0},
                 'ignore': ['groq', 'google', 'google-ai-studio', 'google-vertex', 'gemini'],
             }
-        if pinned_reserve and (lightweight or draft_direct):
+        if pinned_reserve and (lightweight or draft_direct or storyboard):
             body['reasoning'] = {'effort': 'none'}
             body['chat_template_kwargs'] = {'enable_thinking': False}
         if p['name'] == 'openrouter' and not pinned_reserve:
@@ -331,6 +332,8 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
             if daily or wait > 45:
                 _blocked[p['name']] = time.time() + 3600 * 3
                 raise _Stop('суточный лимит провайдера: ' + r.text[:120])
+            if storyboard:
+                raise _Skip('HTTP 429: модель временно недоступна')
             time.sleep(min(max(wait, 3), 45))
             continue
         if 300 <= code < 400:
@@ -356,7 +359,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
         if code == 400 and not lightweight and reasoning_effort and 'reasoning' in r.text.lower():
             reasoning_effort = False
             continue
-        if code == 400 and not lightweight and not draft_direct and thinking_enabled and ('chat_template_kwargs' in r.text.lower() or 'enable_thinking' in r.text.lower()):
+        if code == 400 and not lightweight and not (draft_direct or storyboard) and thinking_enabled and ('chat_template_kwargs' in r.text.lower() or 'enable_thinking' in r.text.lower()):
             thinking_enabled = False
             continue
         if code != 200:
@@ -381,7 +384,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
                 response_data.get('model', 'unknown'), response_data.get('provider', 'unknown'),
                 finish, completion.get('reasoning_tokens', 'unknown'),
                 response_data.get('id', 'unknown'))
-            if finish == 'length':
+            if finish == 'length' and (not storyboard or not content.strip()):
                 if capture_draft and content.strip():
                     raise DraftRejected('Ответ обрезан лимитом длины. Сократите формулировки.')
                 if lightweight:
@@ -393,7 +396,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
                 if not content.strip():
                     can_disable_reasoning = (reasoning_effort or
                                              (p['name'] == 'requesty' and thinking_enabled))
-                    if not capture_draft and can_disable_reasoning and not reasoning_fallback_used:
+                    if not (capture_draft or storyboard) and can_disable_reasoning and not reasoning_fallback_used:
                         reasoning_effort = False
                         thinking_enabled = False
                         reasoning_fallback_used = True
@@ -424,7 +427,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
             reason = str(e)[:700]
             if capture_draft and content.strip():
                 raise DraftRejected(reason) from None
-            if lightweight:
+            if lightweight or storyboard:
                 raise _Skip('ответ не прошёл проверку структуры')
             if not repair_used:
                 repair_used = True
@@ -449,7 +452,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
             if capture_draft and content.strip():
                 raise DraftRejected('Не удалось проверить структуру черновика. Верните полный JSON.') from None
             # Unexpected transport/decoder failures may still get one direct-mode retry.
-            can_retry_direct = (not lightweight and not reasoning_fallback_used and
+            can_retry_direct = (not (lightweight or storyboard) and not reasoning_fallback_used and
                                 (reasoning_effort or
                                  (p['name'] == 'requesty' and thinking_enabled)))
             if can_retry_direct:
@@ -522,7 +525,8 @@ def ask_edited_json(prompt, cfg, *, check):
             direct = True
 
 
-def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None, *, lightweight=False, private=False):
+def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None, *, lightweight=False, private=False,
+             short_storyboard=False):
     max_tokens = max_tokens or int(cfg.get('llm_max_tokens', 12000))
     providers = active_providers(cfg)
     if not providers:
@@ -540,7 +544,7 @@ def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None, *, light
             if lightweight:
                 p = dict(p, _topic_retry=topic_retry)
             if private:
-                p = dict(p, _private_plan=True)
+                p = dict(p, _private_plan=True, _short_storyboard=short_storyboard)
             if capture_draft:
                 p = dict(p, _draft_capture=capture_draft, _structured_edit=cfg.get('_structured_edit'), _draft_direct=cfg.get('_draft_direct'),
                          models=[model for model in p['models'] if model not in cfg.get('_draft_skip', ())])
