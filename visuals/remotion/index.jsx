@@ -26,7 +26,15 @@ function Mechanism({motion, frames}) {
     open:[0,1-eased], close:[0,eased], explode:[eased,0],
   }[motion.kind];
   const pivot = motion.kind === 'pivot';
-  const wipe = motion.kind === 'cutaway' || motion.kind === 'reveal';
+  // Reveal the isolated cel without moving the background or the camera.
+  const edge = 126 * eased;
+  const reveal = [
+    `polygon(0 0, ${edge}% 0, ${edge-26}% 100%, 0 100%)`,
+    `circle(${72*eased}% at 50% 50%)`,
+    `inset(${100*(1-eased)}% 0 0 0)`,
+    `inset(0 ${50*(1-eased)}% 0 ${50*(1-eased)}%)`,
+  ][motion.variant ?? 0];
+  const wipe = motion.kind === 'cutaway';
   const vertical = ['move_up','move_down','open','close'].includes(motion.kind);
   const opacity = motion.kind === 'pulse' ? .6 - .4*Math.cos(4*Math.PI*active/fps) : 1;
   return <>
@@ -35,7 +43,7 @@ function Mechanism({motion, frames}) {
       <Img src={staticFile(motion.file)} style={{
         position:'absolute', left:0, top:0, objectFit:'contain', opacity,
         width:travel && !vertical ? '60%' : '100%', height:travel && vertical ? '60%' : '100%',
-        clipPath:wipe ? `inset(0 ${100*(1-eased)}% 0 0)` : undefined,
+        clipPath:motion.kind === 'reveal' ? reveal : wipe ? `inset(0 ${100*(1-eased)}% 0 0)` : undefined,
         transformOrigin:pivot ? '25% 50%' : 'center',
         transform:travel ? `translate(${travel[0]*200/3}%,${travel[1]*200/3}%)`
           : pivot ? `scale(.62) rotate(${(motion.reverse ? -1 : 1)*45*eased}deg)`

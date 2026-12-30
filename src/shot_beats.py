@@ -233,6 +233,10 @@ def visual_coverage(assets):
         held = sum(row['duration'] for row in assets if row.get('motion') == 'hold')
         motion = dict(motion_percent=round(100*checked/total, 1) if total else 0,
                       hold_seconds=round(held, 2))
+        if total and all(row.get('art_direction') == 'brand_anime' for row in assets):
+            story = sum(row['duration'] for row in assets if row.get('motion') != 'mechanism')
+            reveals = sum(row['duration'] for row in assets if row.get('motion') == 'reveal')
+            motion.update(anime_percent=round(100*story/total, 1), reveal_seconds=round(reveals, 2))
     return {
         **motion,
         'media_percent': round(100 * media / total, 1) if total else 0,

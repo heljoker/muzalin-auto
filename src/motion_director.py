@@ -1,7 +1,7 @@
 """Shorts only. Author motion on the word clock before requesting any artwork."""
 from shot_beats import normalize
 
-VERSION = 2
+VERSION = 3
 MIN_FRACTION = .70
 
 # Ordered evidence, index of the word triggering the action, in the approved voice.
@@ -36,23 +36,91 @@ def float_events(words, fps):
     return events
 
 
+_STYLE = (
+    'Vertical hand-painted anime film cel, crisp ink and two-tone shadows, '
+    'petrol teal, warm amber rim light and coral accents. Same adult technician '
+    'with navy bob, coral clip and coral jacket across human shots. '
+    'Preserve device shape and screen direction. No lettering. '
+    'Keep face and main subject visible on the plate for editorial reveals. '
+)
+
+
+def _windows(beats, events, fps):
+    """Cover transitions and QA samples on the global clock, including split words."""
+    checks = sample_frames(events, fps) if events else set()
+    offset = 0
+    windows = []
+    for beat in beats:
+        end = offset + beat['frames']
+        active = any(offset <= f < end for f in checks)
+        if events:
+            active |= any(offset < right and end > left for left, right in (
+                (events['rise'], events['stop'] + .32*fps),
+                (events['drain'], events['drain'] + 1.8*fps)))
+        windows.append((offset, active))
+        offset = end
+    # Extend backwards to show power reaching the valve only if the duration budget permits.
+    remaining = offset - 2*sum(b['frames'] for b, (_, active) in zip(beats, windows) if active)
+    if events:
+        for i in reversed(range(1, len(beats))):
+            start, active = windows[i]
+            length = beats[i]['frames']
+            if not active and start < events['rise'] and start + length > events['rise'] - 4*fps:
+                if 2*length >= remaining:
+                    break
+                windows[i] = (start, True)
+                remaining -= 2*length
+    return windows
+
+
+def _check_mix(beats):
+    total = sum(b['frames'] for b in beats)
+    diagram = sum(b['frames'] for b in beats if b['kind'] == 'mechanism')
+    if not total or beats[0]['kind'] == 'mechanism' or diagram*2 >= total:
+        raise ValueError('Нужны аниме-вступление и более половины хронометража без схем')
+
+
 def direct(scenes, data, cfg):
     from build import FPS
     from semantic_motion import serialize
     events = float_events(data['words'], FPS)
     beats = serialize(scenes, data['durs'], data['words'],
                       dict(cfg, _local_motion_only=True) if events else cfg, private=True)
-    if events:
-        offset = 0
-        for beat in beats:
-            if offset <= events['dry']:
-                # One static clean plate, many independently timed views of the same assembly.
-                beat.update(kind='mechanism', cue=0., caption_zones=['bottom'],
-                            rig=dict(type='float_switch', offset=offset, events=events),
-                            background_group='float_switch',
-                            art='Reuse ONE clean studio background, no hardware or text. '
-                                'The dishwasher assembly, water and contacts are rendered in SVG.')
-            offset += beat['frames']
+    for i, (beat, (offset, active)) in enumerate(zip(beats, _windows(beats, events, FPS))):
+        if active:
+            beat.update(kind='mechanism', cue=0., caption_zones=['bottom'],
+                        rig=dict(type='float_switch', offset=offset, events=events),
+                        background_group='float_switch',
+                        art=_STYLE + 'Reuse one empty steel dishwasher interior. '
+                        'Leave the center clear for the animated assembly.')
+            continue
+        view = ('Open on her surprised reaction beside the device, with the subject visible.'
+                if not i else ('Macro detail.', 'Over her shoulder.', 'Inside the device.',
+                               'Reaction in context.')[i % 4])
+        if events:
+            sec = offset / FPS
+            if not i:
+                view = 'Open on her surprised reaction beside the open dishwasher. Show the empty steel tub.'
+            elif sec < 7:
+                view = 'At the open dishwasher, inspect the bottom rack and plates.'
+            elif 7 <= sec < 15:
+                view = 'Under the rack, examine a coral float dome and its stem.'
+            elif offset < events['drain'] and offset >= events['stop']:
+                view = 'Close-up on the silent water inlet above the full tub.'
+            elif events['drain'] < offset < events['start']:
+                view = 'Flashlight reveals a yellow plastic chip wedged under the raised coral dome.'
+            elif events['start'] <= offset < events['dry']:
+                view = 'Start button lit, inlet dry. Same kitchen and dishwasher.'
+            elif offset >= events['dry']:
+                view = ('Dry tub and mesh filter detail.' if sec < events['dry']/FPS + 7
+                        else 'She smiles holding the tiny yellow chip beside the dishwasher.')
+            # An editorial layer reveal makes no assertion about physical movement.
+            if beat['kind'] == 'hold' and beat['frames'] >= 12:
+                beat.update(kind='reveal', cue=0.)
+        beat['art'] = _STYLE + view + ' Match the narrated subject. Vary framing from the last shot.'
+        if beat['kind'] == 'reveal':
+            beat['art'] += ' Supply the focal detail separately as a transparent foreground layer.'
+    _check_mix(beats)
     return beats
 
 
@@ -93,13 +161,16 @@ def validate_bound(beats, words, fps):
     if needs_review(beats):
         raise ValueError('План требует повторной режиссуры')
     events = float_events(words, fps)
-    offset = 0
-    for beat in beats:
-        expected = (dict(type='float_switch', offset=offset, events=events)
-                    if events and offset <= events['dry'] else None)
+    # Previously approved v2 orders start with the full-length assembly.
+    legacy = events and beats[0].get('_legacy_motion') and beats[0].get('rig')
+    if not legacy:
+        _check_mix(beats)
+    for beat, (offset, active) in zip(beats, _windows(beats, events, fps)):
+        if legacy:
+            active = offset <= events['dry']
+        expected = dict(type='float_switch', offset=offset, events=events) if active else None
         if beat.get('rig') != expected or (beat['kind'] == 'mechanism') != bool(expected):
             raise ValueError('Действия механизма не совпадают с озвучкой')
-        offset += beat['frames']
 
 
 def sample_frames(events, fps):

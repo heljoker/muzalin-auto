@@ -107,3 +107,44 @@ class DirectorTests(unittest.TestCase):
         _,data = fixture()
         self.assertIsNone(director.float_events([w for w in data['words'] if w[0]!='drains'],30))
         self.assertIsNone(director.float_events([w for w in data['words'] if w[0]!='wedged'],30))
+
+    def test_anime_opening_and_insert_budget_on_voice_clock(self):
+        scenes, audio = fixture()
+        beats = director.direct(scenes, audio, {})
+        self.assertIn('anime', beats[0]['art'])
+        self.assertNotIn('rig', beats[0])
+        self.assertTrue(any(b['kind'] == 'mechanism' for b in beats))
+        self.assertLess(sum(b['frames'] for b in beats if 'rig' in b)*2,
+                        sum(b['frames'] for b in beats))
+        self.assertTrue(any('rig' not in b for b in beats[13:15]))
+        director.validate_bound(beats, audio['words'], 30)
+        rig = next(b for b in beats if 'rig' in b)
+        with self.assertRaises(ValueError):
+            director.validate_bound([dict(b, kind='hold', rig=None) if b is rig else b
+                                     for b in beats], audio['words'], 30)
+
+    def test_strict_majority_is_time_not_shot_count(self):
+        anime = dict(kind='hold', frames=30)
+        rig = dict(kind='mechanism', frames=60)
+        with self.assertRaises(ValueError):
+            director._check_mix([anime, anime, rig])
+        with self.assertRaises(ValueError):
+            director._check_mix([rig, anime, anime, anime])
+        director._check_mix([anime, rig, anime, anime])
+
+    def test_other_topic_preserves_physical_evidence_and_static_gate(self):
+        audio = dict(words=[('The',0,.1),('wheel',.2,.3),('rotates',.4,.7)], durs=[2])
+        plan = director.direct([dict(narration='The wheel rotates')], audio, {'_local_motion_only': True})
+        self.assertEqual(plan[0]['kind'], 'spin')
+        self.assertIn('anime', plan[0]['art'])
+        audio['words'] = [('A',0,.1),('wheel',.2,.4)]
+        plan = director.direct([dict(narration='A wheel')], audio, {'_local_motion_only': True})
+        self.assertTrue(director.needs_review(plan))
+
+    def test_coverage_separates_reveals_from_rig_time(self):
+        from shot_beats import visual_coverage
+        rows = [dict(art_direction='brand_anime', duration=d, motion=k, visual_gap_seconds=0)
+                for k, d in [('reveal', 1), ('spin', 2), ('mechanism', 2)]]
+        report = visual_coverage(rows)
+        self.assertEqual(report['anime_percent'], 60)
+        self.assertEqual(report['reveal_seconds'], 1)

@@ -121,9 +121,31 @@ class MotionWorkerTests(unittest.TestCase):
             ffmpeg('-f', 'lavfi', '-i', 'color=0x101827:s=320x480:r=30',
                    '-frames:v', '30', '-pix_fmt', 'yuv420p', root/'still.mp4')
             motions = [dict(kind=kind, box=[.2, .3, .3, .2], cue=.2, spin=False, file=str(sprite))
-                       for kind in ('expand', 'contract', 'vibrate', 'pulse')]
+                       for kind in ('expand', 'contract', 'vibrate', 'pulse', 'reveal')]
             counts = [30]*len(motions)
-            remotion_visual.render(root, ['still.mp4']*4, counts, 320, 480, 30, [True]*4, motions=motions)
+            remotion_visual.render(root, ['still.mp4']*len(counts), counts, 320, 480, 30, [True]*len(counts), motions=motions)
+            scores = verify_object_motion(root/'silent.mp4', motions, counts, 30)
+            self.assertTrue(all(score > 0 for score in scores))
+
+    def test_float_across_anime_cuts(self):
+        import motion_director
+        import remotion_visual
+        from shot_beats import verify_object_motion
+        from test_motion_director import fixture
+        scenes, audio = fixture()
+        beats = motion_director.direct(scenes, audio, {})
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            ffmpeg('-f', 'lavfi', '-i', 'color=0x101827:s=360x640:r=30',
+                   '-frames:v', '60', '-pix_fmt', 'yuv420p', root/'still.mp4')
+            layer = root/'detail.png'
+            Image.new('RGBA', (100, 100), '#ff7959').save(layer)
+            motions = [dict(kind=b['kind'], box=[.08,.23,.84,.48], cue=b['cue'],
+                            rig=b.get('rig'), variant=i % 4, file=str(layer))
+                       for i, b in enumerate(beats)]
+            counts = [b['frames'] for b in beats]
+            remotion_visual.render(root, ['still.mp4']*len(beats), counts, 360, 640, 30,
+                                   [True]*len(beats), motions=motions)
             scores = verify_object_motion(root/'silent.mp4', motions, counts, 30)
             self.assertTrue(all(score > 0 for score in scores))
 

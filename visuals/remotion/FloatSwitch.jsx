@@ -77,8 +77,8 @@ export function FloatSwitch({rig}) {
       </linearGradient>
       <clipPath id="fs-basin"><rect x="123" y="435" width="489" height="303" rx="18"/></clipPath>
     </defs>
-    <rect x="50" y="289" width="620" height="622" rx="38" fill={ink} stroke={metal} strokeWidth="4"/>
-    <rect x="122" y="433" width="492" height="306" rx="19" fill="#15334c"/>
+    <rect x="50" y="289" width="620" height="622" rx="38" fill={ink} fillOpacity=".87"  stroke={metal} strokeWidth="4"/>
+    <rect x="122" y="433" width="492" height="306" rx="19" fill="#15334c" fillOpacity=".65"/>
     <g fill="none">
       <path d={feed} stroke={lead} strokeWidth="8"/>
       {signal>0 && open<.12 && <path d={feed} pathLength="1" stroke={live}
@@ -108,12 +108,21 @@ export function FloatSwitch({rig}) {
       <g transform={`translate(0 ${floatY})`}>
         <path d="M350 86V66Q350 0 415 0H479Q544 0 544 66V86Z" fill="url(#fs-float)" stroke="#ffad87" strokeWidth="4"/>
         <path d="M373 42Q382 17 418 17H441" fill="none" stroke="#ffdcc0" strokeWidth="8"/>
+        <path d="M470 6Q533 8 537 71H512Q509 22 470 6" fill="#9d3039" opacity=".58"/>
+        <path d="M396 47L401 58L412 63L401 67L396 79L391 67L380 63L391 58Z"
+          fill="#fff5c8" opacity={.25+.7*blink}/>
         <rect x="335" y="78" width="224" height="21" rx="9" fill={coral} stroke="#ffc098" strokeWidth="3"/>
       </g>
       <path d="M496 738L521 680L505 616L528 596L547 603L527 624L544 684L523 738Z"
         fill={gold} stroke="#fff3ac" strokeWidth="3" opacity={ease(since('drain'),.15,.85)}/>
       <g opacity={ease(fill,.08,1.2)*(1-ease(drain,.9,1))}>
         <path d={surface+' V755H120Z'} fill="url(#fs-water)" opacity=".74"/>
+        {Array.from({length:18}, (_, i) => {
+          const depth = (i*.61 - t*.43 + 100) % 1;
+          return <ellipse key={i} cx={144+i*26+6*Math.sin(t*4+i)}
+            cy={y+9+depth*(737-y)} rx={2+i%4} ry={2+i%3}
+            fill="none" stroke="#dcffff" strokeWidth="1.5" opacity={.75*depth}/>;
+        })}
         <path d={surface} stroke="#a8f3ff" strokeWidth="4" fill="none"/>
       </g>
       <ellipse cx="447" cy={floatY+50} rx={121+6*blink} ry={69+6*blink}

@@ -94,7 +94,7 @@ def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, exclud
     timed = graphic_reasons is not None
     graphic_reasons = graphic_reasons or {}
     local_ids, local_hashes = set(), set(blocked_hashes)
-    plate = None
+    plates = set()
     for index, scene in enumerate(scenes):
         reason = ''
         asset = None
@@ -118,17 +118,16 @@ def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, exclud
                     options['subject'] = subject
                 anime = scene.get('art_direction') == 'brand_anime'
                 if library:
-                    # Only an authored continuous assembly can reuse its own static plate.
+                    # Only the approved float assembly can reuse its plate across anime inserts.
                     rig = scene.get('_motion_request', {}).get('rig')
-                    allowed = local_hashes - {plate} if rig and plate else local_hashes
+                    allowed = local_hashes - plates if rig else local_hashes
                     asset = library.search(query, orientation, local_ids, excluded, allowed,
                                            subject=subject, style='brand_anime' if anime else None,
                                            **({'motion': scene['_motion_request']} if '_motion_request' in scene else {}))
                     if rig and asset:
                         plate = _digest(asset.local_path)
                         local_hashes.add(plate)
-                    else:
-                        plate = None
+                        plates.add(plate)
                 sources = cfg.get('video_sources') or {}
                 strict_anime = isinstance(sources, dict) and sources.get('brand_anime_only') is True
                 if asset is None and not strict_anime and (not anime or scene.get('visual_type') != 'infographic'):
@@ -337,6 +336,7 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
 
     set_stage('download_video_assets')
     clips, fingerprints, used_sources = {}, {}, set()
+    rig_plates = set()
     jobs = []
     for i, asset in enumerate(assets):
         if not asset:
@@ -362,11 +362,13 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                 if digest in blocked_hashes:
                     reasons[i] = 'recent_content'
                     continue
-                continuous = (semantic and i > 0 and digest == fingerprints.get(i-1)
-                              and assets[i].motion.get('rig') and assets[i-1].motion.get('rig'))
-                if (digest in fingerprints.values() and not continuous) or (planned and source in used_sources):
+                rig = semantic and assets[i].motion.get('rig')
+                reused_plate = rig and digest in rig_plates
+                if (digest in fingerprints.values() and not reused_plate) or (planned and source in used_sources):
                     reasons[i] = 'duplicate_content'
                     continue
+                if rig:
+                    rig_plates.add(digest)
                 used_sources.add(source)
                 fingerprints[i] = digest
                 clips[i] = filename
@@ -463,6 +465,11 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
         set_stage('render_remotion_visuals')
         technical = [bool(scene.get('_technical_visual')) for scene in scenes]
         motions = [asset.motion for asset in assets] if semantic else None
+        if semantic and orientation == 'portrait':
+            # Store the variant before cache selection so partial rerenders keep their timing.
+            for i, motion in enumerate(motions):
+                if motion['kind'] == 'reveal':
+                    motion['variant'] = i % 4
         if semantic and cfg.get('_visual_cache'):
             import visual_cache
             hits = visual_cache.render(workdir, clips, counts, W, H, FPS, technical,
