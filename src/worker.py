@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from pathlib import Path
 
 import common
+import codex_smart as smart
 import art_bridge
 import final_archive
 import pipeline
@@ -41,7 +42,10 @@ def _create_art_request(job, cfg, out, bridge, run_id):
                    voice_run_id=run_id, voice_sha256=art_bridge.file_digest(out/'narration.mp3'),
                    timing_sha256=art_bridge.file_digest(out/'audio_manifest.json'), epoch=0)
 
-    if orientation == 'portrait':
+    if smart.enabled(cfg):
+        binding['smart'] = {stage: smart.route(stage, job['kind'])
+                            for stage in ('motion','layers','quality')}
+    if orientation == 'portrait' or smart.enabled(cfg):
         import motion_director
         binding['motion_version'] = motion_director.VERSION
 
@@ -57,7 +61,7 @@ def _create_art_request(job, cfg, out, bridge, run_id):
             return motion_director.direct(scenes, data, cfg, checkpoint_dir=checkpoints)
         return serialize(scenes, data['durs'], data['words'], cfg, private=True)
 
-    if orientation == 'portrait':
+    if orientation == 'portrait' or smart.enabled(cfg):
         return bridge.directed(binding, plan)
     return bridge.publish(binding, plan)
 
@@ -98,7 +102,9 @@ def _generation(job, cfg, mode):
         usage = json.loads((common.ROOT / 'usage.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         usage = {}
-    return dict(models=sorted(usage.get('token_usage', {})), commit=os.getenv('GITHUB_SHA'),
+    stage = 'mix' if mode == 'render' and job.get('mix_run') else mode
+    return dict(route=smart.route(stage,job['kind']) if smart.enabled(cfg) else None,
+                models=sorted(usage.get('token_usage', {})), commit=os.getenv('GITHUB_SHA'),
                 run=os.getenv('GITHUB_RUN_ID'), mode=mode, kind=job.get('kind'),
                 revision=job.get('script_revision'), voice=cfg.get('tts_voice'), rate=cfg.get('tts_rate'),
                 renderer=sources.get('anime_renderer'), semantic=sources.get('semantic_motion'),
@@ -135,6 +141,9 @@ def main():
         shutil.rmtree(out)
     out.mkdir(parents=True)
     try:
+        plan = smart.worker_plan(job, mode, cfg)
+        if plan:
+            common.log('Smart route', plan)
         if mode == 'draft':
             if job.get('kind') == 'long':
                 import long_form

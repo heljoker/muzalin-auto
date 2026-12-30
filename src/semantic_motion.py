@@ -274,12 +274,15 @@ def serialize(scenes, durations, words, cfg, *, private=False, shorts=False, che
     planned, spans, parents = prepare(scenes, durations, words, cfg, private=private, shorts=shorts,
                                       checkpoint_dir=checkpoint_dir)
     return [dict(scene['_motion_request'], parent=parent, frames=frames, fps=FPS,
+                 line=scene['narration'],
                  caption_zones=['top','bottom'])
             for scene,parent,frames in zip(planned,parents,_scene_frame_counts(spans))]
 
 
 def restore(scenes, durations, bound):
     from build import _scene_frame_counts, FPS
+    from motion_director import EDITORIAL, physical_kinds
+    allowed = set(KINDS) | EDITORIAL | physical_kinds()
     beats, ids = bound
     if len(beats) != len(ids):
         raise ValueError('Не все планы связаны с иллюстрациями')
@@ -292,7 +295,7 @@ def restore(scenes, durations, bound):
                 or parents and parent < parents[-1]
                 or type(span) not in (int,float) or not 0 < span <= 3.001
                 or type(cue) not in (int,float) or not 0 <= cue < span
-                or beat.get('fps') != FPS or kind not in (*KINDS, 'mechanism', 'cutaway', 'explode', 'reveal')
+                or beat.get('fps') != FPS or not isinstance(kind, str) or kind not in allowed
                 or (kind == 'mechanism' and not isinstance(beat.get('rig'), dict))
                 or not _spoken_span(subject, scenes[parent]['narration'])
                 or not _spoken_span(action, scenes[parent]['narration'])):

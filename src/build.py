@@ -481,9 +481,15 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
         if semantic:
             from shot_beats import verify_object_motion
             set_stage('verify_object_motion')
-            changes = verify_object_motion(workdir / 'silent.mp4', motions, counts, FPS)
-            for row, fraction, motion in zip(manifest_rows, changes, motions, strict=True):
-                row['motion_seconds'] = max(0., row['duration'] - motion['cue']) if fraction else 0.
+            from motion_director import blink_frames
+            activity = []
+            changes = verify_object_motion(workdir / 'silent.mp4', motions, counts, FPS, activity=activity)
+            for row, fraction, motion, active, frames in zip(manifest_rows, changes, motions, activity, counts, strict=True):
+                window = frames - round(motion['cue'] * FPS)
+                if motion['kind'] == 'character_blink':
+                    window = blink_frames(window, FPS)
+                row['motion_seconds'] = min(row['duration'], window / FPS) if fraction else 0.
+                row['active_seconds'] = min(active, row['motion_seconds'])
                 row['motion_changed_fraction'] = fraction
             manifest.write_text(json.dumps(manifest_rows, ensure_ascii=False, indent=2), encoding='utf-8')
     else:

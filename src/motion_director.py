@@ -1,7 +1,7 @@
-"""Shorts only. Author motion on the word clock before requesting any artwork."""
+"""Author motion on the word clock before requesting any artwork."""
 from shot_beats import normalize
 
-VERSION = 3
+VERSION = 4
 MIN_FRACTION = .70
 
 # Ordered evidence, index of the word triggering the action, in the approved voice.
@@ -87,6 +87,36 @@ _EDITORIAL = {
 }
 
 
+# The narrator need not describe the technician's gestures. They must never
+# imply a new state of the device or overwrite an action timed to a verb.
+GESTURES = {
+    'character_nod': 'Nod toward the subject. Isolate the head, neck joint at (50%,85%).',
+    'character_lean': 'Lean in to inspect. Isolate the waist-up technician, hips at (50%,90%).',
+    'character_blink': 'Keep the open eyes on the plate. Register closed eyelids and skin over both eyes.',
+    'hand_point': 'Point to the subject. Isolate the pointing forearm, elbow at (20%,70%).',
+    'hand_reach': 'Reach right toward the subject without pressing. Isolate the hand and sleeve.',
+    'object_lift': 'Raise a handheld sample for inspection. Isolate hand and sample together.',
+    'object_turn': 'Tilt a handheld sample for inspection. Isolate hand and sample, wrist at (50%,75%).',
+}
+CHARACTER = {k for k in GESTURES if not k.startswith('object_')}
+EDITORIAL = set(_EDITORIAL)
+
+
+def _gesture(beat, kind):
+    beat.update(kind=kind, cue=0.)
+    blink = kind == 'character_blink'
+    if blink:
+        # Only count the short lid movement, not the surrounding open-eye hold.
+        beat['cue'] = (beat['frames'] - blink_frames(beat['frames'], beat['fps'])) // 2 / beat['fps']
+    beat['art'] = ('Anime cel, same navy bob technician, coral jacket. ' + GESTURES[kind] +
+                   ' Separate transparent RGBA PNG in caption-safe travel box. '
+                   'No duplicate on plate. Preserve device state. No text.')
+
+
+def blink_frames(frames, fps):
+    return min(frames, max(8, round(.30*fps)))
+
+
 def _editorial(beat, kind):
     beat.update(kind=kind, cue=0.)
     beat['art'] = (beat.get('art') or _STYLE) + ' ' + _EDITORIAL[kind] + (
@@ -139,9 +169,15 @@ def direct(scenes, data, cfg, *, checkpoint_dir=None):
     return beats
 
 
-def _motion_stats(beats):
+def physical_kinds():
     from semantic_motion import KINDS
-    animated = set(KINDS) - {'hold'} | _EDITORIAL.keys() | {'mechanism'}
+    return (set(KINDS) - {'hold', 'pulse', 'transfer'}) | GESTURES.keys() | {'mechanism'}
+
+
+def _motion_stats(beats, *, physical=False):
+    animated = physical_kinds()
+    if not physical:
+        animated |= EDITORIAL | {'pulse', 'transfer'}
     total = moving = gap = longest = 0
     for beat in beats:
         frames, fps = beat['frames'], beat['fps']
@@ -150,38 +186,50 @@ def _motion_stats(beats):
         active = frames - round(beat['cue'] * fps) if beat['kind'] in animated else 0
         if not 8 <= active <= frames and beat['kind'] != 'mechanism':
             active = 0
-        moving += active
         gap += (frames - active) / fps
         longest = max(longest, gap)
         if active:
-            gap = 0
+            window = blink_frames(active, fps) if beat['kind'] == 'character_blink' else active
+            moving += window
+            gap = (active - window) / fps
+            longest = max(longest, gap)
     return moving / total if total else 0., longest
 
 
-def coverage(beats):
-    return _motion_stats(beats)[0]
+def coverage(beats, *, physical=False):
+    return _motion_stats(beats, physical=physical)[0]
 
 
-def needs_review(beats):
-    fraction, longest = _motion_stats(beats)
+def needs_review(beats, *, physical=False):
+    fraction, longest = _motion_stats(beats, physical=physical)
     # A single-shot repair may start late to match the spoken verb.
     return not fraction or longest > 2 or (len(beats) > 1 and fraction < MIN_FRACTION)
 
 
-def apply_direction(beats, edits):
-    """Codex may reveal a named layer. It cannot change timing or invent physical actions."""
-    if not isinstance(edits, list) or not 1 <= len(edits) <= len(beats):
+def apply_direction(beats, edits, *, physical=False):
+    """Bind reviewed staging without allowing changes to speech or mechanical claims."""
+    if not isinstance(edits, list) or len(edits) > len(beats) or not (edits or physical):
         raise ValueError('Некорректное число поправок')
     out = [dict(b) for b in beats]
+    seen = set()
     for edit in edits:
         if not isinstance(edit, dict) or set(edit) != {'shot', 'kind'}:
             raise ValueError('Недопустимые поля поправки')
-        i = edit['shot']
-        if (type(i) is not int or not 0 <= i < len(out) or out[i]['kind'] != 'hold'
-                or edit['kind'] not in _EDITORIAL):
+        i, kind = edit['shot'], edit['kind']
+        if (type(i) is not int or not 0 <= i < len(out) or i in seen
+                or not isinstance(kind, str) or out[i]['frames'] < 8):
             raise ValueError('Недопустимая поправка движения')
-        _editorial(out[i], edit['kind'])
-    if needs_review(out):
+        seen.add(i)
+        source = out[i]['kind']
+        if source in EDITORIAL | {'hold', 'pulse', 'transfer'} and kind in GESTURES:
+            _gesture(out[i], kind)
+        elif source == 'hold' and kind in EDITORIAL:
+            _editorial(out[i], kind)
+        else:
+            raise ValueError('Недопустимая поправка движения')
+    if physical:
+        _check_mix(out)
+    if needs_review(out, physical=physical):
         raise ValueError('Недостаточное покрытие анимацией')
     return out
 

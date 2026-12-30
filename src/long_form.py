@@ -101,6 +101,21 @@ def _create_long(job, cfg, context):
     return job
 
 
+def valid_edit(d):
+    chapters = d.get('chapters') if isinstance(d, dict) else None
+    if not isinstance(chapters, list) or len(chapters) != 6:
+        return False
+    outline_ok = _outline_ok({
+        'title': d.get('title'), 'description': d.get('description'),
+        'keywords': d.get('keywords'), 'tags': d.get('tags'),
+        'chapters': [{'title': c.get('title'), 'goal': 'ok'} for c in chapters if isinstance(c, dict)]
+    })
+    return (outline_ok and len(chapters) == 6
+            and all(isinstance(c, dict) and _chapter_ok({'paragraphs': c.get('paragraphs')}, i)
+                    for i, c in enumerate(chapters))
+            and _script_roles_ok([p for c in chapters for p in c['paragraphs']]))
+
+
 def apply_edited_draft(job, cfg, text):
     old = job.get('draft') or {}
     prompt = (
@@ -110,20 +125,7 @@ def apply_edited_draft(job, cfg, text):
         'Chapter 1 must start with numbered opening_hook; chapter 4 must start with the only mid_hook, targeting the halfway point of the full video; chapters 2, 3 and 5 use body roles only; chapter 6 must end with an audience_question inviting comments about their everyday lives, then a final_cta asking viewers to like, subscribe and share with friends. '
         'Prior title: ' + str(old.get('title', '')) + '\nUSER EDITED SCRIPT:\n' + text
     )
-    def valid(d):
-        chapters = d.get('chapters') if isinstance(d, dict) else None
-        if not isinstance(chapters, list) or len(chapters) != 6:
-            return False
-        outline_ok = _outline_ok({
-            'title': d.get('title'), 'description': d.get('description'),
-            'keywords': d.get('keywords'), 'tags': d.get('tags'),
-            'chapters': [{'title': c.get('title'), 'goal': 'ok'} for c in chapters if isinstance(c, dict)]
-        })
-        return (outline_ok and len(chapters) == 6
-                and all(isinstance(c, dict) and _chapter_ok({'paragraphs': c.get('paragraphs')}, i)
-                        for i, c in enumerate(chapters))
-                and _script_roles_ok([p for c in chapters for p in c['paragraphs']]))
-    data = llm.ask_edited_json(prompt, cfg, check=valid)
+    data = llm.ask_edited_json(prompt, cfg, check=valid_edit)
     data['review_notes'] = editorial.review(data, job['topic'], news_context(job['topic']), cfg)
     job['draft'] = data
     job['fact_notes'] = [str(f) for ch in data['chapters'] for f in ch.get('facts', [])]

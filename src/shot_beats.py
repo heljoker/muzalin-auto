@@ -135,7 +135,7 @@ class MotionDefect(ValueError):
         super().__init__('Нет видимого движения объекта на планах: ' + ', '.join(map(str, shots)))
 
 
-def verify_object_motion(path, motions, counts, fps):
+def verify_object_motion(path, motions, counts, fps, *, activity=None):
     """Measure visible changes after the cue, inside the approved sprite or signal route.
 
     This is a freeze detector, not a check of the underlying mechanical claim.
@@ -169,6 +169,11 @@ def verify_object_motion(path, motions, counts, fps):
             active = motion['kind'] != 'hold'
             if active:
                 onset = start + round(motion['cue'] * fps)
+                if motion['kind'] == 'character_blink':
+                    from motion_director import blink_frames
+                    end = onset + blink_frames(stop-onset, fps)
+                else:
+                    end = stop
                 mask = Image.new('L', (side, side))
                 draw = ImageDraw.Draw(mask)
                 if motion['kind'] == 'transfer':
@@ -184,7 +189,7 @@ def verify_object_motion(path, motions, counts, fps):
                 raw = process.stdout.read(side*side*3)
                 if len(raw) != side*side*3:
                     raise ValueError(f'Видеоряд оборвался на плане {i+1}')
-                if not active or frame < onset:
+                if not active or not onset <= frame < end:
                     continue
                 image = Image.frombytes('RGB', (side, side), raw)
                 if frame in checkpoints:
@@ -200,6 +205,9 @@ def verify_object_motion(path, motions, counts, fps):
                     changes += 1
                     fractions[i] = max(fractions[i], round(fraction, 4))
                 previous = image
+            if activity is not None:
+                # Samples with a detected change, independent of planned duration.
+                activity.append(2*changes/fps if active else 0.)
             if active and changes < 2:
                 errors.append(i+1)
             start = stop
@@ -228,11 +236,27 @@ def visual_coverage(assets):
             reasons[reason] = reasons.get(reason, 0) + 1
     motion = {}
     if any(row.get('motion') for row in assets):
-        checked = sum(row.get('motion_seconds', row['duration']) for row in assets
-                      if row.get('motion_changed_fraction'))
+        from motion_director import CHARACTER, EDITORIAL, physical_kinds
+        seconds = {}
+        for row in assets:
+            if row.get('motion_changed_fraction'):
+                kind = row.get('motion')
+                seconds[kind] = seconds.get(kind, 0.) + row.get('motion_seconds', row['duration'])
+        checked = sum(seconds.values())
+
+        def percent(kinds):
+            return round(100*sum(seconds.get(kind, 0.) for kind in kinds)/total, 1) if total else 0
+
+        physical = physical_kinds()
         held = sum(row['duration'] for row in assets if row.get('motion') == 'hold')
         motion = dict(motion_percent=round(100*checked/total, 1) if total else 0,
+                      physical_percent=percent(physical),
+                      character_percent=percent(CHARACTER),
+                      object_percent=percent(physical - CHARACTER),
+                      editorial_percent=percent(EDITORIAL),
                       hold_seconds=round(held, 2))
+        if total and all('active_seconds' in row for row in assets):
+            motion['active_frame_percent'] = round(100*sum(row['active_seconds'] for row in assets)/total, 1)
         if total and all(row.get('art_direction') == 'brand_anime' for row in assets):
             story = sum(row['duration'] for row in assets if row.get('motion') != 'mechanism')
             reveals = sum(row['duration'] for row in assets if row.get('motion') == 'reveal')

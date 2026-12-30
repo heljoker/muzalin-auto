@@ -10,6 +10,7 @@ import traceback
 import uuid
 
 import common
+import codex_smart as smart
 import llm
 import long_form
 import pipeline
@@ -150,6 +151,8 @@ def _start_worker(state, job, mode):
     # A mix reuses the result artifact. Large shot metadata stays with the coordinator.
     snapshot.pop('assets', None)
     snapshot.pop('generation', None)
+    if snapshot.get('editor_receipt'):
+        snapshot.pop('fact_notes', None)
     if mode == 'render' and job.get('kind') == 'short' and not job.get('mix_run'):
         snapshot['recent_visual_assets'] = recent_assets(state, job['id'])
     try:
@@ -339,9 +342,14 @@ def _mix_panel(job, path):
     if coverage:
         caption += NL + ('Видеоряд: клипы %.1f%%, схемы и типографика %.1f%%, без подходящего кадра %.2f с.'
                          % (coverage['media_percent'], coverage['graphic_percent'], coverage['gap_seconds']))
-        if 'motion_percent' in coverage:
+        if 'physical_percent' in coverage:
+            caption += NL + ('Движение персонажей %.1f%%, предметов и механизмов %.1f%%, вставки %.1f%%.'
+                             % (coverage['character_percent'], coverage['object_percent'], coverage['editorial_percent']))
+        elif 'motion_percent' in coverage:
             caption += NL + ('Планы с проверенным движением после сигнала занимают %.1f%% ролика. Статичные планы %.2f с.'
                              % (coverage['motion_percent'], coverage['hold_seconds']))
+        if 'active_frame_percent' in coverage:
+            caption += NL + ('Изменения в области действия обнаружены в %.1f%% замеров.' % coverage['active_frame_percent'])
         if 'anime_percent' in coverage:
             caption += NL + ('Аниме без схем %.1f%%. Постепенное появление деталей %.2f с.'
                              % (coverage['anime_percent'], coverage['reveal_seconds']))
@@ -432,6 +440,57 @@ def _repair_art(state, job, shots):
     tg.send('Жду новые иллюстрации для планов ' + ', '.join(map(str, shots)) +
             '. Остальные иллюстрации и озвучка сохранены.')
     return True
+
+
+def _queue_editor(job):
+    job.pop('editor_receipt', None)
+    job.pop('editor_warning', None)
+    job['status'] = 'await_editor'
+    job['editor_key'] = art_bridge.digest(smart.request(job))
+
+
+def _tick_editor(cfg, state, task, pool):
+    job = state.get('current') or {}
+    pending = task and task[1] is not None and not task[1].done()
+    if pending:
+        return task
+    if (job.get('status') != 'await_editor' or state.get('worker') or _dispatch
+            or state.get('control', {}).get('stopped')):
+        return None
+    req = smart.request(job)
+    key = art_bridge.digest(req)
+    if key != job.get('editor_key'):
+        raise ValueError('Изменилась редакция в очереди')
+    if task and task[0] == key:
+        if task[1] is None:
+            if time.monotonic() < task[2]:
+                return task
+        else:
+            try:
+                result = task[1].result()
+            except Exception as exc:
+                log('Editor pending:', type(exc).__name__)
+                if not job.get('editor_warning'):
+                    job['editor_warning'] = True
+                    save_state(state)
+                    common.persist('script: editor pending')
+                    tg.send('Проверка редакции пока не пройдена. Текст сохранён, повторю проверку автоматически.')
+                return key, None, time.monotonic()+120
+            if result:
+                before = dict(job)
+                job.update(result, status='await_script_approval')
+                for field in ('manual_script','manual_script_error','editor_warning','editor_key'):
+                    job.pop(field, None)
+                save_state(state)
+                if common.persist('script: reviewed by ChatGPT') is False:
+                    job.clear()
+                    job.update(before)
+                    save_state(state)
+                    return key, None, time.monotonic()+60
+                _send_script(job)
+                return None
+            return key, None, time.monotonic()+60
+    return key, pool.submit(lambda: smart.exchange(art_bridge.Bridge(cfg), req, cfg)), 0
 
 
 def _tick_art(cfg, state, task, pool):
@@ -687,6 +746,13 @@ def _worker_finished(state):
             job['script_revision'] = int(job.get('script_revision', 0)) + 1
             job.pop('error', None)
             state['worker'] = None
+            if smart.enabled(load_config()):
+                _queue_editor(job)
+                save_state(state)
+                common.persist('script: awaiting ChatGPT')
+                shutil.rmtree(folder, ignore_errors=True)
+                tg.send('ChatGPT проверит факты и смысл перед согласованием. Если текст отсутствует, подготовит сценарий с нуля.')
+                return
             save_state(state)
             common.persist('script: generated')
             _progress(job, 'Черновик требует редакции.' if job.get('manual_script')
@@ -807,7 +873,7 @@ def _worker_finished(state):
             return
         state['worker'] = None
         # После успешной загрузки видео не запускаем повторный рендер: он создал бы дубликат на YouTube.
-        if job.get('status') not in ('await_script_approval', 'await_ready', 'await_mix', 'dispatch_uncertain'):
+        if job.get('status') not in ('await_script_approval', 'await_editor', 'await_ready', 'await_mix', 'dispatch_uncertain'):
             job['status'] = 'failed'
         job['error'] = details
         save_state(state)
@@ -827,6 +893,16 @@ def _begin_edit(job):
 def _accept_edit(text, cfg, state, job):
     if not text or len(text) > 30000:
         tg.send('Редакция должна содержать от 1 до 30 000 символов. Сократите текст и отправьте его заново.')
+        return
+    if smart.enabled(cfg):
+        job.update(manual_script=text, script_revision=int(job.get('script_revision',1))+1)
+        for field in ('draft','edit_parts','edit_rejected','art_request','art_receipt','art_epoch',
+                      'voice_artifact_run_id','approve_mix','mix_run','claims_for'):
+            job.pop(field,None)
+        _queue_editor(job)
+        save_state(state)
+        common.persist('script: edit awaiting ChatGPT')
+        tg.send('Ваша редакция сохранена. ChatGPT проверит факты и структуру до согласования.')
         return
     previous = json.loads(json.dumps(job.get('draft') or {}, ensure_ascii=False))
     manual = {key: job[key] for key in ('manual_script', 'manual_script_error') if key in job}
@@ -1160,6 +1236,13 @@ def on_callback(cb, cfg, state):
             return
         _accept_edit(text, cfg, state, job)
     elif act == 'approve_script' and job.get('status') == 'await_script_approval':
+        if smart.enabled(cfg) and not smart.reviewed(job):
+            job['script_revision'] = job.get('script_revision',1)+1
+            _queue_editor(job)
+            save_state(state)
+            common.persist('script: require current review')
+            tg.send('Проверяю эту версию перед согласованием. Дождитесь нового сценария.')
+            return
         if job.get('manual_script'):
             tg.send('Сначала исправьте черновик через «Редакция» и пройдите проверку сценария.')
             return
@@ -1315,6 +1398,9 @@ def _stop(state):
     state.pop('topic_request', None)
     control = state.setdefault('control', {})
     job = state.get('current') or {}
+    if job.get('editor_key'):
+        marker = art_bridge.cancellation(job['id'], job['editor_key'])
+        state.setdefault('art_cancellations',{})[art_bridge.digest(marker)] = marker
     if job.get('draft') and (job.get('art_request') or
             job.get('worker_mode') == 'voice' and art_bridge.enabled(load_config())):
         marker = art_bridge.cancellation(job['id'], art_bridge.draft_id(job))
@@ -1460,6 +1546,8 @@ def _restart(state, cfg):
         if job.get('status') in ('queued_draft', 'queued_voice', 'queued_render'):
             _resume_current(state)
             tg.send('Рестарт выполнен. Продолжаю сохранённое задание; очередь и данные задания сохранены.')
+        elif job.get('status') == 'await_editor':
+            tg.send('Проверка ChatGPT в очереди. Повторно сценарий не генерирую.')
         elif job.get('status') == 'await_script_approval':
             _send_script(job)
             tg.send('Задание восстановлено. Сценарий ожидает вашего согласования; новая генерация не запускалась.')
@@ -1573,6 +1661,12 @@ def _edit_scene(job, text, cfg, state):
     for key in ('voice_artifact_run_id', 'approve_mix', 'mix_run', 'claims_for',
                 'art_request','art_receipt','art_epoch'):
         job.pop(key, None)
+    if smart.enabled(cfg):
+        _queue_editor(job)
+        save_state(state)
+        common.persist('script: scene awaiting ChatGPT')
+        tg.send('Сцена сохранена. Жду проверку новой редакции.')
+        return
     save_state(state)
     common.persist('script: scene edited')
     _send_script(job)
@@ -1743,6 +1837,8 @@ def on_message(msg, cfg, state):
             tg.send('Укажите номер плана из текущего превью Shorts до загрузки. Допустимо до 8 правок.')
     elif text.split()[:1] == ['/scene']:
         _edit_scene(job, text, cfg, state)
+    elif text == '/script' and job and job.get('status') == 'await_editor':
+        tg.send('Сценарий ожидает проверки ChatGPT. Показать непроверенную версию для согласования пока нельзя.')
     elif text == '/script' and job and job.get('status') == 'await_script_approval':
         try:
             _send_script(job)
@@ -1975,6 +2071,7 @@ def main():
 
     tg.send_menu('Бот запущен. /status — состояние. «Стоп» сбрасывает текущий цикл; «Рестарт» возобновляет сохранённое задание после ошибки.')
     topic_task = None
+    editor_task = None
     art_task = None
     art_cancel_task = None
     art_pool = ThreadPoolExecutor(max_workers=1)
@@ -2001,6 +2098,7 @@ def main():
                 else:
                     _worker_finished(state)
                 art_cancel_task = _tick_art_cancellations(cfg, state, art_cancel_task, art_pool)
+                editor_task = _tick_editor(cfg, state, editor_task, art_pool)
                 art_task = _tick_art(cfg, state, art_task, art_pool)
                 if not state.get('control', {}).get('stopped'):
                     _resume_current(state)

@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'src/**'
+      - 'visuals/remotion/**'
       - 'tests/**'
       - '.github/workflows/**'
       - 'requirements.txt'
@@ -44,3 +45,32 @@ jobs:
                   yaml.safe_load(f)
               print('OK', p)
           PY
+
+  motion-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install -r requirements.txt
+      - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - name: Install pinned browser
+        working-directory: visuals/remotion
+        run: |
+          npm ci --no-audit --no-fund
+          node_modules/.bin/browsers install chrome-headless-shell@139.0.7258.68 --path /tmp/muzalin-browser
+          echo "MUZALIN_REMOTION_BROWSER=$(find /tmp/muzalin-browser -type f -name chrome-headless-shell -print -quit)" >> "$GITHUB_ENV"
+      - name: Render seven gestures and measure movement
+        env:
+          MUZALIN_REMOTION_QA: '1'
+          PYTHONPATH: src:tests
+        run: python -m unittest -v test_physical_motion

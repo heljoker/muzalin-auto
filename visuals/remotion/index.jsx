@@ -3,6 +3,45 @@ import {FloatSwitch} from './FloatSwitch';
 import {AbsoluteFill, Composition, Img, OffthreadVideo, Sequence, interpolate,
   registerRoot, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
 
+// Move a single registered cel about its joint. The plate never moves.
+// Keep a fixed pivot and scale so neither the neck nor the elbow drifts.
+function gesture(motion, active, eased, ratio) {
+  const sign = motion.reverse ? -1 : 1;
+  const arc = Math.sin(Math.PI * eased);
+  const hinge = (x, y, limit, angle) => {
+    // Scale around the box center, then rotate around the registered joint.
+    // Reserve room for the farthest corner even on a wide landscape cel.
+    const reach = Math.max(y/ratio, (1-x)*ratio);
+    const scale = 1 / (1 + 2*reach*Math.sin(limit*Math.PI/180));
+    const offset = p => (50-p*100)*(1-scale);
+    return {
+      transformOrigin:`${100*x}% ${100*y}%`,
+      transform:`translate(${offset(x)}%,${offset(y)}%) scale(${scale}) rotate(${sign*angle}deg)`,
+    };
+  };
+  switch (motion.kind) {
+    case 'character_nod':
+      return hinge(.5, .85, 16, 16*arc - 2*eased);
+    case 'character_lean':
+      return hinge(.5, .9, 14, 13*eased + 3*arc);
+    case 'hand_point':
+      return hinge(.2, .7, 21, -21*eased - 5*arc);
+    case 'hand_reach':
+      return {transform:`translate(${sign*28*(eased-.5)}%,${-6*arc}%) scale(.70)`};
+    case 'object_lift':
+      return {transform:`translate(${sign*7*arc}%,${34*(.5-eased)}%) scale(.65)`};
+    case 'object_turn':
+      return hinge(.5, .75, 17, 34*(eased-.5));
+    case 'character_blink': {
+      const t = Math.min(1, active / (motion.blinkFrames - 1));
+      const closed = Math.min(1, t/.32, (1-t)/.52);
+      return {clipPath:`inset(0 0 ${100*(1-closed)}% 0)`};
+    }
+    default:
+      return null;
+  }
+}
+
 function Mechanism({motion, frames}) {
   const frame = useCurrentFrame();
   const {fps,width,height} = useVideoConfig();
@@ -48,7 +87,8 @@ function Mechanism({motion, frames}) {
         transform:travel ? `translate(${travel[0]*200/3}%,${travel[1]*200/3}%)`
           : pivot ? `scale(.62) rotate(${(motion.reverse ? -1 : 1)*45*eased}deg)`
           : rotary ? `scaleX(${ratio}) rotate(${turn}deg) scaleX(${1/ratio})`
-          : `translateX(${shift}%) scale(${scale})`}} />
+          : `translateX(${shift}%) scale(${scale})`,
+        ...gesture(motion, active, eased, ratio)}} />
     </div>
     {points && <svg viewBox="0 0 1000 1000" preserveAspectRatio="none"
       style={{position:'absolute',inset:0,width:'100%',height:'100%'}}>
