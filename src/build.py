@@ -465,6 +465,11 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
         set_stage('render_remotion_visuals')
         technical = [bool(scene.get('_technical_visual')) for scene in scenes]
         motions = [asset.motion for asset in assets] if semantic else None
+        if semantic and orientation == 'portrait':
+            # Store the variant before cache selection so partial rerenders keep their timing.
+            for i, motion in enumerate(motions):
+                if motion['kind'] == 'reveal':
+                    motion['variant'] = i % 4
         if semantic and cfg.get('_visual_cache'):
             import visual_cache
             hits = visual_cache.render(workdir, clips, counts, W, H, FPS, technical,

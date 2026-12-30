@@ -141,7 +141,8 @@ class MotionWorkerTests(unittest.TestCase):
             layer = root/'detail.png'
             Image.new('RGBA', (100, 100), '#ff7959').save(layer)
             motions = [dict(kind=b['kind'], box=[.08,.23,.84,.48], cue=b['cue'],
-                            rig=b.get('rig'), file=str(layer)) for b in beats]
+                            rig=b.get('rig'), variant=i % 4, file=str(layer))
+                       for i, b in enumerate(beats)]
             counts = [b['frames'] for b in beats]
             remotion_visual.render(root, ['still.mp4']*len(beats), counts, 360, 640, 30,
                                    [True]*len(beats), motions=motions)

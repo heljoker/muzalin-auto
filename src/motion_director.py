@@ -41,6 +41,7 @@ _STYLE = (
     'petrol teal, warm amber rim light and coral accents. Same adult technician '
     'with navy bob, coral clip and coral jacket across human shots. '
     'Preserve device shape and screen direction. No lettering. '
+    'Keep face and main subject visible on the plate for editorial reveals. '
 )
 
 
@@ -117,8 +118,6 @@ def direct(scenes, data, cfg):
             if beat['kind'] == 'hold' and beat['frames'] >= 12:
                 beat.update(kind='reveal', cue=0.)
         beat['art'] = _STYLE + view + ' Match the narrated subject. Vary framing from the last shot.'
-        beat['line'] = ' '.join(word for word, start, _ in data['words']
-                                if offset <= round(start*FPS) < offset + beat['frames'])
         if beat['kind'] == 'reveal':
             beat['art'] += ' Supply the focal detail separately as a transparent foreground layer.'
     _check_mix(beats)

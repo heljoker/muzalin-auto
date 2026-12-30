@@ -26,9 +26,14 @@ function Mechanism({motion, frames}) {
     open:[0,1-eased], close:[0,eased], explode:[eased,0],
   }[motion.kind];
   const pivot = motion.kind === 'pivot';
-  // Ink a diagonal edge across the isolated cel, keeping its background fixed.
+  // Reveal the isolated cel without moving the background or the camera.
   const edge = 126 * eased;
-  const reveal = `polygon(0 0, ${edge}% 0, ${edge-26}% 100%, 0 100%)`;
+  const reveal = [
+    `polygon(0 0, ${edge}% 0, ${edge-26}% 100%, 0 100%)`,
+    `circle(${72*eased}% at 50% 50%)`,
+    `inset(${100*(1-eased)}% 0 0 0)`,
+    `inset(0 ${50*(1-eased)}% 0 ${50*(1-eased)}%)`,
+  ][motion.variant ?? 0];
   const wipe = motion.kind === 'cutaway';
   const vertical = ['move_up','move_down','open','close'].includes(motion.kind);
   const opacity = motion.kind === 'pulse' ? .6 - .4*Math.cos(4*Math.PI*active/fps) : 1;
