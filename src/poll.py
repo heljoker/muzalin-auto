@@ -151,6 +151,8 @@ def _start_worker(state, job, mode):
     # A mix reuses the result artifact. Large shot metadata stays with the coordinator.
     snapshot.pop('assets', None)
     snapshot.pop('generation', None)
+    if snapshot.get('editor_receipt'):
+        snapshot.pop('fact_notes', None)
     if mode == 'render' and job.get('kind') == 'short' and not job.get('mix_run'):
         snapshot['recent_visual_assets'] = recent_assets(state, job['id'])
     try:
@@ -340,7 +342,10 @@ def _mix_panel(job, path):
     if coverage:
         caption += NL + ('Видеоряд: клипы %.1f%%, схемы и типографика %.1f%%, без подходящего кадра %.2f с.'
                          % (coverage['media_percent'], coverage['graphic_percent'], coverage['gap_seconds']))
-        if 'motion_percent' in coverage:
+        if 'physical_percent' in coverage:
+            caption += NL + ('Движение персонажей %.1f%%, предметов и механизмов %.1f%%, вставки %.1f%%.'
+                             % (coverage['character_percent'], coverage['object_percent'], coverage['editorial_percent']))
+        elif 'motion_percent' in coverage:
             caption += NL + ('Планы с проверенным движением после сигнала занимают %.1f%% ролика. Статичные планы %.2f с.'
                              % (coverage['motion_percent'], coverage['hold_seconds']))
         if 'anime_percent' in coverage:

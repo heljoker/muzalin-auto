@@ -10,7 +10,19 @@ import tempfile
 PROJECT = Path(__file__).resolve().parents[1] / 'visuals/remotion'
 
 
+def _check_gesture(path):
+    from PIL import Image
+    with Image.open(path, formats=('PNG',)) as image:
+        if image.mode != 'RGBA':
+            raise ValueError('Жест требует слоя RGBA')
+        alpha = image.getchannel('A').histogram()
+        pixels = image.width * image.height
+        if sum(alpha[:9]) < pixels * .01 or sum(alpha[128:]) < pixels * .01:
+            raise ValueError('Жест требует видимого объекта на прозрачном фоне')
+
+
 def render(workdir, clips, counts, width, height, fps, technical, *, motions=None):
+    from motion_director import GESTURES, blink_frames
     executable = PROJECT / 'node_modules/.bin/remotion'
     if not executable.is_file():
         raise RuntimeError('Remotion не установлен в среде рендера')
@@ -29,9 +41,13 @@ def render(workdir, clips, counts, width, height, fps, technical, *, motions=Non
             if motions is not None:
                 motion = dict(motions[i])
                 onset = round(motion.pop('cue') * fps)
+                if motion['kind'] == 'character_blink':
+                    motion['blinkFrames'] = blink_frames(frames - onset, fps)
                 if motion['kind'] not in ('hold', 'mechanism'):
                     if not 0 <= onset <= frames - 8:
                         raise ValueError('Техническому движению не хватает кадров после произнесённого сигнала')
+                    if motion['kind'] in GESTURES:
+                        _check_gesture(motion['file'])
                     sprite = f'layer-{i}.png'
                     shutil.copyfile(motion['file'], public / sprite)
                     motion['file'] = sprite

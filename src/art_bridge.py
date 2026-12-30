@@ -144,14 +144,14 @@ class Bridge:
         review = self._json(path, limit=CONTROL_BYTES, raw=True, missing=True)
         if review is None:
             beats = prepare()
-            if not needs_review(beats):
+            if not binding.get('smart') and not needs_review(beats):
                 return self.publish(binding, lambda: beats)
             review = dict(binding=binding, beats=beats)
             body = canonical(review)
             if len(body) > CONTROL_BYTES:
                 raise BridgeError('План движения слишком велик')
             self._call(path, CONTROL_BYTES, method='PUT', payload={
-                'message': 'Hold for motion direction', 'content': base64.b64encode(body).decode()})
+                'message': 'Smart motion ' + key if binding.get('smart') else 'Hold for motion direction', 'content': base64.b64encode(body).decode()})
             review = self._json(path, limit=CONTROL_BYTES, raw=True)
         if not isinstance(review, dict) or review.get('binding') != binding:
             raise BridgeError('План движения изменён')
@@ -172,14 +172,20 @@ class Bridge:
                 or digest(review) != ref['digest'] or answer.get('plan_digest') != ref['digest']
                 or digest(review['binding']) != key):
             raise BridgeError('Не подтверждена версия правок движения')
-        beats = apply_direction(review['beats'], answer.get('edits'))
+        routes = review['binding'].get('smart')
+        if routes:
+            from codex_smart import proof
+            proof(answer, routes['motion'], 'Codex')
+        beats = apply_direction(review['beats'], answer.get('edits'), physical=bool(routes))
         return self.publish(dict(review['binding'], direction=digest(answer)), lambda: beats)
 
     @staticmethod
     def _check_motion(binding, request):
         if binding.get('motion_version') and 'parent_request' not in binding:
             from motion_director import needs_review
-            if needs_review(request['beats']):
+            if binding.get('smart') and not sha_ok(binding.get('direction')):
+                raise BridgeError('Нет режиссуры Codex')
+            if needs_review(request['beats'], physical=bool(binding.get('smart'))):
                 raise BridgeError('План не прошёл контроль движения')
 
     def publish(self, binding, prepare):
@@ -194,7 +200,7 @@ class Bridge:
             if len(body) > CONTROL_BYTES:
                 raise BridgeError('Визуальный план слишком велик')
             self._call(self._path(key, 'request.json'), CONTROL_BYTES, method='PUT',
-                       payload={'message': 'Queue art request', 'content': base64.b64encode(body).decode()})
+                       payload={'message': 'Smart layers ' + key if binding.get('smart') else 'Queue art request', 'content': base64.b64encode(body).decode()})
             request = self.request(key)  # Verify committed content following success or a conflict.
         if not isinstance(request, dict) or request.get('binding') != binding:
             raise BridgeError('Сохранённый запрос не совпадает с озвучкой')
@@ -277,13 +283,33 @@ class Bridge:
                 or receipt.get('approved') is not True or not sha_ok(receipt.get('commit'), COMMIT)
                 or not sha_ok(receipt.get('catalog_sha256'))):
             raise BridgeError('Результат не подтверждён для текущего плана')
-        return ref, {k: receipt[k] for k in ('commit','catalog_sha256','request_digest')}
+        if ref.get('motion_version',0) >= 4:
+            binding = self.bound_request(ref)['binding']
+            self._verify_visual_review(binding, receipt)
+        return ref, {k: receipt[k] for k in ('commit','catalog_sha256','request_digest','quality','layers')
+                     if k in receipt}
+
+    @staticmethod
+    def _verify_visual_review(binding, receipt):
+        routes = binding.get('smart')
+        if routes:
+            from codex_smart import proof
+            for role in ('layers', 'quality'):
+                record = receipt.get(role)
+                proof(record, routes[role], 'Codex')
+                if (record.get('catalog_sha256') != receipt['catalog_sha256']
+                        or record.get('request_digest') != receipt['request_digest']):
+                    raise BridgeError('Проверка слоёв относится к другому каталогу')
+            checks = receipt['quality'].get('checks', {})
+            if not all(checks.get(k) is True for k in ('geometry','captions','motion','consistency')):
+                raise BridgeError('Не проведён визуальный контроль')
 
     def _catalog(self, ref, receipt, voice, timing, orientation):
         if self.cancelled(ref):
             raise BridgeError('Запрос иллюстраций отменён')
         request = self.bound_request(ref)
         bound = request['binding']
+        self._verify_visual_review(bound, receipt)
         commit = receipt.get('commit')
         if (receipt.get('request_digest') != ref['digest'] or not sha_ok(commit, COMMIT)
                 or bound.get('voice_sha256') != voice or bound.get('timing_sha256') != timing
