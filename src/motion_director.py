@@ -247,7 +247,7 @@ def apply_direction(beats, edits, *, physical=False):
     out = [dict(b) for b in beats]
     seen = set()
     for edit in edits:
-        if not isinstance(edit, dict) or set(edit) != {'shot', 'kind'}:
+        if not isinstance(edit, dict) or set(edit) not in ({'shot', 'kind'}, {'shot', 'kind', 'subject', 'action'}):
             raise ValueError('Недопустимые поля поправки')
         i, kind = edit['shot'], edit['kind']
         if (type(i) is not int or not 0 <= i < len(out) or i in seen
@@ -255,8 +255,22 @@ def apply_direction(beats, edits, *, physical=False):
             raise ValueError('Недопустимая поправка движения')
         seen.add(i)
         source = out[i]['kind']
+        # Spoken spans are verified again at render time. Keep visual direction
+        # separate so a cross-shot description cannot rewrite narration or rigs.
+        if 'subject' in edit:
+            if (not physical or out[i].get('director_version') != 5
+                    or out[i].get('rig') or kind not in GESTURES):
+                raise ValueError('Visual direction requires a Smart v5 gesture')
+            for field, limit in (('subject', 80), ('action', 320)):
+                value = edit[field]
+                if (not isinstance(value, str) or not 1 <= len(value) <= limit
+                        or not value.isprintable() or value != value.strip()):
+                    raise ValueError('Invalid visual ' + field)
+                out[i]['visual_' + field] = value
         if source in EDITORIAL | {'hold', 'pulse', 'transfer'} and kind in GESTURES:
             _gesture(out[i], kind)
+            if 'subject' in edit:
+                out[i]['art'] += f" Visual subject: {edit['subject']}. Staging: {edit['action']}"
         elif source == 'hold' and kind in EDITORIAL:
             _editorial(out[i], kind)
         else:
