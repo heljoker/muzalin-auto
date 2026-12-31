@@ -166,6 +166,8 @@ class PrivateScreenTests(unittest.TestCase):
             (root/'stage').mkdir()
             studio_sample.render_sample(bridge,key,commit,root/'stage')
             self.assertGreater(len(db.files[path('samples/'+commit+'/control.mp4'),None]),1000)
+            for sheet in ('open.jpg', 'rest.jpg'):
+                self.assertTrue(db.files[path('samples/'+commit+'/'+sheet),None].startswith(bytes.fromhex('ffd8')))
 
     def test_phone(self):
         self.exercise('phone','Heat spreads through metal.')

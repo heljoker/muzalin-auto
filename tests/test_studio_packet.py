@@ -107,11 +107,14 @@ class StudioPacketTest(unittest.TestCase):
         self.raw[path('sample/base.mp4'),commit]=b'fixture'
         def fake_preview(request,folder,target):
             self.assertEqual((folder/'base.mp4').read_bytes(),b'fixture')
-            target.write_bytes(b'preview')
+            import subprocess
+            subprocess.run(['ffmpeg','-v','error','-nostdin','-f','lavfi','-i',
+                            'color=s=64x64:r=30:d=2',str(target)],check=True)
         with TemporaryDirectory() as d,patch.object(studio_sample,'preview',fake_preview),patch.object(self.bridge,'notify') as notify:
-            studio_sample.render_sample(self.bridge,key,commit,Path(d))
+            with patch.object(studio_sample.cinetic_review, 'first_look', side_effect=OSError):
+                studio_sample.render_sample(self.bridge,key,commit,Path(d))
             notify.assert_called_once_with('layers',key,commit)
-            self.assertEqual(self.raw[path('samples/'+commit+'/control.mp4'),None],b'preview')
+            self.assertEqual(self.raw[path('samples/'+commit+'/control.mp4'),None],(Path(d)/'control.mp4').read_bytes())
 
     def test_limit_two_repair_events_even_after_restart(self):
         key='c'*64
