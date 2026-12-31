@@ -122,7 +122,7 @@ class Bridge:
             raise BridgeError('Некорректный идентификатор art bridge')
         return '/contents/queue/' + key + '/' + name
 
-    def notify(self, stage, key, revision=None):
+    def notify(self, stage, key, revision=None, *, retry_from=None):
         """Signal only. Immutable inputs and all replies stay on the private default branch."""
         if not self.event_branch:
             return
@@ -134,6 +134,14 @@ class Bridge:
         current = self._json(path, limit=CONTROL_BYTES, ref=self.event_branch)
         if ''.join(current['content'].split()) == encoded:
             return
+        if retry_from is not None:
+            previous = json.loads(base64.b64decode(current['content']))
+            if (previous.get('key') != key or previous.get('stage') != stage
+                    or previous.get('version') != 1):
+                return
+            prior = previous.get('revision')
+            if prior not in retry_from:
+                return
         if not self._call(path, CONTROL_BYTES, method='PUT', payload=dict(
                 branch=self.event_branch, sha=current['sha'], content=encoded, message='Studio event '+stage)):
             raise BridgeError('SIGNAL_CONFLICT')
@@ -144,6 +152,7 @@ class Bridge:
             return
         root = {'editor':'editor', 'motion':'motion', 'layers':'queue'}[stage]
         record = dict(revision=revision, reason=reason)
+        prior = {None}
         for index in (1, 2):
             path = f'/contents/{root}/{key}/repair-{index}.json'
             old = self._json(path, limit=CONTROL_BYTES, raw=True, missing=True)
@@ -154,7 +163,19 @@ class Bridge:
                 self.notify(stage,key,revision)
                 return
             if old.get('revision') == revision:
+                # The record may have persisted even when the signal PUT failed.
+                if index == 1 and self._json(f'/contents/{root}/{key}/repair-2.json',
+                                             limit=CONTROL_BYTES, raw=True, missing=True) is not None:
+                    return
+                if stage == 'layers':
+                    # A second screen test may be needed while the rejected receipt still exists.
+                    order = self.request(key)
+                    if order and digest(order['binding']) == key and order['binding'].get('motion_version', 0) >= 5:
+                        from studio_sample import pending
+                        pending(self, dict(order['binding'], key=key, digest=digest(order)))
+                self.notify(stage, key, revision, retry_from=prior)
                 return
+            prior.add(old.get('revision'))
         raise BridgeError('REPAIR_LIMIT')
 
     def request(self, key):
@@ -384,7 +405,9 @@ class Bridge:
                 or bound.get('orientation') != orientation):
             raise BridgeError('Иллюстрации не совпадают со сценарием и озвучкой')
         path = self._path(ref['key'], 'catalog/')
-        raw = self._call(path + 'manifest.json', CONTROL_BYTES, ref=commit, raw=True)
+        raw = self._call(path + 'manifest.json', CONTROL_BYTES, ref=commit, raw=True, missing=True)
+        if raw is None:
+            raise BridgeError('CATALOG_ASSET_MISSING')
         if sha256(raw).hexdigest() != receipt.get('catalog_sha256'):
             raise BridgeError('Хеш каталога не совпадает')
         try:

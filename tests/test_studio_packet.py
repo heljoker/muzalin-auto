@@ -67,6 +67,8 @@ class StudioPacketTest(unittest.TestCase):
                     receipt(req,raw,commit,a,dict(b,review_id='layers'))
                 packet=receipt(req,raw,commit,a,b)
                 self.raw[path('receipt.json'),None]=art.canonical(packet)
+                with self.assertRaisesRegex(art.BridgeError, 'CATALOG_ASSET_MISSING'):
+                    self.bridge.status(ref)
                 self.raw[path('catalog/manifest.json'),commit]=raw
                 self.raw[path('catalog/base.mp4'), commit] = b'abc'
                 asset = (path('catalog/layer.png'), commit)
@@ -198,7 +200,38 @@ class StudioPacketTest(unittest.TestCase):
         with patch.object(self.bridge,'notify') as notify:
             for revision in ['a','a','b','b']:
                 self.bridge.repair('motion',key,revision*64,'MOTION_HASH_MISMATCH')
-            self.assertEqual(notify.call_count,2)
+            self.assertEqual(sum("retry_from" not in call.kwargs for call in notify.call_args_list), 2)
             with self.assertRaisesRegex(art.BridgeError,'REPAIR_LIMIT'):
                 self.bridge.repair('motion',key,'c'*64,'MOTION_HASH_MISMATCH')
-            self.assertEqual(notify.call_count,2)
+            self.assertEqual(sum("retry_from" not in call.kwargs for call in notify.call_args_list), 2)
+
+    def test_retry_after_signal_failure(self):
+        self.bridge.event_branch = 'fixture'
+        key = 'b'*64
+        args = ('layers', key, 'd'*64, 'CATALOG_SCHEMA_INVALID')
+        self.assertEqual(poll._bridge_code(art.BridgeError(args[-1])), args[-1])
+        self.assertEqual(poll._bridge_code(art.BridgeError('Art bridge HTTP 503')), 'BRIDGE_HTTP')
+        with patch.object(self.bridge, 'notify', side_effect=art.BridgeError('SIGNAL_CONFLICT')):
+            with self.assertRaises(art.BridgeError):
+                self.bridge.repair(*args)
+        for current in ['a'*64, key]:
+            signal = dict(version=1, stage='layers', key=current, revision=None)
+            self.raw['/contents/signal.json','fixture'] = art.canonical(dict(
+                content=base64.b64encode(art.canonical(signal)).decode(), sha='a'*40))
+            self.bridge.repair(*args)
+            self.assertEqual(self.db.puts, 2 if current == key else 1)
+        self.assertNotIn((self.bridge._path(key, 'repair-2.json'), None), self.raw)
+
+    def test_corrected_sample_despite_rejected_receipt(self):
+        binding = dict(motion_version=5, job_id='sample', draft_id='a'*64)
+        key = art.digest(binding)
+        order = dict(binding=binding)
+        self.bridge.event_branch = 'fixture'
+        path = lambda name: self.bridge._path(key, name)
+        self.raw[path('request.json'), None] = art.canonical(order)
+        self.raw[path('sample.json'), None] = art.canonical(dict(
+            commit='f'*40, request_digest=art.digest(order)))
+        with patch.object(self.bridge, 'notify'), patch('studio_sample.common.gh') as dispatch:
+            for _ in range(3):
+                self.bridge.repair('layers', key, 'd'*64, 'CATALOG_ASSET_SIZE_MISMATCH')
+            dispatch.assert_called_once()

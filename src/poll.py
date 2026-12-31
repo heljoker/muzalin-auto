@@ -454,6 +454,7 @@ def _bridge_code(error):
         ('CATALOG_ASSET_MISSING','CATALOG_ASSET_MISSING'),
         ('CATALOG_ASSET_SIZE_MISMATCH','CATALOG_ASSET_SIZE_MISMATCH'),
         ('CATALOG_ASSET_HASH_MISMATCH','CATALOG_ASSET_HASH_MISMATCH'),
+        ('CATALOG_SCHEMA_INVALID', 'CATALOG_SCHEMA_INVALID'),
         ('Каталог не покрывает', 'CATALOG_SCHEMA_INVALID'),
         ('Проверка слоёв', 'REVIEW_VERSION_MISMATCH'),
         ('Повторяется жест', 'GESTURE_REPEAT'),
