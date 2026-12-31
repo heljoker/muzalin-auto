@@ -31,6 +31,35 @@ def receipt(request, manifest_bytes, commit, layers, quality):
     return result
 
 
+class CatalogReadback(art.Bridge):
+    """Reuse the coordinator's byte checks against a fresh GitHub download."""
+
+    def __init__(self, root, commit):
+        if not art.sha_ok(commit, art.COMMIT):
+            raise ValueError('CATALOG_REVISION_INVALID')
+        self.folder = Path(root) / commit
+
+    def _call(self, name, limit, **kwargs):
+        path = self.folder / name
+        if not path.is_file() or path.is_symlink():
+            raise art.BridgeError('CATALOG_ASSET_MISSING: ' + name)
+        with path.open('rb') as stream:
+            return stream.read(limit + 1)
+
+    def verify(self, manifest_bytes, *, binary=False):
+        if self._call('manifest.json', art.CONTROL_BYTES) != manifest_bytes:
+            raise art.BridgeError('CATALOG_MANIFEST_MISMATCH')
+        for name, metadata in json.loads(manifest_bytes)['files'].items():
+            if not art.NAME.fullmatch(name):
+                raise art.BridgeError('CATALOG_SCHEMA_INVALID')
+            if not binary and metadata['bytes'] > art.ASSET_PART_BYTES and 'parts' not in metadata:
+                raise art.BridgeError(f'{name}: CATALOG_CHUNKING_REQUIRED (run catalog_transport.py)')
+            try:
+                self._verified_asset('', self.folder.name, name, metadata)
+            except art.BridgeError as error:
+                raise art.BridgeError(f'{name}: {error}') from error
+
+
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
@@ -39,11 +68,17 @@ if __name__ == '__main__':
     parser.add_argument('--catalog',type=Path)
     parser.add_argument('--commit')
     parser.add_argument('--quality',type=Path)
+    parser.add_argument('--readback', type=Path, default=Path('readback'),
+                        help='Directory containing COMMIT/ downloaded from the private catalog')
+    parser.add_argument('--binary-upload', action='store_true',
+                        help='Allow large unchunked assets only for direct binary transfers')
     args = parser.parse_args()
     load = lambda path: json.loads(path.read_bytes())
     request, decision = load(args.request), load(args.decision)
     if args.catalog and args.commit and args.quality:
-        result = receipt(request,args.catalog.read_bytes(),args.commit,decision,load(args.quality))
+        manifest = args.catalog.read_bytes()
+        result = receipt(request,manifest,args.commit,decision,load(args.quality))
+        CatalogReadback(args.readback, args.commit).verify(manifest, binary=args.binary_upload)
     elif not (args.catalog or args.commit or args.quality):
         result = direction(request,decision)
     else:
