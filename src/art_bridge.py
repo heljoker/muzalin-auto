@@ -131,6 +131,25 @@ class Bridge:
                 branch=self.event_branch, sha=current['sha'], content=encoded, message='Studio event '+stage)):
             raise BridgeError('SIGNAL_CONFLICT')
 
+    def repair(self, stage, key, revision, reason):
+        """At most two distinct rejected versions per request, including after restarts."""
+        if not self.event_branch:
+            return
+        root = {'editor':'editor', 'motion':'motion', 'layers':'queue'}[stage]
+        record = dict(revision=revision, reason=reason)
+        for index in (1, 2):
+            path = f'/contents/{root}/{key}/repair-{index}.json'
+            old = self._json(path, limit=CONTROL_BYTES, raw=True, missing=True)
+            if old is None:
+                if not self._call(path, CONTROL_BYTES, method='PUT', payload={
+                        'message': 'Repair '+stage, 'content':base64.b64encode(canonical(record)).decode()}):
+                    raise BridgeError('SIGNAL_CONFLICT')
+                self.notify(stage,key,revision)
+                return
+            if old.get('revision') == revision:
+                return
+        raise BridgeError('REPAIR_LIMIT')
+
     def request(self, key):
         return self._json(self._path(key, 'request.json'), limit=CONTROL_BYTES, raw=True, missing=True)
 

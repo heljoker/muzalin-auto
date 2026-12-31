@@ -15,3 +15,11 @@ Next: private transport, preflight, diagnostics, routing, evidence, mechanisms, 
 10. Telegram /status displays stage and safe reason, with approval boundaries intact.
 11. Pending new Actions results. Owner reserves live runs, no fabricated approval. 
 12. Long retry simulation passed. No feature-length real preview tested yet.
+
+## Release candidate PR #74
+
+- 9ace9ad, Actions 52930297363. 290 passed of 299, nine skipped in the offline job. All 12 dedicated browser suite tests passed, including three separate synthetic private screen tests (phone, dishwasher, motor) and chapter recovery. Real owner orders were not started.
+- Event subscription is live for private PR #1. Probe seq=3 confirmed after the production prompt switch. Hourly task remains paused. Do not duplicate either task. Never close the service PR while using this transport.
+- Latest change limits automated repair to two distinct rejected versions per stage and key. Check push CI on the PR head, merge only when green. After merge check main and the next poll version. Do not restore stopped production. Owner initiates live trials.
+- Trial checklist: match new request ID, sealed download, editor evidence, owner approval, timing, motion and sample revision, independent reviews, manifest acceptance, full render and Telegram preview. Record elapsed time, retries and available usage for each job. Three live Shorts and one real Long remain separate acceptance checks.
+- Журнал вручную. Codex, Ponytail, Caveman, Graphify with source recheck after index lag, GitHub Actions, Python, Chromium, Remotion, FFmpeg and ffprobe. Local transport stubs complemented by CI. No local Mac, no paid API or third-party installation.

@@ -172,7 +172,7 @@ def exchange(bridge, req, cfg):
             bridge._call(root+name, art.CONTROL_BYTES, method='PUT', payload={
                 'message': 'Smart editor ' + key, 'content': base64.b64encode(art.canonical(notice)).decode()})
             if cfg.get('studio_event_branch'):
-                bridge.notify('editor', key, art.digest(answer))
+                bridge.repair('editor', key, art.digest(answer), 'EDITOR_REJECTED')
         raise
     return dict(draft=draft, fact_notes=draft['review_notes'][1:],
                 editor_receipt=dict(key=key, model=answer['model'], route=req['route'],

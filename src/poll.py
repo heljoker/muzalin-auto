@@ -462,6 +462,8 @@ def _bridge_code(error):
         ('LAYER_TYPE_INVALID','LAYER_TYPE_INVALID'),
         ('INDEPENDENT_REVIEW_REQUIRED','INDEPENDENT_REVIEW_REQUIRED'),
         ('SIGNAL_CONFLICT','SIGNAL_CONFLICT'),
+        ('REPAIR_LIMIT','REPAIR_LIMIT'),
+        ('SAMPLE_VERSION_INVALID','SAMPLE_VERSION_INVALID'),
         ('HTTP ', 'BRIDGE_HTTP'),
         ('временно недоступен','BRIDGE_UNAVAILABLE')):
         if fragment in message:
@@ -520,7 +522,9 @@ def _tick_editor(cfg, state, task, pool):
                     job['editor_warning'] = True
                     save_state(state)
                     common.persist('script: editor pending')
-                    tg.send('Проверка редакции — ' + code + '. Текст сохранён. Ожидаю исправленный ответ.')
+                    tg.send('Проверка редакции — ' + code + '. Текст сохранён. ' +
+                            ('Две автоматические доработки исчерпаны. Нужна проверка редакции.' if code == 'REPAIR_LIMIT'
+                             else 'Ожидаю исправленный ответ.'))
                 return key, None, time.monotonic()+120
             if result:
                 before = dict(job)
@@ -564,7 +568,8 @@ def _tick_art(cfg, state, task, pool):
                     save_state(state)
                     common.persist('art: pending verification ' + code)
                     tg.send('Проверка иллюстраций — ' + code + '. Озвучка сохранена. ' +
-                            'Повторно проверю ответ без перезапуска генерации.')
+                            ('Две автоматические доработки исчерпаны. Нужна проверка пакета.' if code == 'REPAIR_LIMIT'
+                             else 'Повторно проверю ответ без перезапуска генерации.'))
                     log('Art bridge pending', code)
                 return identity, None, time.monotonic() + (60 if code.startswith('BRIDGE_') else 180)
             before = dict(job)
@@ -593,9 +598,26 @@ def _tick_art(cfg, state, task, pool):
 
     def check():
         bridge = art_bridge.Bridge(cfg)
-        if saved_job.get('kind') == 'short' and not epoch:
-            return bridge.pending_short(snapshot, saved_job)
-        return bridge.status(snapshot,epoch)
+        try:
+            if saved_job.get('kind') == 'short' and not epoch:
+                return bridge.pending_short(snapshot, saved_job)
+            return bridge.status(snapshot,epoch)
+        except (art_bridge.BridgeError, ValueError, TypeError, KeyError) as error:
+            code = _bridge_code(error)
+            # Never resubmit network failures, cancellations or malformed references.
+            if (not epoch and cfg.get('studio_event_branch') and code in {
+                    'MOTION_HASH_MISMATCH','RECEIPT_SCHEMA_INVALID','CATALOG_HASH_MISMATCH',
+                    'CATALOG_SCHEMA_INVALID','REVIEW_VERSION_MISMATCH','GESTURE_REPEAT',
+                    'MOTION_COVERAGE','VISUAL_QA_FAILED','ROLE_MISMATCH','SHOT_MOTION_MISMATCH',
+                    'LAYER_TYPE_INVALID','INDEPENDENT_REVIEW_REQUIRED','INVALID_RESPONSE'}
+                    and not bridge.cancelled(snapshot)):
+                key = snapshot['key']
+                motion = snapshot.get('motion_review')
+                path = ('/contents/motion/'+key+'/direction.json' if motion else bridge._path(key,'receipt.json'))
+                response = bridge._json(path, limit=art_bridge.CONTROL_BYTES, raw=True, missing=True)
+                if response is not None:
+                    bridge.repair('motion' if motion else 'layers', key, art_bridge.digest(response), code)
+            raise
 
     return identity, pool.submit(check), 0
 
@@ -831,7 +853,7 @@ def _worker_finished(state):
             committed = common.persist('voice: generated')
             shutil.rmtree(folder, ignore_errors=True)
             if job['status'] == 'await_art':
-                tg.send('Озвучка сохранена. Мало движения. Жду доработку плана, ImageGen не запущен.'
+                tg.send('Озвучка сохранена. План ожидает проверки режиссуры. ImageGen ещё не запущен.'
                         if request.get('motion_review') else
                         'Озвучка готова. Жду иллюстрации ImageGen для утверждённого сценария.')
             elif committed is not False:

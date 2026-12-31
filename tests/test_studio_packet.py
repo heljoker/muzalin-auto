@@ -112,3 +112,14 @@ class StudioPacketTest(unittest.TestCase):
             studio_sample.render_sample(self.bridge,key,commit,Path(d))
             notify.assert_called_once_with('layers',key,commit)
             self.assertEqual(self.raw[path('samples/'+commit+'/control.mp4'),None],b'preview')
+
+    def test_limit_two_repair_events_even_after_restart(self):
+        key='c'*64
+        self.bridge.event_branch='fixture'
+        with patch.object(self.bridge,'notify') as notify:
+            for revision in ['a','a','b','b']:
+                self.bridge.repair('motion',key,revision*64,'MOTION_HASH_MISMATCH')
+            self.assertEqual(notify.call_count,2)
+            with self.assertRaisesRegex(art.BridgeError,'REPAIR_LIMIT'):
+                self.bridge.repair('motion',key,'c'*64,'MOTION_HASH_MISMATCH')
+            self.assertEqual(notify.call_count,2)
