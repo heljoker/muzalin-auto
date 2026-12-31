@@ -89,7 +89,7 @@ class FinalArchiveTests(unittest.TestCase):
 
     def worker_result(self):
         with patch.dict(sys.modules, {'mix_review': self.review}), \
-                patch.dict(os.environ, WORKER_MODE='render', WORKER_JOB_JSON=json.dumps(self.job)):
+                patch.dict(os.environ, WORKER_MODE='render', WORKER_REQUEST_ID='a'*32), patch('private_worker.snapshot', return_value=self.job):
             self.worker.main()
         folder = self.root / 'worker-output'
         return json.loads((folder / 'result.json').read_text()), folder

@@ -25,10 +25,17 @@ def snapshot(cfg, mode, request_id, job=None):
     if (saved.get('mode') != mode or saved['job'].get('dispatch_request_id') != request_id
             or job is not None and saved['job'] != job):
         raise art.BridgeError('Dispatch mismatch')
+    if job is None:
+        claim = base64.b64encode(art.canonical({'id': request_id})).decode()
+        if not bridge._call(path+'.claimed', art.CONTROL_BYTES, method='PUT',
+                            payload={'message':'Claim dispatch', 'content':claim}):
+            raise art.BridgeError('Dispatch already claimed or unavailable')
     return saved['job']
 
 
 def cipher(run_id, name):
+    if not os.environ.get('ART_BRIDGE_TOKEN','').strip():
+        raise ValueError('Missing artifact credential')
     key = HKDF(algorithm=hashes.SHA256(), length=32, salt=str(run_id).encode(),
                info=b'muzalin/artifact/v5/' + name.encode()).derive(os.environ['ART_BRIDGE_TOKEN'].encode())
     return Fernet(base64.urlsafe_b64encode(key))

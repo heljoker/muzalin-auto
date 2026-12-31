@@ -284,8 +284,8 @@ def _retain_master(job, run_id):
 
 
 def _archive_notice(job):
-    return (f"Архив MP4 не подтверждён. Скачайте финальный файл из Actions "
-            f"→ run {job['artifact_run_id']} → worker-output до истечения срока хранения (2 дня).")
+    return (f"Архив MP4 не подтверждён. Зашифрованный файл хранится в Actions "
+            f"→ run {job['artifact_run_id']} → worker-output (2 дня). Для восстановления нужен координатор.")
 
 
 def _recover_upload_from_youtube(state, job, worker, reason):

@@ -62,4 +62,11 @@ jobs:
         env:
           MUZALIN_REMOTION_QA: '1'
           PYTHONPATH: src:tests
-        run: python -m unittest -v test_physical_motion
+          MUZALIN_REMOTION_QA_OUTPUT: qa-v5
+        run: python -m unittest -v test_physical_motion test_hybrid_motion
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hybrid-synthetic-preview
+          path: qa-v5/hybrid-*
+          retention-days: 3

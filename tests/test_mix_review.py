@@ -128,7 +128,7 @@ class WorkerBoundary(unittest.TestCase):
                 return {'title':'fixture','kind':'short'}
             with patch.object(worker.common,'gh',side_effect=download),patch.object(mix.pipeline,'render_draft',side_effect=picture) as build:
                 for run in (2,3,4):
-                    with patch.dict(os.environ,{'WORKER_MODE':'render','WORKER_JOB_JSON':json.dumps(job)}):
+                    with patch.dict(os.environ,{'WORKER_MODE':'render','WORKER_REQUEST_ID':'a'*32}), patch('private_worker.snapshot', return_value=job):
                         worker.main()
                     folder=root/str(run)
                     (root/'worker-output').rename(folder)

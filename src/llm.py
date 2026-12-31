@@ -273,6 +273,13 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
     repair_used = False
     request_prompt = prompt
     for _ in range(5):
+        timeout = 180
+        route = p.get('_draft_route')
+        if route is not None:
+            timeout = min(45, route['deadline'] - time.monotonic())
+            if timeout < 1 or route['remaining'] <= 0:
+                raise _Stop('Исчерпан бюджет черновика, передайте последнюю версию редактору')
+            route['remaining'] -= 1
         cap = p.get('daily_cap')
         if cap and _spent(p['name']) >= cap:
             raise _Stop('локальный суточный лимит %d запросов исчерпан' % cap)
@@ -306,7 +313,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
             body['response_format'] = {'type': 'json_object'}
         try:
             r = _session.post(p['base'] + '/chat/completions',
-                             headers=_headers(p), json=body, timeout=180, allow_redirects=False)
+                             headers=_headers(p), json=body, timeout=timeout, allow_redirects=False)
         except requests.RequestException as e:
             raise _Skip('сеть: ' + repr(e)[:120])
         code = r.status_code
@@ -332,7 +339,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
             if daily or wait > 45:
                 _blocked[p['name']] = time.time() + 3600 * 3
                 raise _Stop('суточный лимит провайдера: ' + r.text[:120])
-            if storyboard:
+            if storyboard or route is not None:
                 raise _Skip('HTTP 429: модель временно недоступна')
             time.sleep(min(max(wait, 3), 45))
             continue
@@ -377,6 +384,8 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
                 capture_draft(content)
             if pinned_reserve and capture_draft and not content.strip():
                 raise EmptyPinnedDraft(model)
+            if route is not None and not content.strip():
+                raise _Skip('пустой ответ модели')
             finish = choice.get('finish_reason') or 'unknown'
             usage = response_data.get('usage') or {}
             completion = usage.get('completion_tokens_details') or {}
@@ -469,6 +478,7 @@ def _try_model(p, model, prompt, temperature, max_tokens, check):
 
 def _ask_provider(p, prompt, temperature, max_tokens, check):
     models = p.get('models') or []
+    route = p.get('_draft_route')
     if p['name'] == 'cloudflare':
         primary = '@cf/openai/gpt-oss-20b' if '_topic_retry' in p or p.get('_structured_edit') else '@cf/openai/gpt-oss-120b'
         models = sorted(models, key=lambda model: model != primary)
@@ -476,6 +486,8 @@ def _ask_provider(p, prompt, temperature, max_tokens, check):
         models = _requesty_free_models(p)
         if not models:
             raise RuntimeError('Requesty: среди закреплённых моделей нет подтверждённой бесплатной')
+    if route is not None:
+        models = sorted(models, key=lambda model: model != route.get('preferred'))
     last = 'нет разрешённых бесплатных моделей'
     for model in models:
         if p['name'] == 'openrouter' and model in _unavailable_models:
@@ -484,9 +496,22 @@ def _ask_provider(p, prompt, temperature, max_tokens, check):
         attempts = 2 if p['name'] == 'openrouter' and model == 'openrouter/free' else 1
         for attempt in range(attempts):
             try:
-                return _try_model(p, model, prompt, temperature, max_tokens, check)
+                data = _try_model(p, model, prompt, temperature, max_tokens, check)
+                if route is not None:
+                    route['preferred'] = model
+                    route['rejected'].pop(model, None)
+                return data
+            except DraftRejected:
+                if route is not None:
+                    failures = route['rejected']
+                    failures[model] = failures.get(model, 0) + 1
+                    if failures[model] >= 2:
+                        route['skip'].add(model)
+                raise
             except _Skip as e:
-                last = type(e).__name__ if p.get('_private_plan') else str(e)
+                if route is not None:
+                    route['skip'].add(model)
+                last = type(e).__name__ if p.get('_private_plan') or route is not None else str(e)
                 log('ИИ: %s / %s попытка %d/%d: %s' %
                     (p['name'], model, attempt + 1, attempts, last))
                 if 'ответ не подошёл' not in last or attempt + 1 >= attempts:
@@ -533,6 +558,9 @@ def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None, *, light
         raise RuntimeError('Нет доступного разрешённого маршрута ИИ. Отложите генерацию.')
     errors = []
     capture_draft = cfg.get('_draft_capture')
+    route = cfg.get('_draft_route') if capture_draft else None
+    if route is not None:
+        providers.sort(key=lambda provider: route.get('preferred') not in provider['models'])
     if capture_draft and cfg.get('_draft_feedback'):
         prompt += NL + NL + 'Correct the previous draft failure: ' + cfg['_draft_feedback']
     topic_retry = []
@@ -546,12 +574,12 @@ def ask_json(prompt, cfg, temperature=0.8, max_tokens=None, check=None, *, light
             if private:
                 p = dict(p, _private_plan=True, _short_storyboard=short_storyboard)
             if capture_draft:
-                p = dict(p, _draft_capture=capture_draft, _structured_edit=cfg.get('_structured_edit'), _draft_direct=cfg.get('_draft_direct'),
+                p = dict(p, _draft_capture=capture_draft, _draft_route=route, _structured_edit=cfg.get('_structured_edit'), _draft_direct=cfg.get('_draft_direct'),
                          models=[model for model in p['models'] if model not in cfg.get('_draft_skip', ())])
             return _ask_provider(p, prompt, temperature, max_tokens, check)
         except DraftRejected:
             raise
         except Exception as e:
-            errors.append(p['name'] + ': ' + (type(e).__name__ if private else str(e)[:200]))
+            errors.append(p['name'] + ': ' + (type(e).__name__ if private or route is not None else str(e)[:200]))
             log('ИИ: провайдер', p['name'], 'не помог:', errors[-1])
     raise RuntimeError('ИИ не ответил. ' + ' | '.join(errors))

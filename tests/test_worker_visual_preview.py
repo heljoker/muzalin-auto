@@ -126,7 +126,7 @@ class WorkerVisualPreview(unittest.TestCase):
             isolated = patch.dict(sys.modules, {"mix_review": mix_review})
             isolated.start()
             self.addCleanup(isolated.stop)
-            with patch.dict(os.environ, WORKER_MODE="render", WORKER_JOB_JSON=json.dumps(job)), \
+            with patch.dict(os.environ, WORKER_MODE="render", WORKER_REQUEST_ID='a'*32), patch('private_worker.snapshot', return_value=job), \
                     patch.object(builder, "run", side_effect=write_output), \
                     patch("rich_device.render_segment") as cutaway, \
                     patch.object(pipeline, "ensure_ffmpeg"), \

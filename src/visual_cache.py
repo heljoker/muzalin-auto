@@ -51,7 +51,7 @@ def render(folder, clips, counts, width, height, fps, technical, motions, finger
     # Invalidate the picture on renderer changes. Captions and sound do not affect it.
     version = [art_bridge.file_digest(path) for path in (Path(remotion_visual.__file__),
                remotion_visual.PROJECT / 'index.jsx', remotion_visual.PROJECT / 'FloatSwitch.jsx',
-               remotion_visual.PROJECT / 'package-lock.json')]
+               remotion_visual.PROJECT / 'Mechanisms.jsx', remotion_visual.PROJECT / 'package-lock.json')]
     context = art_bridge.canonical([cache['binding'], version, counts, width, height, fps])
     cipher = _cipher(context)
     keys = []

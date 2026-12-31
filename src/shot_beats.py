@@ -149,7 +149,8 @@ def verify_object_motion(path, motions, counts, fps, *, activity=None):
     fractions = [None] * len(counts)
     if all(m['kind'] == 'hold' for m in motions):
         raise ValueError('Нет ни одного анимированного плана')
-    events = next((m['rig']['events'] for m in motions if m['kind']=='mechanism'), None)
+    events = next((m['rig']['events'] for m in motions if m['kind']=='mechanism'
+                   and m['rig']['type'] == 'float_switch'), None)
     if events:
         from motion_director import sample_frames, verify_float
         checkpoints = sample_frames(events, fps)
@@ -217,8 +218,8 @@ def verify_object_motion(path, motions, counts, fps, *, activity=None):
             raise ValueError('Не удалось декодировать видеоряд для проверки движения')
     if events:
         verify_float(samples, events, fps)
-        if any(motions[n-1]['kind']=='mechanism' for n in errors):
-            raise ValueError('Остановилась программная анимация, повтор ImageGen не нужен: '+str(errors))
+    if any(motions[n-1]['kind']=='mechanism' for n in errors):
+        raise ValueError('Остановилась программная анимация, повтор ImageGen не нужен: '+str(errors))
     if errors:
         raise MotionDefect(errors)
     return fractions

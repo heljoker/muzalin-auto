@@ -4,3 +4,7 @@ Base ce99ce7. Resume on codex/smart-studio-v5. Never start, restore or approve p
 1. Private draft PR and event subscription created. Sent isolated probe seq=1. Verify actual delivery from recorded task run before relying on it. Do not duplicate subscription.
 Next: private transport, preflight, diagnostics, routing, evidence, mechanisms, preview, Telegram, three offline trials and long-form. Changes pending tests. See git log for checkpoints.
 2. Worker inputs via private bridge. Public artifacts sealed per run and filename, legacy reads retained. Local transport tests passed. Check Actions before deployment.
+1. Delivery confirmed on seq=2 (STUDIO_PROBE_OK). First signal not individually confirmed. Test subscription only. Switch prompt only after code deployment. 
+2. Initial CI 52929206666 identified 9 legacy fixtures. Migrated to snapshot mocks. Added one-use worker claim and rejection of empty artifact credentials. 
+5–6. Bounded draft generation, chapter reuse inside retry, numeric evidence gate. 7 focused tests and historical rejection replay. See docs/editor-v5.md.
+7–9. V5 deterministic storyboard, four SVG rigs, motion and browser tests in CI. Pending render verification.

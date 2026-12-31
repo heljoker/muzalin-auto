@@ -226,7 +226,10 @@ def prepare(scenes, durations, words, cfg, *, private=False, shorts=False, check
     from build import FPS, _scene_frame_counts
     counts = list(_scene_frame_counts(spans))
     output = []
-    local_only = cfg.get('_local_motion_only') is True
+    smart = private and cfg.get('codex_smart') is True
+    local_only = cfg.get('_local_motion_only') is True or smart
+    # Reserve the opening and at least 60% of the narration for anime cels.
+    rig_budget = sum(counts)*2//5
     short_storyboard = private and shorts
     batch_size = 7 if short_storyboard else 28
     if local_only or not short_storyboard:
@@ -254,6 +257,26 @@ def prepare(scenes, durations, words, cfg, *, private=False, shorts=False, check
                 row = dict(row, kind='hold')
             request = dict(subject=normalize(row['subject']), kind=row['kind'], cue=onset, duration=spans[index],
                            action=action)
+            if smart:
+                from motion_director import rig_for
+                scene = scenes[parents[index]]
+                if row['kind'] == 'hold':
+                    # Preserve a concrete noun across cuts, including CTA fragments.
+                    spoken = normalize(scene['narration']).split()
+                    nouns = set(normalize(scene.get('visual_query') or '').split()) | _PARTS | {
+                        'phone','chip','processor','frame','screen','heat','circuit','sensor',
+                        'device','current','battery','dishwasher','material','metal','graphite'}
+                    candidates = [s for s in tokens + spoken if s in nouns and s not in _STOP]
+                    request['subject'] = next(iter(candidates), next(
+                        (s for s in spoken if s not in _STOP and len(s)>3), tokens[0]))
+                match = rig_for(lines[i])
+                if match and index and counts[index] <= rig_budget and not cfg.get('_float_sequence'):
+                    kind, pos = match
+                    onset = timed[pos+1][1]
+                    if counts[index] - round(onset*FPS) >= 8:
+                        request.update(kind='mechanism', subject=tokens[pos], action=tokens[pos+1],
+                                       cue=onset, rig={'type':kind})
+                        rig_budget -= counts[index]
             output.append(dict(scenes[parents[index]], narration=lines[i],
                                visual_query=f"{row['subject']} {row['action']}",
                                _opening_subject=set(request['subject'].split()),
@@ -273,10 +296,22 @@ def serialize(scenes, durations, words, cfg, *, private=False, shorts=False, che
     from build import _scene_frame_counts, FPS
     planned, spans, parents = prepare(scenes, durations, words, cfg, private=private, shorts=shorts,
                                       checkpoint_dir=checkpoint_dir)
-    return [dict(scene['_motion_request'], parent=parent, frames=frames, fps=FPS,
+    result = [dict(scene['_motion_request'], parent=parent, frames=frames, fps=FPS,
                  line=scene['narration'],
                  caption_zones=['top','bottom'])
             for scene,parent,frames in zip(planned,parents,_scene_frame_counts(spans))]
+    if private and cfg.get('codex_smart') is True:
+        for beat in result:
+            beat['director_version'] = 5
+            scene = scenes[beat['parent']]
+            if '_chapter' in scene:
+                beat['chapter'] = scene['_chapter']
+            if beat['kind'] == 'mechanism':
+                rig = beat['rig']['type']
+                beat.update(caption_zones=['bottom'], background_group=rig,
+                            art=f'Empty anime workshop plate for {rig}. Keep center clear. '
+                                'No text, subject, mechanism or PNG. Remotion draws the mechanism.')
+    return result
 
 
 def restore(scenes, durations, bound):
@@ -304,7 +339,14 @@ def restore(scenes, durations, bound):
         parents.append(parent)
         totals[parent] += span
         request = dict(subject=subject, kind=kind, cue=cue, duration=span, asset_id=asset)
+        if 'chapter' in beat:
+            if type(beat['chapter']) is not int or beat['chapter'] < 0:
+                raise ValueError('Некорректная глава')
+            request['chapter'] = beat['chapter']
         if kind == 'mechanism':
+            if beat['rig'].get('type') != 'float_switch':
+                from motion_director import verify_rig
+                verify_rig(beat)
             request['rig'] = beat['rig']
         planned.append(dict(scenes[parent], visual_query=f'{subject} {action}',
                             _opening_subject=set(subject.split()), _visual_query_gap=False,

@@ -392,7 +392,7 @@ class PinnedReserveTests(unittest.TestCase):
         with TemporaryDirectory() as tmp, patch.dict(sys.modules, {'tts': Mock(), 'yt': Mock()}):
             import worker
             import long_form
-            with patch.dict(os.environ, WORKER_MODE='draft', WORKER_JOB_JSON=json.dumps(job)), \
+            with patch('private_worker.snapshot', return_value=job), patch.dict(os.environ, WORKER_MODE='draft', WORKER_REQUEST_ID='a'*32), \
                  patch.object(worker.common, 'ROOT', Path(tmp)), \
                  patch.object(worker.common, 'apply_usage_baseline'), \
                  patch.object(worker.common, 'load_config', return_value=self.cfg), \
