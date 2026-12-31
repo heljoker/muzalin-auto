@@ -214,7 +214,17 @@ class Bridge:
         if routes:
             from codex_smart import proof
             proof(answer, routes['motion'], 'Codex')
-        beats = apply_direction(review['beats'], answer.get('edits'), physical=bool(routes))
+        edits = answer.get('edits')
+        if 'staging' in answer:
+            # Dual-format replies must describe exactly the same ordered gestures.
+            staging = answer['staging']
+            if (not routes or not isinstance(staging, list)
+                    or not all(isinstance(item, dict) and set(item) == {'shot','kind','subject','action'}
+                               for item in staging)
+                    or canonical(edits) != canonical([{'shot': e['shot'], 'kind': e['kind']} for e in staging])):
+                raise BridgeError('SHOT_MOTION_MISMATCH')
+            edits = staging
+        beats = apply_direction(review['beats'], edits, physical=bool(routes))
         return self.publish(dict(review['binding'], direction=digest(answer)), lambda: beats)
 
     @staticmethod
