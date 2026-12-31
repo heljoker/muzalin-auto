@@ -7,6 +7,8 @@ import tempfile
 
 import art_bridge as art
 import common
+import subprocess
+import cinetic_review
 from remotion_preview import preview, select
 
 
@@ -68,6 +70,20 @@ def render_sample(bridge,key,commit,folder):
     preview(request,folder,target)
     if target.stat().st_size>8*1024**2 or not live():
         raise ValueError('SAMPLE_EXPIRED_OR_LARGE')
+    fps = request['beats'][0]['fps']
+    frames = sum(request['beats'][i]['frames'] for i in shots)
+    pts = cinetic_review.cadence(target, fps, frames)
+    # Optional review aids. A missing sheet must never discard a valid movie.
+    try:
+        for name, data in cinetic_review.first_look(target, pts, fps):
+            if not live():
+                return
+            bridge._call(marker+name, art.CONTROL_BYTES, method='PUT', payload={
+                'message': 'Private Cinetic first look', 'content': base64.b64encode(data).decode()})
+    except (OSError, subprocess.SubprocessError, art.BridgeError):
+        print('CINETIC_SHEETS_UNAVAILABLE')
+    if not live():
+        return
     if bridge._call(marker+'control.mp4',art.CONTROL_BYTES,method='PUT',payload={
             'message':'Private screen test', 'content':base64.b64encode(target.read_bytes()).decode()}):
         bridge.notify('layers',key,commit)
