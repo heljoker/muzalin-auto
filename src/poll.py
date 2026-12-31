@@ -451,6 +451,7 @@ def _bridge_code(error):
         ('версия правок движения', 'MOTION_HASH_MISMATCH'),
         ('Результат не подтверждён', 'RECEIPT_SCHEMA_INVALID'),
         ('Хеш каталога', 'CATALOG_HASH_MISMATCH'),
+        ('CATALOG_DUPLICATE_BASE','CATALOG_DUPLICATE_BASE'),
         ('CATALOG_ASSET_MISSING','CATALOG_ASSET_MISSING'),
         ('CATALOG_ASSET_SIZE_MISMATCH','CATALOG_ASSET_SIZE_MISMATCH'),
         ('CATALOG_ASSET_HASH_MISMATCH','CATALOG_ASSET_HASH_MISMATCH'),
@@ -596,6 +597,16 @@ def _tick_art(cfg, state, task, pool):
                 if _reload_poll.is_set():
                     return None
                 code = _bridge_code(error)
+                if (isinstance(error, art_bridge.DuplicateBaseError)
+                        and error.repair_ref and error.repair_receipt and job.get('kind') == 'short'):
+                    before = dict(job)
+                    job.update(art_request=error.repair_ref, art_receipt=error.repair_receipt)
+                    job.pop('art_epoch', None)
+                    if _repair_art(state, job, error.shots):
+                        return None
+                    job.clear()
+                    job.update(before)
+                    code = 'REPAIR_LIMIT'
                 if job.get('bridge_code') != code:
                     job.update(bridge_code=code, art_wait_warning=True)
                     save_state(state)
@@ -637,10 +648,14 @@ def _tick_art(cfg, state, task, pool):
             return bridge.status(snapshot,epoch)
         except (art_bridge.BridgeError, ValueError, TypeError, KeyError) as error:
             code = _bridge_code(error)
+            if isinstance(error, art_bridge.DuplicateBaseError) and saved_job.get('kind') == 'short':
+                # The coordinator requests an exact subset using the existing immutable parent.
+                _check_art_validator()
+                raise
             # Never resubmit network failures, cancellations or malformed references.
             if (not epoch and cfg.get('studio_event_branch') and code in {
                     'MOTION_HASH_MISMATCH','RECEIPT_SCHEMA_INVALID','CATALOG_HASH_MISMATCH',
-                    'CATALOG_SCHEMA_INVALID','CATALOG_ASSET_MISSING','CATALOG_ASSET_SIZE_MISMATCH',
+                    'CATALOG_SCHEMA_INVALID','CATALOG_DUPLICATE_BASE','CATALOG_ASSET_MISSING','CATALOG_ASSET_SIZE_MISMATCH',
                     'CATALOG_ASSET_HASH_MISMATCH','REVIEW_VERSION_MISMATCH','GESTURE_REPEAT',
                     'MOTION_COVERAGE','VISUAL_QA_FAILED','ROLE_MISMATCH','SHOT_MOTION_MISMATCH',
                     'LAYER_TYPE_INVALID','INDEPENDENT_REVIEW_REQUIRED','INVALID_RESPONSE'}
@@ -1625,12 +1640,12 @@ def _restart(state, cfg):
                     return
                 tg.send('Повторная сборка заблокирована. Проверьте приватные загрузки в YouTube Studio.')
                 return
-            if (mode == 'render' and job.get('failed_stage') == 'restore_private_art'
+            if (mode == 'render' and job.get('failed_stage') in ('restore_private_art', 'search_video_assets')
                     and job.get('draft') and job.get('art_receipt')
                     and art_bridge.pointer_ok(job.get('art_request'), job['id'],
                                               art_bridge.draft_id(job), job.get('voice_artifact_run_id'))):
-                # The old receipt may have passed metadata checks yet reference truncated files.
-                # Re-enter the actual pinned-byte check; it will request repair when necessary.
+                # Recheck an old receipt before dispatch: the pinned files may be
+                # truncated or violate the renderer's no-repeat rule.
                 for key in ('art_receipt', 'picture_run', 'error', 'failed_stage',
                             'failure_traceback', 'last_worker_conclusion', 'bridge_code', 'art_wait_warning'):
                     job.pop(key, None)

@@ -36,6 +36,19 @@ class VoiceBinding(unittest.TestCase):
         self.assertEqual(self.job['draft'], {'title':'approved'})
         self.assertNotIn('art_receipt', self.job)
 
+    def test_search_video_assets_rechecks_bound_art_before_dispatch(self):
+        import art_bridge
+        self.job.update(status='failed', worker_mode='render', failed_stage='search_video_assets',
+                        voice_artifact_run_id=10, draft={'title':'approved'}, kind='short',
+                        art_receipt={'commit':'c'*40})
+        self.job['art_request'] = dict(job_id=self.job['id'], draft_id=art_bridge.draft_id(self.job),
+                                      voice_run_id=10, key='a'*64, digest='b'*64, motion_version=5)
+        self.event('/restart')
+        self.p._start_worker.assert_not_called()
+        self.assertEqual(self.job['status'], 'await_art')
+        self.assertEqual(self.job['voice_artifact_run_id'], 10)
+        self.assertNotIn('art_receipt', self.job)
+
     def test_wrong_job_revision_or_missing_track(self):
         job = dict(id='one', draft={'title':'fixture'}, script_revision=1)
         receipt = dict(ok=True, mode='voice', job_id='one', draft_id=worker._draft_id(job))
