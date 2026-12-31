@@ -10,10 +10,15 @@ import requests
 
 CONTROL_BYTES = 512 * 1024
 MAX_ASSET_BYTES = 32 * 1024**2
+ASSET_PART_BYTES = 512 * 1024
 MAX_TOTAL_BYTES = 256 * 1024**2
 SHA = re.compile(r'[0-9a-f]{64}')
 COMMIT = re.compile(r'[0-9a-f]{40}')
 NAME = re.compile(r'[A-Za-z0-9_-][A-Za-z0-9._-]{0,120}\.(?:mp4|png)')
+
+
+def asset_part_name(name, index):
+    return f'{name}.part{index:03d}'
 
 
 class BridgeError(RuntimeError):
@@ -95,7 +100,9 @@ class Bridge:
                     raise BridgeError('Art bridge HTTP ' + str(response.status_code))
                 body = bytearray()
                 for chunk in response.iter_content(65536):
-                    if len(body) + len(chunk) > limit or monotonic() > deadline:
+                    if monotonic() > deadline:
+                        raise BridgeError('Art bridge временно недоступен')
+                    if len(body) + len(chunk) > limit:
                         raise BridgeError('Превышен допустимый размер art bridge')
                     body.extend(chunk)
                 return bytes(body)
@@ -340,7 +347,9 @@ class Bridge:
             binding = self.bound_request(ref)['binding']
             self._verify_visual_review(binding, receipt)
             if ref['motion_version'] >= 5:
-                self._catalog(ref, receipt, binding['voice_sha256'], binding['timing_sha256'], binding['orientation'])
+                _, rows, _ = self._catalog_chain(ref, receipt, binding['voice_sha256'],
+                                                 binding['timing_sha256'], binding['orientation'])
+                self._verify_catalog_files(rows)
         return ref, {k: receipt[k] for k in ('commit','catalog_sha256','request_digest','quality','layers')
                      if k in receipt}
 
@@ -386,7 +395,42 @@ class Bridge:
         beats = request['beats']
         return bound, [(beat, clip, path, commit, files) for beat, clip in zip(beats, ordered)]
 
-    def materialize(self, ref, receipt, root, voice, timing, orientation):
+    def _verified_asset(self, path, commit, name, metadata):
+        # A receipt is only evidence after the exact pinned bytes can be retrieved.
+        size = metadata['bytes']
+        if 'parts' in metadata:
+            # Small independent transfers reconstruct the full original bytes without re-encoding.
+            data = b''.join(self._verified_asset(path, commit, asset_part_name(name, i), part)
+                            for i, part in enumerate(metadata['parts']))
+        else:
+            try:
+                data = self._call(path + name, size, ref=commit, raw=True, missing=True)
+            except BridgeError as error:
+                if str(error) == 'Превышен допустимый размер art bridge':
+                    raise BridgeError('CATALOG_ASSET_SIZE_MISMATCH') from None
+                raise
+            if data is None:
+                raise BridgeError('CATALOG_ASSET_MISSING')
+        if len(data) != size:
+            raise BridgeError('CATALOG_ASSET_SIZE_MISMATCH')
+        if sha256(data).hexdigest() != metadata['sha256']:
+            raise BridgeError('CATALOG_ASSET_HASH_MISMATCH')
+        return data
+
+    def _verify_catalog_files(self, rows):
+        # Verify the exact effective shot set, including previous revisions for
+        # unreplaced shots, without rereading a shared file for each shot.
+        seen = set()
+        for beat, clip, path, commit, files in rows:
+            layers = [clip] if beat['kind'] in ('hold','mechanism') else [clip, clip['motion']]
+            for layer in layers:
+                name = layer['file']
+                if (path, commit, name) in seen:
+                    continue
+                seen.add((path, commit, name))
+                self._verified_asset(path, commit, name, files[name])
+
+    def _catalog_chain(self, ref, receipt, voice, timing, orientation):
         patches = []
         while True:
             bound, rows = self._catalog(ref, receipt, voice, timing, orientation)
@@ -402,7 +446,10 @@ class Bridge:
                 if not 1 <= number <= len(rows) or rows[number-1][0] != row[0]:
                     raise BridgeError('Правка изменила тайминг или действие')
                 rows[number-1] = row
+        return bound, rows, bool(patches)
 
+    def materialize(self, ref, receipt, root, voice, timing, orientation):
+        bound, rows, patches = self._catalog_chain(ref, receipt, voice, timing, orientation)
         ordered, beats, saved = [], [], set()
         total = 0
         for index, (beat, clip, path, commit, files) in enumerate(rows):
@@ -421,9 +468,7 @@ class Bridge:
                 total += size
                 if total > MAX_TOTAL_BYTES:
                     raise BridgeError('Превышен допустимый размер каталога')
-                data = self._call(path + filename, size, ref=commit, raw=True)
-                if len(data) != size or sha256(data).hexdigest() != hashed:
-                    raise BridgeError('Файл иллюстрации не совпадает с каталогом')
+                data = self._verified_asset(path, commit, filename, files[filename])
                 (root / local).write_bytes(data)
                 saved.add(local)
             if patches:
@@ -473,6 +518,17 @@ def validate_manifest(manifest, request, expected):
             if (type(size) is not int or not 0 < size <= max_size
                     or files[filename]['sha256'] != hashed):
                 raise ValueError
+            if 'parts' in files[filename]:
+                parts = files[filename]['parts']
+                count = (size + ASSET_PART_BYTES - 1) // ASSET_PART_BYTES
+                if count < 2 or not isinstance(parts, list) or len(parts) != count:
+                    raise ValueError
+                for index, part in enumerate(parts):
+                    expected_size = min(ASSET_PART_BYTES, size - index * ASSET_PART_BYTES)
+                    if (not isinstance(part, dict) or set(part) != {'bytes', 'sha256'}
+                            or type(part['bytes']) is not int or part['bytes'] != expected_size
+                            or not sha_ok(part['sha256'])):
+                        raise ValueError
             total += size
         if total > MAX_TOTAL_BYTES:
             raise ValueError

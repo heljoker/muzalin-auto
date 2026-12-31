@@ -451,6 +451,9 @@ def _bridge_code(error):
         ('версия правок движения', 'MOTION_HASH_MISMATCH'),
         ('Результат не подтверждён', 'RECEIPT_SCHEMA_INVALID'),
         ('Хеш каталога', 'CATALOG_HASH_MISMATCH'),
+        ('CATALOG_ASSET_MISSING','CATALOG_ASSET_MISSING'),
+        ('CATALOG_ASSET_SIZE_MISMATCH','CATALOG_ASSET_SIZE_MISMATCH'),
+        ('CATALOG_ASSET_HASH_MISMATCH','CATALOG_ASSET_HASH_MISMATCH'),
         ('Каталог не покрывает', 'CATALOG_SCHEMA_INVALID'),
         ('Проверка слоёв', 'REVIEW_VERSION_MISMATCH'),
         ('Повторяется жест', 'GESTURE_REPEAT'),
@@ -636,7 +639,8 @@ def _tick_art(cfg, state, task, pool):
             # Never resubmit network failures, cancellations or malformed references.
             if (not epoch and cfg.get('studio_event_branch') and code in {
                     'MOTION_HASH_MISMATCH','RECEIPT_SCHEMA_INVALID','CATALOG_HASH_MISMATCH',
-                    'CATALOG_SCHEMA_INVALID','REVIEW_VERSION_MISMATCH','GESTURE_REPEAT',
+                    'CATALOG_SCHEMA_INVALID','CATALOG_ASSET_MISSING','CATALOG_ASSET_SIZE_MISMATCH',
+                    'CATALOG_ASSET_HASH_MISMATCH','REVIEW_VERSION_MISMATCH','GESTURE_REPEAT',
                     'MOTION_COVERAGE','VISUAL_QA_FAILED','ROLE_MISMATCH','SHOT_MOTION_MISMATCH',
                     'LAYER_TYPE_INVALID','INDEPENDENT_REVIEW_REQUIRED','INVALID_RESPONSE'}
                     and not bridge.cancelled(snapshot)):
@@ -1619,6 +1623,21 @@ def _restart(state, cfg):
                 if not job.get('video_id') and _recover_upload_from_youtube(state, job, {'mode': mode}, 'Рестарт'):
                     return
                 tg.send('Повторная сборка заблокирована. Проверьте приватные загрузки в YouTube Studio.')
+                return
+            if (mode == 'render' and job.get('failed_stage') == 'restore_private_art'
+                    and job.get('draft') and job.get('art_receipt')
+                    and art_bridge.pointer_ok(job.get('art_request'), job['id'],
+                                              art_bridge.draft_id(job), job.get('voice_artifact_run_id'))):
+                # The old receipt may have passed metadata checks yet reference truncated files.
+                # Re-enter the actual pinned-byte check; it will request repair when necessary.
+                for key in ('art_receipt', 'picture_run', 'error', 'failed_stage',
+                            'failure_traceback', 'last_worker_conclusion', 'bridge_code', 'art_wait_warning'):
+                    job.pop(key, None)
+                job['status'] = 'await_art'
+                save_state(state)
+                common.persist('art: recheck failed restore')
+                tg.send('Озвучка и сценарий сохранены. Повторно проверяю файлы иллюстраций; '
+                        'сборка начнётся только после проверки каталога.')
                 return
             if mode == 'render' and job.get('failed_stage') == 'restore_voice_artifact':
                 mode = 'voice'
