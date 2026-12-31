@@ -25,6 +25,32 @@ class BridgeError(RuntimeError):
     pass
 
 
+class DuplicateBaseError(BridgeError):
+    def __init__(self, shots):
+        self.shots = shots
+        self.repair_ref = self.repair_receipt = None
+        super().__init__('CATALOG_DUPLICATE_BASE: ' + ', '.join(map(str, shots)))
+
+
+def validate_unique_bases(beats, clips):
+    # Match build._search_assets: only an approved mechanism can share a plate
+    # with another mechanism. IDs and filenames cannot make identical bytes unique.
+    from motion_director import RIGS
+    seen, duplicates = {}, []
+    for number, (beat, clip) in enumerate(zip(beats, clips, strict=True), 1):
+        rig = beat.get('rig') or {}
+        reusable = (beat['kind'] == 'mechanism' and rig.get('type') in (*RIGS, 'float_switch')
+                    and clip['motion']['caption_zone'] == 'bottom')
+        hashed = clip['sha256']
+        if hashed in seen:
+            if not (reusable and seen[hashed]):
+                duplicates.append(number)
+        else:
+            seen[hashed] = reusable
+    if duplicates:
+        raise DuplicateBaseError(duplicates)
+
+
 def canonical(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'),
                       allow_nan=False).encode('utf-8')
@@ -368,8 +394,15 @@ class Bridge:
             binding = self.bound_request(ref)['binding']
             self._verify_visual_review(binding, receipt)
             if ref['motion_version'] >= 5:
-                _, rows, _ = self._catalog_chain(ref, receipt, binding['voice_sha256'],
-                                                 binding['timing_sha256'], binding['orientation'])
+                try:
+                    _, rows, _ = self._catalog_chain(ref, receipt, binding['voice_sha256'],
+                                                     binding['timing_sha256'], binding['orientation'])
+                except DuplicateBaseError as error:
+                    # Only a receipt bound to this exact request may be the parent of a repair.
+                    error.repair_ref = ref
+                    error.repair_receipt = {k: receipt[k] for k in ('commit','catalog_sha256',
+                                            'request_digest','quality','layers') if k in receipt}
+                    raise
                 self._verify_catalog_files(rows)
         return ref, {k: receipt[k] for k in ('commit','catalog_sha256','request_digest','quality','layers')
                      if k in receipt}
@@ -414,7 +447,7 @@ class Bridge:
             manifest = json.loads(raw)
         except (UnicodeError, ValueError):
             raise BridgeError('CATALOG_SCHEMA_INVALID') from None
-        ordered, files = validate_manifest(manifest, request, ref['digest'])
+        ordered, files = validate_manifest(manifest, request, ref['digest'], check_duplicates=False)
         beats = request['beats']
         return bound, [(beat, clip, path, commit, files) for beat, clip in zip(beats, ordered)]
 
@@ -469,6 +502,7 @@ class Bridge:
                 if not 1 <= number <= len(rows) or rows[number-1][0] != row[0]:
                     raise BridgeError('Правка изменила тайминг или действие')
                 rows[number-1] = row
+        validate_unique_bases([row[0] for row in rows], [row[1] for row in rows])
         return bound, rows, bool(patches)
 
     def materialize(self, ref, receipt, root, voice, timing, orientation):
@@ -504,7 +538,7 @@ class Bridge:
         return beats, [clip['id'] for clip in ordered]
 
 
-def validate_manifest(manifest, request, expected):
+def validate_manifest(manifest, request, expected, *, check_duplicates=True):
     try:
         beats, orientation = request["beats"], request["binding"]["orientation"]
         clips, files = manifest['clips'], manifest['files']
@@ -557,4 +591,6 @@ def validate_manifest(manifest, request, expected):
             raise ValueError
     except (ValueError, KeyError, AttributeError, TypeError):
         raise BridgeError('Каталог не покрывает утверждённые планы или нарушает ограничения') from None
+    if check_duplicates:
+        validate_unique_bases(beats, ordered)
     return ordered, files
