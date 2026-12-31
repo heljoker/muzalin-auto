@@ -67,7 +67,7 @@ class BridgeTests(unittest.TestCase):
             self.assertFalse(kw['check']({'shots':[]}))
             raise RuntimeError('provider rejected output')
         with tempfile.TemporaryDirectory() as td, \
-             patch.dict(os.environ,WORKER_MODE='voice',WORKER_JOB_JSON=json.dumps(job),GITHUB_RUN_ID='42'), \
+             patch('private_worker.snapshot', return_value=job), patch.dict(os.environ,WORKER_MODE='voice',WORKER_REQUEST_ID='a'*32,GITHUB_RUN_ID='42'), \
              patch.object(common,'ROOT',Path(td)),patch.object(common,'load_config',return_value=CFG), \
              patch.object(common,'apply_usage_baseline'),patch.object(common,'increment_usage'), \
              patch.object(worker,'_copy_usage'),patch.object(pipeline,'prepare_voice',side_effect=prepared), \

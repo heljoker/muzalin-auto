@@ -5,6 +5,7 @@ import math
 import re
 import shutil
 import sys
+import time
 from pathlib import Path
 import subprocess
 
@@ -442,11 +443,15 @@ def retry_draft(job, cfg, attempt):
     latest = latest_reason = feedback = ''
     direct = False
     skipped = set()
+    long = job.get('kind') == 'long'
+    # A single budget spans revisions, including Long outline and chapters.
+    route = dict(deadline=time.monotonic() + (900 if long else 180),
+                 remaining=20 if long else 6, skip=skipped, rejected={})
     for _ in range(3):
         replies = []
         try:
             result = attempt(dict(job), dict(cfg, _draft_capture=replies.append, _draft_feedback=feedback,
-                                               _draft_direct=direct, _draft_skip=skipped))
+                                               _draft_direct=direct, _draft_skip=skipped, _draft_route=route))
         except (RuntimeError, ValueError) as exc:
             if isinstance(exc, (llm.DraftRejected, ValueError)):
                 feedback = str(exc)[:700]

@@ -61,21 +61,36 @@ def _draft_text(draft):
 
 def create_draft(job, cfg):
     context = news_context(job['topic'])
-    return retry_draft(job, cfg, lambda candidate, settings: _create_long(candidate, settings, context))
+    progress = []
+    return retry_draft(job, cfg, lambda candidate, settings: _create_long(candidate, settings, context, progress))
 
 
-def _create_long(job, cfg, context):
+def _create_long(job, cfg, context, progress=None):
+    # Local to this job and source. Only reuse the validated prefix of a partial draft.
+    if progress is None:
+        progress = []
+
+    def part(index, prompt, check):
+        if index < len(progress):
+            cached = progress[index]
+            if cfg.get('_draft_capture'):
+                cfg['_draft_capture'](json.dumps(cached, ensure_ascii=False))
+            return cached
+        data = llm.ask_json(prompt, cfg, check=check)
+        progress.append(data)
+        return data
+
     L = cfg['long']
     topic = job['topic']
     source_block, fact_rule = context
-    outline = llm.ask_json(prompts.LONG_OUTLINE.format(
+    outline = part(0, prompts.LONG_OUTLINE.format(
         channel=cfg['channel_name'], niche=cfg['niche'], title=topic['title'],
-        angle=topic['angle'], visual_type=topic.get('visual_type', 'realistic'), chapters=L['chapters'], source_block=source_block), cfg,
+        angle=topic['angle'], visual_type=topic.get('visual_type', 'realistic'), chapters=L['chapters'], source_block=source_block),
         check=lambda d: _outline_ok(d) or 'План Long: нужны шесть глав, пять ключевых фраз и 8–12 тегов.')
     outline_text = json.dumps(outline['chapters'], ensure_ascii=False)
     chapters, summary = [], 'nothing yet'
     for i, ch in enumerate(outline['chapters']):
-        data = llm.ask_json(prompts.LONG_CHAPTER.format(
+        data = part(i + 1, prompts.LONG_CHAPTER.format(
             index=i + 1, channel=cfg['channel_name'], niche=cfg['niche'], title=outline['title'],
             visual_type=topic.get('visual_type', 'realistic'),
             outline=outline_text, ch_title=ch['title'], ch_goal=ch['goal'],
@@ -84,10 +99,11 @@ def _create_long(job, cfg, context):
                             'Start this chapter with the single mid_hook paragraph; it should begin near the halfway point of the full video. Remaining paragraphs use body.' if i == 3 else
                             'End with audience_question then final_cta as the last two paragraphs.' if i == len(outline['chapters']) - 1 else
                             'All paragraphs are body; do not add a second opening or ending CTA.')),
-            cfg, check=lambda d, pos=i: _chapter_ok(d, pos) or
+            check=lambda d, pos=i: _chapter_ok(d, pos) or
             'Глава %d: нужны 3–5 абзацев с заданными ролями и описаниями кадров.' % (pos + 1))
         chapters.append({'title': ch['title'], 'paragraphs': data['paragraphs'], 'facts': data.get('facts', [])})
         summary = data.get('summary', summary)
+    progress.clear()  # Whole-script/editorial rejection must invalidate all cached text.
     flat_scenes = [p for chapter in chapters for p in chapter['paragraphs']]
     if not _script_roles_ok(flat_scenes):
         raise llm.DraftRejected('Длинный сценарий не соответствует обязательной структуре хуков и финального CTA.')

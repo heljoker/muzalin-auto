@@ -1,5 +1,6 @@
 """Compose validated local anime clips on the existing post-TTS frame clock."""
 import json
+from itertools import groupby
 import os
 from pathlib import Path
 import shutil
@@ -21,12 +22,48 @@ def _check_gesture(path):
             raise ValueError('Жест требует видимого объекта на прозрачном фоне')
 
 
-def render(workdir, clips, counts, width, height, fps, technical, *, motions=None):
+def render(workdir, clips, counts, width, height, fps, technical, *, motions=None, checkpoint=None):
+    """Keep the original global frame rounding when splitting Long by chapter."""
+    if not motions or not any('chapter' in m for m in motions):
+        return _render(workdir, clips, counts, width, height, fps, technical, motions=motions)
+    chapters = [m.get('chapter') for m in motions]
+    if (len(motions) != len(counts) or any(type(c) is not int or c < 0 for c in chapters)
+            or chapters != sorted(chapters)):
+        raise ValueError('Нарушена последовательность глав')
+    with tempfile.TemporaryDirectory(prefix='chapters-', dir=workdir) as folder:
+        root = Path(folder).resolve()
+        entries = []
+        for n, (_, group) in enumerate(groupby(range(len(counts)), key=chapters.__getitem__)):
+            ids = list(group)
+            part = root / f'part-{n}.mp4'
+            if checkpoint:
+                from art_bridge import digest
+                keys, parts, pending, hits, remaining = checkpoint
+                key = digest([keys[i] for i in ids])
+                if key in parts:
+                    part.write_bytes(parts[key])
+                    hits.update(ids)
+            if not part.exists():
+                try:
+                    _render(workdir, [clips[i] for i in ids], [counts[i] for i in ids], width, height, fps,
+                            [technical[i] for i in ids], motions=[motions[i] for i in ids], output=part)
+                except subprocess.SubprocessError as error:
+                    raise RuntimeError(f'Ошибка рендера главы {chapters[ids[0]] + 1}') from error
+            if checkpoint and sum(map(len, pending.values()))+part.stat().st_size <= remaining:
+                pending[key] = parts[key] if key in parts else part.read_bytes()
+            entries.append(f"file '{part.name}'\n")
+        (root/'list.txt').write_text(''.join(entries), encoding='utf-8')
+        subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-f', 'concat', '-safe', '1',
+                        '-i', 'list.txt', '-c', 'copy', str(workdir.resolve()/'silent.mp4')],
+                       cwd=root, check=True, timeout=180)
+
+
+def _render(workdir, clips, counts, width, height, fps, technical, *, motions=None, output=None):
     from motion_director import GESTURES, blink_frames
     executable = PROJECT / 'node_modules/.bin/remotion'
     if not executable.is_file():
         raise RuntimeError('Remotion не установлен в среде рендера')
-    output = workdir.resolve() / 'silent.mp4'
+    output = output or workdir.resolve() / 'silent.mp4'
     with tempfile.TemporaryDirectory(prefix='remotion-', dir=workdir) as folder:
         root = Path(folder).resolve()
         public = root / 'assets'

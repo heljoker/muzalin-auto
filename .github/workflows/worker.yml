@@ -8,10 +8,6 @@ on:
         required: true
         type: choice
         options: [draft, voice, render]
-      job_json:
-        description: 'JSON задания от Telegram coordinator'
-        required: true
-        type: string
       request_id:
         description: 'Уникальный ID запроса coordinator для точной корреляции запуска'
         required: true
@@ -28,7 +24,6 @@ jobs:
     timeout-minutes: 350
     env:
       WORKER_MODE: ${{ inputs.mode }}
-      WORKER_JOB_JSON: ${{ inputs.job_json }}
       WORKER_REQUEST_ID: ${{ inputs.request_id }}
     steps:
       - uses: actions/checkout@v4
@@ -80,11 +75,16 @@ jobs:
           YT_CLIENT_SECRET: ${{ inputs.mode == 'render' && secrets.YT_CLIENT_SECRET || '' }}
           YT_REFRESH_TOKEN: ${{ inputs.mode == 'render' && secrets.YT_REFRESH_TOKEN || '' }}
         run: python src/worker.py
+      - name: Seal private output
+        if: always() && hashFiles('worker-output/result.json') != ''
+        env:
+          ART_BRIDGE_TOKEN: ${{ secrets.ART_BRIDGE_TOKEN }}
+        run: python src/private_worker.py
       - name: Return result to coordinator
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: worker-output
-          path: worker-output/
+          path: sealed-output/
           if-no-files-found: warn
           retention-days: 2

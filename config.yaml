@@ -100,6 +100,8 @@ visual_style:
 
 # AI video API подключается только после подтверждения бесплатности и лицензии.
 codex_smart: true
+editor_quantity_evidence: true
+studio_event_branch: codex/studio-events-v5
 art_bridge_repo: heljoker/muzalin-art-bridge
 video_sources:
   brand_anime_only: true

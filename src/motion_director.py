@@ -1,7 +1,7 @@
 """Author motion on the word clock before requesting any artwork."""
 from shot_beats import normalize
 
-VERSION = 4
+VERSION = 5
 MIN_FRACTION = .70
 
 # Ordered evidence, index of the word triggering the action, in the approved voice.
@@ -101,6 +101,39 @@ GESTURES = {
 CHARACTER = {k for k in GESTURES if not k.startswith('object_')}
 EDITORIAL = set(_EDITORIAL)
 
+# Only literal, affirmative demonstrations. Match the complete subject and
+# predicate in one timed shot so an unrelated verb cannot trigger an insert.
+RIGS = {
+    'heat_spread': ('heat', {'spreads', 'travels', 'flows', 'moves'}),
+    'water_jet': ('water', {'sprays', 'jets', 'squirts'}),
+    'rotor': ('rotor', {'turns', 'spins', 'rotates'}),
+    'current': ('current', {'flows', 'passes', 'travels'}),
+}
+
+
+def rig_for(line):
+    words = normalize(line).split()
+    if set(words) & {'not','no','never','cannot','doesn','isn','unless','if','without',
+                     'whether','stops','might','could','would','may','can','fails'}:
+        return None
+    for kind, (subject, actions) in RIGS.items():
+        for i, word in enumerate(words[:-1]):
+            if word == subject and words[i+1] in actions:
+                return kind, i
+    return None
+
+
+def verify_rig(beat):
+    match = rig_for(beat['line'])
+    if not match:
+        raise ValueError('Нет действия для технической вставки')
+    kind, i = match
+    tokens = normalize(beat['line']).split()
+    if (beat['rig'] != {'type': kind} or beat['subject'] != tokens[i]
+            or beat['action'] != tokens[i+1] or beat['caption_zones'] != ['bottom']
+            or beat['frames'] - round(beat['cue'] * beat['fps']) < 8):
+        raise ValueError('Техническая вставка не соответствует словам')
+
 
 def _gesture(beat, kind):
     beat.update(kind=kind, cue=0.)
@@ -129,7 +162,7 @@ def direct(scenes, data, cfg, *, checkpoint_dir=None):
     from semantic_motion import serialize
     events = float_events(data['words'], FPS)
     beats = serialize(scenes, data['durs'], data['words'],
-                      dict(cfg, _local_motion_only=True) if events else cfg, private=True,
+                      dict(cfg, _local_motion_only=True, _float_sequence=True) if events else cfg, private=True,
                       shorts=True, checkpoint_dir=checkpoint_dir)
     for i, (beat, (offset, active)) in enumerate(zip(beats, _windows(beats, events, FPS))):
         if active:
@@ -159,7 +192,8 @@ def direct(scenes, data, cfg, *, checkpoint_dir=None):
             elif offset >= events['dry']:
                 view = ('Dry tub and mesh filter detail.' if sec < events['dry']/FPS + 7
                         else 'She smiles holding the tiny yellow chip beside the dishwasher.')
-        beat['art'] = _STYLE + view + ' Match the narrated subject. Vary framing from the last shot.'
+        if beat['kind'] != 'mechanism':
+            beat['art'] = _STYLE + view + ' Match the narrated subject. Vary framing from the last shot.'
     if events or needs_review(beats):
         # The renderer also rotates through four reveal masks by shot index.
         for i, beat in enumerate(beats):
@@ -229,6 +263,12 @@ def apply_direction(beats, edits, *, physical=False):
             raise ValueError('Недопустимая поправка движения')
     if physical:
         _check_mix(out)
+        if len(out) >= 10 and any(b.get('director_version') == 5 for b in out):
+            kinds = [b['kind'] for b in out]
+            for kind in GESTURES:
+                if kinds.count(kind)*5 > len(out) or any(
+                        kinds[i:i+3] == [kind]*3 for i in range(len(out)-2)):
+                    raise ValueError('Повторяется жест: ' + kind)
     if needs_review(out, physical=physical):
         raise ValueError('Недостаточное покрытие анимацией')
     return out
@@ -246,6 +286,9 @@ def validate_bound(beats, words, fps):
         if legacy:
             active = offset <= events['dry']
         expected = dict(type='float_switch', offset=offset, events=events) if active else None
+        if not events and (beat.get('rig') or {}).get('type') in RIGS and beat['kind'] == 'mechanism':
+            verify_rig(beat)
+            continue
         if beat.get('rig') != expected or (beat['kind'] == 'mechanism') != bool(expected):
             raise ValueError('Действия механизма не совпадают с озвучкой')
 

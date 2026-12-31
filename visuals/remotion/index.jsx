@@ -1,4 +1,5 @@
 import React from 'react';
+import {Insert} from './Mechanisms';
 import {FloatSwitch} from './FloatSwitch';
 import {AbsoluteFill, Composition, Img, OffthreadVideo, Sequence, interpolate,
   registerRoot, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
@@ -46,7 +47,8 @@ function Mechanism({motion, frames}) {
   const frame = useCurrentFrame();
   const {fps,width,height} = useVideoConfig();
   if (motion.kind === 'hold') return null;
-  if (motion.kind === 'mechanism') return <FloatSwitch rig={motion.rig}/>;
+  if (motion.kind === 'mechanism') return motion.rig.type === 'float_switch'
+    ? <FloatSwitch rig={motion.rig}/> : <Insert motion={motion} frame={frame} fps={fps}/>;
   const active = Math.max(0, frame - motion.onset);
   const rotary = motion.kind === 'spin' || motion.kind === 'transfer';
   const turn = rotary && motion.spin ? active / fps * (motion.reverse ? -360 : 360) : 0;

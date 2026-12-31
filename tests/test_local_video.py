@@ -120,7 +120,7 @@ class LocalVideoTests(unittest.TestCase):
                 original([*command[:2], '-filter_threads', '2', '-filter_complex_threads', '2',
                           *command[2:-1], '-threads', '2', command[-1]], cwd)
 
-            with patch.dict(os.environ, WORKER_MODE='render', WORKER_JOB_JSON=json.dumps(job)),                     patch.object(builder, 'run', side_effect=bounded_threads):
+            with patch.dict(os.environ, WORKER_MODE='render', WORKER_REQUEST_ID='a'*32), patch('private_worker.snapshot', return_value=job),                     patch.object(builder, 'run', side_effect=bounded_threads):
                 worker.main()
         footage.find_clip.assert_not_called()
         meta = json.loads((self.root / 'worker-output' / 'result.json').read_text())['meta']

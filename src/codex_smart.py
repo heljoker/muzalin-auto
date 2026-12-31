@@ -1,5 +1,7 @@
 """Cloud routing for the private production queue. Never shell out to a Mac."""
 import base64
+import json
+import re
 from urllib.parse import urlsplit
 
 import art_bridge as art
@@ -46,6 +48,42 @@ def proof(answer, expected, actor):
         raise ValueError('Ответ не соответствует назначенной роли или профилю')
 
 
+def _opening_source(opening, facts, topic, article=None):
+    """Match the same quantity and unit in a claim and its short source excerpt."""
+    from pipeline import _QUANTITY_PATTERN, _quantity_value
+
+    def measured(text, match):
+        value = _quantity_value(match.group())
+        if value is None or value[1]:  # Percent is already part of the parsed quantity.
+            return value
+        tail = text[match.end():].lstrip()
+        unit = re.match(r'(?:degrees?\s+|°\s*)(Celsius|Fahrenheit|[CF])\b', tail, re.I)
+        if unit:
+            return value, '°' + unit[1][0].upper()
+        # Preserve SI case (mW vs MW), and require the same counted object.
+        token = re.match(r'[\w°µ/²³]+', tail)
+        return value, token[0] if token else ''
+
+    opening = opening.strip()
+    start = _QUANTITY_PATTERN.match(opening)
+    expected = measured(opening, start) if start else None
+
+    def supports(text):
+        return any(measured(text, m) == expected and not text[:m.start()].rstrip().endswith(('-', '−'))
+                   for m in _QUANTITY_PATTERN.finditer(text))
+
+    if expected is not None:
+        for item in facts:
+            excerpt = item.get('excerpt')
+            if not isinstance(excerpt, str) or not 8 <= len(excerpt.strip()) <= 240 or len(excerpt.split()) > 25:
+                continue
+            if article is not None and (item['url'] != topic['source_url'] or excerpt not in article):
+                continue
+            if supports(item['claim']) and supports(excerpt):
+                return dict(source=item['url'], quantity=start.group(), excerpt=excerpt)
+    raise ValueError('HOOK_EVIDENCE: укажите число и единицу хука в claim и дословной цитате excerpt из источника')
+
+
 def validate(req, answer, cfg):
     import editorial
     import pipeline
@@ -79,6 +117,8 @@ def validate(req, answer, cfg):
         raise ValueError('Нет подтверждений')
     notes = []
     for item in facts:
+        if not isinstance(item, dict) or not isinstance(item.get('url'), str):
+            raise ValueError('Недопустимый источник')
         claim, url = item['claim'], item['url']
         parsed = urlsplit(url)
         if (not isinstance(claim,str) or not 5 <= len(claim.strip()) <= 280 or
@@ -87,12 +127,16 @@ def validate(req, answer, cfg):
             raise ValueError('Недопустимый источник')
         notes.append(claim + ' — ' + url)
     topic = req['topic']
+    article = None
     if topic.get('kind') == 'news':
         ctx = pipeline.news_context(topic)
         pipeline._record_opening_evidence(data, topic, ctx)
+        article = json.loads(ctx[0].split('\n', 1)[1])['article_text']
         if topic['source_url'] not in data['description']:
             data['description'] += '\n\nSource: ' + topic['source_url']
         notes.extend(editorial.review(data, topic, ctx, cfg, generated=True))
+    if cfg.get('editor_quantity_evidence') is True:
+        data['opening_evidence'] = _opening_source(lines[0]['narration'], facts, topic, article)
     data['review_notes'] = ['ChatGPT · проверка фактов и редактура', *notes]
     if len(art.canonical(data)) > 44000:
         raise ValueError('Сократите редакторские заметки перед отправкой в worker')
@@ -115,6 +159,8 @@ def exchange(bridge, req, cfg):
         raise art.BridgeError('Конфликт редакций')
     answer = read('review.json')
     if answer is None:
+        if cfg.get('studio_event_branch'):
+            bridge.notify('editor', key)
         return None
     try:
         draft = validate(req, answer, cfg)
@@ -125,6 +171,8 @@ def exchange(bridge, req, cfg):
             notice = dict(reason=str(error)[:800] if isinstance(error,ValueError) else 'Invalid response schema')
             bridge._call(root+name, art.CONTROL_BYTES, method='PUT', payload={
                 'message': 'Smart editor ' + key, 'content': base64.b64encode(art.canonical(notice)).decode()})
+            if cfg.get('studio_event_branch'):
+                bridge.repair('editor', key, art.digest(answer), 'EDITOR_REJECTED')
         raise
     return dict(draft=draft, fact_notes=draft['review_notes'][1:],
                 editor_receipt=dict(key=key, model=answer['model'], route=req['route'],

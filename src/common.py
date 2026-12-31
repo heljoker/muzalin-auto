@@ -257,20 +257,21 @@ def gh(*args, check=True, timeout=60):
         raise RuntimeError('gh команда превысила таймаут %d секунд' % timeout) from exc
     if check and p.returncode:
         raise RuntimeError('gh ' + ' '.join(args[:3]) + ' завершился с ошибкой: ' + (p.stderr or p.stdout)[-1200:])
+    if p.returncode == 0 and args[:2] == ('run', 'download') and 'worker-output' in args and '-D' in args:
+        from private_worker import restore
+        restore(args[args.index('-D')+1], args[2])
     return p
 
 
 def dispatch_worker(mode, job):
-    """Запускает worker с JSON задания. Worker не имеет права менять state.json."""
-    payload = json.dumps(job, ensure_ascii=False, separators=(',', ':'))
-    if len(payload.encode('utf-8')) > 60000:
-        raise ValueError('Данные задания слишком велики для workflow_dispatch (>60 KB)')
+    from private_worker import snapshot
     branch = os.environ.get('GITHUB_REF_NAME') or 'main'
     request_id = str(job.get('dispatch_request_id') or '')
     if not request_id:
         raise ValueError('Для worker не задан уникальный dispatch_request_id')
+    snapshot(load_config(), mode, request_id, job)
     gh('workflow', 'run', 'worker.yml', '--ref', branch, '-f', 'mode=' + mode,
-       '-f', 'job_json=' + payload, '-f', 'request_id=' + request_id)
+       '-f', 'request_id=' + request_id)
     deadline = time.time() + 90
     expected_name = 'worker-' + request_id
     while time.time() < deadline:
