@@ -7,6 +7,7 @@ import re
 import shutil
 import time
 import traceback
+from threading import Event
 import uuid
 
 import common
@@ -543,11 +544,37 @@ def _tick_editor(cfg, state, task, pool):
     return key, pool.submit(lambda: smart.exchange(art_bridge.Bridge(cfg), req, cfg)), 0
 
 
+# A long-lived poll can have old modules in memory even after persist() rebases.
+# Compare the checkout that started this process, not the current working tree.
+_reload_poll = Event()
+_poll_revision = None
+
+
+def _check_art_validator():
+    if not _poll_revision:
+        return
+    try:
+        local = common._git('rev-parse', '--verify', _poll_revision + ':src')
+        branch = os.environ.get('GITHUB_REF_NAME') or 'main'
+        remote = common.gh('api', 'repos/{owner}/{repo}/git/trees/' + branch,
+                           '--jq', '.tree[] | select(.path=="src" and .type=="tree") | .sha',
+                           timeout=12)
+        expected = local.stdout.strip()
+        current = remote.stdout.strip()
+        if local.returncode or not all(art_bridge.sha_ok(v, art_bridge.COMMIT) for v in (expected, current)):
+            raise RuntimeError
+    except (OSError, RuntimeError):
+        raise art_bridge.BridgeError('Art bridge временно недоступен') from None
+    if current != expected:
+        _reload_poll.set()
+        raise art_bridge.BridgeError('VALIDATOR_UPDATED')
+
+
 def _tick_art(cfg, state, task, pool):
     job = state.get('current') or {}
     ref = job.get('art_request')
     pending = task and task[1] is not None and not task[1].done()
-    if (job.get('status') != 'await_art' or not ref or state.get('worker') or _dispatch
+    if (_reload_poll.is_set() or job.get('status') != 'await_art' or not ref or state.get('worker') or _dispatch
             or state.get('control',{}).get('stopped')):
         return task if pending else None
     epoch = job.get('art_epoch',0)
@@ -562,6 +589,8 @@ def _tick_art(cfg, state, task, pool):
             try:
                 updated, receipt = task[1].result()
             except Exception as error:
+                if _reload_poll.is_set():
+                    return None
                 code = _bridge_code(error)
                 if job.get('bridge_code') != code:
                     job.update(bridge_code=code, art_wait_warning=True)
@@ -616,6 +645,7 @@ def _tick_art(cfg, state, task, pool):
                 path = ('/contents/motion/'+key+'/direction.json' if motion else bridge._path(key,'receipt.json'))
                 response = bridge._json(path, limit=art_bridge.CONTROL_BYTES, raw=True, missing=True)
                 if response is not None:
+                    _check_art_validator()
                     bridge.repair('motion' if motion else 'layers', key, art_bridge.digest(response), code)
             raise
 
@@ -2080,6 +2110,8 @@ def consume_update(update, cfg, state):
 
 
 def main():
+    global _poll_revision
+    _poll_revision = os.environ.get('GITHUB_SHA') if common.in_ci() else None
     minutes = float(os.environ.get('POLL_MINUTES') or 290)
     loop = minutes > 0
     deadline = time.time() + minutes * 60
@@ -2175,14 +2207,17 @@ def main():
                     _notify_queue_finished(state)
             except Exception:
                 log('Worker coordinator error:', traceback.format_exc())
+            if not _dispatch and _reload_poll.is_set():
+                log('Обновлён валидатор. Следующий poll проверит исходный ответ без доработки.')
+                break
             if not loop or (time.time() >= deadline and not _dispatch):
                 break
             if not _dispatch and time.time() - last_pull > 3600:
                 last_pull = time.time()
                 common.pull_latest()
-                if common.code_fingerprint() != fingerprint:
-                    log('Код обновился: завершаю цикл, следующий запуск возьмёт новую версию.')
-                    break
+            if not _dispatch and common.code_fingerprint() != fingerprint:
+                log('Код обновился: завершаю цикл, следующий запуск возьмёт новую версию.')
+                break
     finally:
         art_pool.shutdown(wait=False, cancel_futures=True)
         if topic_task is not None:
