@@ -202,6 +202,7 @@ class StateTests(unittest.TestCase):
             return types.SimpleNamespace(returncode=0, stdout=json.dumps(runs), stderr='')
         with (patch.dict(os.environ, {'GITHUB_REF_NAME': 'main'}),
               patch.object(common, 'gh', side_effect=fake_gh),
+              patch('private_worker.snapshot'),
               patch.object(common.time, 'time', side_effect=[100, 100]),
               patch.object(common.time, 'sleep')):
             self.assertEqual(common.dispatch_worker('draft', job), 11)
@@ -519,10 +520,10 @@ class QueueFlowTests(unittest.TestCase):
         self.assertNotIn('private-marker', str(checks))
 
     def test_worker_failure_hides_credentials_and_preserves_stage(self):
-        env = {'WORKER_MODE': 'draft', 'WORKER_JOB_JSON': '{"id":"job","topic":{"title":"Topic"}}',
+        env = {'WORKER_MODE': 'draft', 'WORKER_REQUEST_ID': 'a'*32,
                'PIXABAY_API_KEY': 'private-marker'}
         with tempfile.TemporaryDirectory() as td, patch.object(common, 'ROOT', Path(td)), \
-                patch.dict(os.environ, env), patch.object(common, 'load_config', return_value={}), \
+                patch.dict(os.environ, env), patch('private_worker.snapshot', return_value={'id':'job','topic':{'title':'Topic'}}), patch.object(common, 'load_config', return_value={}), \
                 patch.object(common, '_CURRENT_STAGE', 'fixture'), \
                 patch.object(pipeline, 'create_draft', side_effect=ValueError('failure private-marker')):
             with self.assertRaises(RuntimeError) as raised:

@@ -52,7 +52,7 @@ def _create_art_request(job, cfg, out, bridge, run_id):
     def plan():
         data = load_manifest(out/'audio_manifest.json')
         draft = job['draft']
-        scenes = ([p for ch in draft['chapters'] for p in ch['paragraphs']]
+        scenes = ([dict(p, _chapter=i) for i, ch in enumerate(draft['chapters']) for p in ch['paragraphs']]
                   if orientation == 'landscape' else draft['scenes'])
         # Provider diagnostics can contain response fragments. Keep those out of the public log.
         os.environ['MUZALIN_STAGE'] = 'storyboard'
@@ -117,12 +117,10 @@ def _generation(job, cfg, mode):
 
 def main():
     mode = os.environ.get('WORKER_MODE', '').strip()
-    raw = os.environ.get('WORKER_JOB_JSON', '')
+    from private_worker import snapshot
     if mode not in ('draft', 'voice', 'render'):
         raise SystemExit('WORKER_MODE должен быть draft, voice или render')
-    if not raw:
-        raise SystemExit('Не передан WORKER_JOB_JSON')
-    job = json.loads(raw)
+    job = snapshot(common.load_config(), mode, os.environ['WORKER_REQUEST_ID'])
     if not isinstance(job, dict) or not job.get('id') or not job.get('topic'):
         raise SystemExit('Некорректное задание worker')
 
@@ -274,4 +272,7 @@ def _script_text(job):
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except Exception as exc:
+        raise SystemExit('Worker failed at %s (%s)' % (common.current_stage(), type(exc).__name__)) from None
