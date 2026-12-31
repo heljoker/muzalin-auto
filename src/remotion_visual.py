@@ -22,7 +22,7 @@ def _check_gesture(path):
             raise ValueError('Жест требует видимого объекта на прозрачном фоне')
 
 
-def render(workdir, clips, counts, width, height, fps, technical, *, motions=None):
+def render(workdir, clips, counts, width, height, fps, technical, *, motions=None, checkpoint=None):
     """Keep the original global frame rounding when splitting Long by chapter."""
     if not motions or not any('chapter' in m for m in motions):
         return _render(workdir, clips, counts, width, height, fps, technical, motions=motions)
@@ -36,11 +36,21 @@ def render(workdir, clips, counts, width, height, fps, technical, *, motions=Non
         for n, (_, group) in enumerate(groupby(range(len(counts)), key=chapters.__getitem__)):
             ids = list(group)
             part = root / f'part-{n}.mp4'
-            try:
-                _render(workdir, [clips[i] for i in ids], [counts[i] for i in ids], width, height, fps,
-                        [technical[i] for i in ids], motions=[motions[i] for i in ids], output=part)
-            except subprocess.SubprocessError as error:
-                raise RuntimeError(f'Ошибка рендера главы {chapters[ids[0]] + 1}') from error
+            if checkpoint:
+                from art_bridge import digest
+                keys, parts, pending, hits, remaining = checkpoint
+                key = digest([keys[i] for i in ids])
+                if key in parts:
+                    part.write_bytes(parts[key])
+                    hits.update(ids)
+            if not part.exists():
+                try:
+                    _render(workdir, [clips[i] for i in ids], [counts[i] for i in ids], width, height, fps,
+                            [technical[i] for i in ids], motions=[motions[i] for i in ids], output=part)
+                except subprocess.SubprocessError as error:
+                    raise RuntimeError(f'Ошибка рендера главы {chapters[ids[0]] + 1}') from error
+            if checkpoint and sum(map(len, pending.values()))+part.stat().st_size <= remaining:
+                pending[key] = parts[key] if key in parts else part.read_bytes()
             entries.append(f"file '{part.name}'\n")
         (root/'list.txt').write_text(''.join(entries), encoding='utf-8')
         subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-f', 'concat', '-safe', '1',

@@ -442,6 +442,50 @@ def _repair_art(state, job, shots):
     return True
 
 
+def _bridge_code(error):
+    # Only emit fixed diagnostics. Never forward provider payloads or credentials.
+    message = str(error)
+    for fragment, code in (
+        ('версии правок движения', 'MOTION_HASH_MISMATCH'),
+        ('версия правок движения', 'MOTION_HASH_MISMATCH'),
+        ('Результат не подтверждён', 'RECEIPT_SCHEMA_INVALID'),
+        ('Хеш каталога', 'CATALOG_HASH_MISMATCH'),
+        ('Каталог не покрывает', 'CATALOG_SCHEMA_INVALID'),
+        ('Проверка слоёв', 'REVIEW_VERSION_MISMATCH'),
+        ('Повторяется жест', 'GESTURE_REPEAT'),
+        ('покрытие анимацией', 'MOTION_COVERAGE'),
+        ('визуальный контроль', 'VISUAL_QA_FAILED'),
+        ('профилю', 'ROLE_MISMATCH'),
+        ('отменён', 'CANCELLED'),
+        ('HOOK_EVIDENCE', 'HOOK_EVIDENCE'),
+        ('SHOT_MOTION_MISMATCH', 'SHOT_MOTION_MISMATCH'),
+        ('LAYER_TYPE_INVALID','LAYER_TYPE_INVALID'),
+        ('INDEPENDENT_REVIEW_REQUIRED','INDEPENDENT_REVIEW_REQUIRED'),
+        ('SIGNAL_CONFLICT','SIGNAL_CONFLICT'),
+        ('HTTP ', 'BRIDGE_HTTP'),
+        ('временно недоступен','BRIDGE_UNAVAILABLE')):
+        if fragment in message:
+            return code
+    return 'INVALID_RESPONSE' if isinstance(error, (ValueError,TypeError,KeyError)) else 'BRIDGE_ERROR'
+
+
+def _studio_status(job):
+    if not job:
+        return ''
+    stage = job.get('status')
+    if stage == 'await_editor':
+        label = 'ожидаю редакцию и подтверждение источников'
+    elif stage == 'await_art':
+        label = ('ожидаю режиссуру, ImageGen ещё не запущен'
+                 if (job.get('art_request') or {}).get('motion_review') else 'ожидаю каталог и независимую проверку')
+    elif stage == 'queued_render':
+        label = 'манифест проверен, файлы и рендер в очереди'
+    else:
+        return ''
+    code = job.get('bridge_code')
+    return 'Производство — ' + label + ((' · ' + code) if code else '') + NL
+
+
 def _queue_editor(job):
     job.pop('editor_receipt', None)
     job.pop('editor_warning', None)
@@ -469,17 +513,19 @@ def _tick_editor(cfg, state, task, pool):
             try:
                 result = task[1].result()
             except Exception as exc:
-                log('Editor pending:', type(exc).__name__)
-                if not job.get('editor_warning'):
+                code = _bridge_code(exc)
+                log('Editor pending:', code)
+                if job.get('bridge_code') != code:
+                    job['bridge_code'] = code
                     job['editor_warning'] = True
                     save_state(state)
                     common.persist('script: editor pending')
-                    tg.send('Проверка редакции пока не пройдена. Текст сохранён, повторю проверку автоматически.')
+                    tg.send('Проверка редакции — ' + code + '. Текст сохранён. Ожидаю исправленный ответ.')
                 return key, None, time.monotonic()+120
             if result:
                 before = dict(job)
                 job.update(result, status='await_script_approval')
-                for field in ('manual_script','manual_script_error','editor_warning','editor_key'):
+                for field in ('manual_script','manual_script_error','editor_warning','editor_key','bridge_code'):
                     job.pop(field, None)
                 save_state(state)
                 if common.persist('script: reviewed by ChatGPT') is False:
@@ -512,16 +558,18 @@ def _tick_art(cfg, state, task, pool):
             try:
                 updated, receipt = task[1].result()
             except Exception as error:
-                if job.get('kind') == 'short' and not job.get('art_wait_warning'):
-                    job['art_wait_warning'] = True
+                code = _bridge_code(error)
+                if job.get('bridge_code') != code:
+                    job.update(bridge_code=code, art_wait_warning=True)
                     save_state(state)
-                    common.persist('art: pending verification')
-                    tg.send('Не удалось проверить план движения или ответ на иллюстрации. '
-                            'Задание сохранено. Повторю проверку автоматически.')
-                log('Art bridge ожидает:', type(error).__name__)
-                return identity, None, time.monotonic()+60
+                    common.persist('art: pending verification ' + code)
+                    tg.send('Проверка иллюстраций — ' + code + '. Озвучка сохранена. ' +
+                            'Повторно проверю ответ без перезапуска генерации.')
+                    log('Art bridge pending', code)
+                return identity, None, time.monotonic() + (60 if code.startswith('BRIDGE_') else 180)
             before = dict(job)
             job.pop('art_wait_warning', None)
+            job.pop('bridge_code', None)
             job['art_request'] = updated
             job.pop('art_epoch',None)
             if receipt:
@@ -533,7 +581,7 @@ def _tick_art(cfg, state, task, pool):
                     job.update(before)
                     save_state(state)
                 elif receipt:
-                    tg.send('Иллюстрации готовы. Запускаю проверку и сборку.')
+                    tg.send('Ответ получен. Проверка файлов и сборка в очереди.')
                 elif updated != ref and not epoch:
                     tg.send('Озвучка сохранена. ' + ('План требует доработки движения. ImageGen не запущен.'
                             if updated.get('motion_review') else 'План движения обновлён. Жду иллюстрации.'))
@@ -1942,7 +1990,7 @@ def on_message(msg, cfg, state):
         schedule = NL + schedule if isinstance(schedule, str) and schedule else ''
         tg.send('Система: ' + ('ОСТАНОВЛЕНА' if state.get('control', {}).get('stopped') else 'работает') + NL +
                 'Подбор тем: ' + ('идёт' if state.get('topic_request') else 'нет') + NL +
-                'Текущий ролик: ' + (job.get('status') if job else 'нет') + NL +
+                _studio_status(job) + 'Текущий ролик: ' + (job.get('status') if job else 'нет') + NL +
                 'Очередь: ' + str(len(state.get('queue', []))) + NL +
                 'Worker: ' + (str(worker.get('run_id')) if worker else ('ожидаю ID' if _dispatch else 'нет')) + NL + 'Неопределённый запуск: ' + ('ДА' if state.get('control', {}).get('dispatch_uncertain') else 'нет') + NL +
                 'Стадия последней ошибки: ' + (str(job.get('failed_stage')) if job and job.get('failed_stage') else 'нет') + NL +

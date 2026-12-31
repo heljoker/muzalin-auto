@@ -14,6 +14,7 @@ from remotion_visual import render
 from remotion_preview import select
 from semantic_motion import restore, serialize
 from shot_beats import verify_object_motion
+import visual_cache
 
 
 LINES = ['Inspect the phone.', 'Heat spreads through metal.', 'The circuit is closed.',
@@ -58,6 +59,32 @@ class HybridMotion(unittest.TestCase):
         for phrase in ('The rotor never spins.', 'Heat can move.', 'If water sprays.',
                        'Heat is trapped.', 'Water stops flowing.', 'Current does not flow.'):
             self.assertIsNone(rig_for(phrase))
+
+    def test_resume_after_second_chapter_fails(self):
+        def part(*args, output, **kwargs):
+            if args[1] == ['B'] and not cache.get('run'):
+                raise subprocess.CalledProcessError(1, 'render')
+            subprocess.run(['ffmpeg','-nostdin','-v','error','-f','lavfi','-i',
+                            'color=blue:s=96x64:r=30:d=0.5',output],check=True)
+
+        with TemporaryDirectory() as folder, patch.dict(os.environ, ART_BRIDGE_TOKEN='fixture'), \
+                patch('remotion_visual._render',side_effect=part) as renderer, \
+                patch('common.gh') as download, patch('common.increment_usage'):
+            root = Path(folder)
+            cache = dict(binding=['job','rev',1])
+            def assemble():
+                return visual_cache.render(root, ['A','B'], [15,15], 96,64,30, [True]*2,
+                                           [dict(chapter=i) for i in range(2)], ['A','B'], cache)
+            with self.assertRaisesRegex(RuntimeError,'главы 2'):
+                assemble()
+            saved = (root/'picture.enc').read_bytes()
+            download.side_effect = lambda *a, **kw: (Path(a[-1])/'picture.enc').write_bytes(saved)
+            cache['run'] = 1
+            self.assertEqual(assemble(), {0})
+            self.assertEqual([call.args[1] for call in renderer.call_args_list], [['A'],['B'],['B']])
+            frames = subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0',
+                      '-count_frames','-show_entries','stream=nb_read_frames','-of','csv=p=0',root/'silent.mp4'])
+            self.assertEqual(int(frames),30)
 
     @unittest.skipUnless(os.getenv('MUZALIN_REMOTION_QA') == '1', 'isolated browser render')
     def test_render_four_rigs(self):

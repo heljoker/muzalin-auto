@@ -8,3 +8,6 @@ Next: private transport, preflight, diagnostics, routing, evidence, mechanisms, 
 2. Initial CI 52929206666 identified 9 legacy fixtures. Migrated to snapshot mocks. Added one-use worker claim and rejection of empty artifact credentials. 
 5–6. Bounded draft generation, chapter reuse inside retry, numeric evidence gate. 7 focused tests and historical rejection replay. See docs/editor-v5.md.
 7–9. V5 deterministic storyboard, four SVG rigs, motion and browser tests in CI. Pending render verification.
+3,4,10. Preflight shared by receipt builder, coordinator and worker. Dispatcher claim, deduplicated signals, safe Telegram status and error codes. Three local private-transport simulations passed with external modules stubbed. No production acceptance claimed.
+5,6. 33 focused tests passed locally after migration. 
+7–9,12. Added missing preview module after CI 52929462257 and enabled encrypted Long chapter recovery. Need GitHub full CI and synthetic render validation, deployment, event prompt switch, real owner-run trials.

@@ -23,27 +23,27 @@ def _cipher(context):
     return AESGCM(key)
 
 
-def _restore(folder, run_id, cipher, context, keys):
+def _read(run_id, cipher, context):
     if type(run_id) is not int or run_id <= 0:
-        return []
+        return [], b''
     try:
         with TemporaryDirectory() as temp:
             common.gh('run', 'download', str(run_id), '-n', 'worker-output', '-D', temp, timeout=300)
             path = Path(temp) / NAME
             if not 28 < path.stat().st_size <= MAX_BYTES:
-                return []
+                return [], b''
             data = path.read_bytes()
             header, picture = cipher.decrypt(data[:12], data[12:], context).split(b'\n', 1)
-            previous = json.loads(header)
-            if len(previous) != len(keys):
-                return []
-            hits = [i for i, key in enumerate(keys) if previous[i] == key]
-            if hits:
-                (folder / 'silent.mp4').write_bytes(picture)
-            return hits
+            return json.loads(header), picture
     except (OSError, InvalidTag, RuntimeError, ValueError):
         common.log('Кэш изображения недоступен. Повторный рендер из утверждённых слоёв.')
-        return []
+        return [], b''
+
+
+def _save(folder, cipher, context, metadata, data):
+    nonce = os.urandom(12)
+    plain = art_bridge.canonical(metadata) + b'\n' + data
+    (folder / NAME).write_bytes(nonce + cipher.encrypt(nonce, plain, context))
 
 
 def render(folder, clips, counts, width, height, fps, technical, motions, fingerprints, cache):
@@ -60,7 +60,32 @@ def render(folder, clips, counts, width, height, fps, technical, motions, finger
         if 'file' in meta:
             meta['file'] = art_bridge.file_digest(Path(meta['file']))
         keys.append(art_bridge.digest([fingerprints[i], technical[i], meta]))
-    hits = set(_restore(folder, cache.get('run'), cipher, context, keys))
+    if any('chapter' in m for m in motions):
+        context += b'/chapters'
+        cipher = _cipher(context)
+        entries, picture = _read(cache.get('run'), cipher, context)
+        parts, offset, hits = {}, 0, set()
+        for key, size in entries:
+            parts[key] = picture[offset:offset+size]
+            offset += size
+        del picture
+        pending = {}
+        try:
+            remotion_visual.render(folder, clips, counts, width, height, fps, technical,
+                                   motions=motions, checkpoint=(keys, parts, pending, hits, MAX_BYTES-65536))
+        finally:
+            # Keep completed chapters even when Chromium fails on a later one.
+            if pending:
+                _save(folder, cipher, context, [(k,len(v)) for k,v in pending.items()],
+                      b''.join(pending.values()))
+        common.increment_usage('remotion_shots_reused', len(hits))
+        common.increment_usage('remotion_shots_rendered', len(keys)-len(hits))
+        return hits
+    previous, picture = _read(cache.get('run'), cipher, context)
+    hits = {i for i,key in enumerate(keys) if len(previous)==len(keys) and previous[i]==key}
+    if hits:
+        (folder / 'silent.mp4').write_bytes(picture)
+    del picture
     changed = [i for i in range(len(counts)) if i not in hits]
     silent = folder / 'silent.mp4'
     if changed:
@@ -91,9 +116,7 @@ def render(folder, clips, counts, width, height, fps, technical, motions, finger
                  '-filter_complex', ';'.join(filters), '-map', '[v]', '-r', str(fps), '-an', '-c:v', 'libx264',
                  '-crf', '15', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', 'silent.mp4'], folder)
     if silent.stat().st_size + 65536 <= MAX_BYTES:
-        nonce = os.urandom(12)
-        plain = art_bridge.canonical(keys) + b'\n' + silent.read_bytes()
-        (folder / NAME).write_bytes(nonce + cipher.encrypt(nonce, plain, context))
+        _save(folder, cipher, context, keys, silent.read_bytes())
     common.increment_usage('remotion_shots_reused', len(hits))
     common.increment_usage('remotion_shots_rendered', len(changed))
     return hits

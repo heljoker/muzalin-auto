@@ -90,7 +90,7 @@ def _render_with_art(job, cfg, out):
                                       art_bridge.file_digest(out/'audio_manifest.json'), orientation)
         visual = dict(cfg['video_sources'], local_library_root=temp)
         cache = None
-        if job.get('kind') == 'short' and os.getenv('GITHUB_ACTIONS') and os.getenv('ART_BRIDGE_TOKEN'):
+        if os.getenv('GITHUB_ACTIONS') and os.getenv('ART_BRIDGE_TOKEN'):
             cache = dict(binding=[job['id'], _draft_id(job), run_id], run=job.get('picture_run'))
         meta = _render_job(job, dict(cfg, video_sources=visual, _bound_art=consumed, _visual_cache=cache), out)
     return meta

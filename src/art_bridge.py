@@ -72,6 +72,7 @@ class Bridge:
                 or repo.partition('/')[2] in ('.', '..')
                 or repo.casefold() in ('heljoker/muzalin-auto', 'heljoker/codex-workspace') or not token):
             raise BridgeError('Нужен выделенный приватный art bridge и отдельный ART_BRIDGE_TOKEN')
+        self.event_branch = cfg.get('studio_event_branch')
         self.url = 'https://api.github.com/repos/' + repo
         self.session = session or requests.Session()
         self.headers = {'Authorization': 'Bearer ' + token, 'X-GitHub-Api-Version': '2022-11-28'}
@@ -114,6 +115,22 @@ class Bridge:
             raise BridgeError('Некорректный идентификатор art bridge')
         return '/contents/queue/' + key + '/' + name
 
+    def notify(self, stage, key, revision=None):
+        """Signal only. Immutable inputs and all replies stay on the private default branch."""
+        if not self.event_branch:
+            return
+        if stage not in ('editor','motion','layers') or not sha_ok(key):
+            raise BridgeError('SIGNAL_INVALID')
+        path = '/contents/signal.json'
+        signal = dict(version=1, stage=stage, key=key, revision=revision)
+        encoded = base64.b64encode(canonical(signal)).decode()
+        current = self._json(path, limit=CONTROL_BYTES, ref=self.event_branch)
+        if ''.join(current['content'].split()) == encoded:
+            return
+        if not self._call(path, CONTROL_BYTES, method='PUT', payload=dict(
+                branch=self.event_branch, sha=current['sha'], content=encoded, message='Studio event '+stage)):
+            raise BridgeError('SIGNAL_CONFLICT')
+
     def request(self, key):
         return self._json(self._path(key, 'request.json'), limit=CONTROL_BYTES, raw=True, missing=True)
 
@@ -155,6 +172,8 @@ class Bridge:
             review = self._json(path, limit=CONTROL_BYTES, raw=True)
         if not isinstance(review, dict) or review.get('binding') != binding:
             raise BridgeError('План движения изменён')
+        if binding.get('smart'):
+            self.notify('motion',key)
         return {k: binding[k] for k in ('job_id','draft_id','voice_run_id')} | {
             'key': key, 'digest': digest(review), 'motion_review': True}
 
@@ -205,6 +224,8 @@ class Bridge:
         if not isinstance(request, dict) or request.get('binding') != binding:
             raise BridgeError('Сохранённый запрос не совпадает с озвучкой')
         self._check_motion(binding, request)
+        if binding.get('smart'):
+            self.notify('layers',key)
         return {k: binding[k] for k in ('job_id', 'draft_id', 'voice_run_id')} | {
             'key': key, 'digest': digest(request),
             **({'motion_version': binding['motion_version']} if 'motion_version' in binding else {})}
@@ -286,6 +307,8 @@ class Bridge:
         if ref.get('motion_version',0) >= 4:
             binding = self.bound_request(ref)['binding']
             self._verify_visual_review(binding, receipt)
+            if ref['motion_version'] >= 5:
+                self._catalog(ref, receipt, binding['voice_sha256'], binding['timing_sha256'], binding['orientation'])
         return ref, {k: receipt[k] for k in ('commit','catalog_sha256','request_digest','quality','layers')
                      if k in receipt}
 
@@ -300,6 +323,10 @@ class Bridge:
                 if (record.get('catalog_sha256') != receipt['catalog_sha256']
                         or record.get('request_digest') != receipt['request_digest']):
                     raise BridgeError('Проверка слоёв относится к другому каталогу')
+            if binding.get('motion_version',0) >= 5:
+                a, b = (receipt[role].get('review_id') for role in ('layers','quality'))
+                if not a or not b or a == b:
+                    raise BridgeError('INDEPENDENT_REVIEW_REQUIRED')
             checks = receipt['quality'].get('checks', {})
             if not all(checks.get(k) is True for k in ('geometry','captions','motion','consistency')):
                 raise BridgeError('Не проведён визуальный контроль')
@@ -321,43 +348,10 @@ class Bridge:
             raise BridgeError('Хеш каталога не совпадает')
         try:
             manifest = json.loads(raw)
-            clips, files, beats = manifest['clips'], manifest['files'], request['beats']
-            if (manifest.get('version') != 1 or manifest.get('request_digest') != ref['digest']
-                    or not isinstance(clips, list) or not isinstance(files, dict)
-                    or not isinstance(beats, list) or not 0 < len(clips) == len(beats) <= 640):
-                raise ValueError
-            ordered = sorted(clips, key=lambda row: row['shot'])
-            ids, needed = [], {}
-            from local_video import LocalVideoLibrary
-            for i, (clip, beat) in enumerate(zip(ordered, beats)):
-                if (type(clip.get('shot')) is not int or clip['shot'] != i or clip['orientation'] != orientation
-                        or not LocalVideoLibrary._valid(clip) or clip.get('style') != 'brand_anime'):
-                    raise ValueError
-                motion = clip['motion']
-                if (motion.get('kind') != beat['kind'] or motion.get('subject') != beat['subject']
-                        or motion.get('caption_zone') not in beat['caption_zones']):
-                    raise ValueError
-                ids.append(clip['id'])
-                for filename, hashed in [(clip['file'],clip['sha256'])] + (
-                        [(motion['file'],motion['sha256'])] if beat['kind'] not in ('hold','mechanism') else []):
-                    if (not isinstance(filename,str) or not NAME.fullmatch(filename)
-                            or not sha_ok(hashed) or filename in needed and needed[filename] != hashed):
-                        raise ValueError
-                    needed[filename] = hashed
-            if len(set(ids)) != len(ids) or set(files) != set(needed):
-                raise ValueError
-            total = 0
-            for filename, hashed in needed.items():
-                size = files[filename]['bytes']
-                max_size = 4*1024**2 if filename.endswith('.png') else MAX_ASSET_BYTES
-                if (type(size) is not int or not 0 < size <= max_size
-                        or files[filename]['sha256'] != hashed):
-                    raise ValueError
-                total += size
-            if total > MAX_TOTAL_BYTES:
-                raise ValueError
-        except (ValueError, KeyError, AttributeError, TypeError):
-            raise BridgeError('Каталог не покрывает утверждённые планы или нарушает ограничения') from None
+        except (UnicodeError, ValueError):
+            raise BridgeError('CATALOG_SCHEMA_INVALID') from None
+        ordered, files = validate_manifest(manifest, request, ref['digest'])
+        beats = request['beats']
         return bound, [(beat, clip, path, commit, files) for beat, clip in zip(beats, ordered)]
 
     def materialize(self, ref, receipt, root, voice, timing, orientation):
@@ -408,3 +402,48 @@ class Bridge:
             beats.append(beat)
         (root / 'clips.json').write_bytes(canonical({'version':1,'clips':ordered}))
         return beats, [clip['id'] for clip in ordered]
+
+
+def validate_manifest(manifest, request, expected):
+    try:
+        beats, orientation = request["beats"], request["binding"]["orientation"]
+        clips, files = manifest['clips'], manifest['files']
+        if (manifest.get('version') != 1 or manifest.get('request_digest') != expected
+                or not isinstance(clips, list) or not isinstance(files, dict)
+                or not isinstance(beats, list) or not 0 < len(clips) == len(beats) <= 640):
+            raise ValueError
+        ordered = sorted(clips, key=lambda row: row['shot'])
+        ids, needed = [], {}
+        from local_video import LocalVideoLibrary
+        for i, (clip, beat) in enumerate(zip(ordered, beats)):
+            if (type(clip.get('shot')) is not int or clip['shot'] != i or clip['orientation'] != orientation
+                    or not LocalVideoLibrary._valid(clip) or clip.get('style') != 'brand_anime'):
+                raise ValueError
+            motion = clip['motion']
+            if (motion.get('kind') != beat['kind'] or motion.get('subject') != beat['subject']
+                    or motion.get('caption_zone') not in beat['caption_zones']):
+                raise BridgeError('SHOT_MOTION_MISMATCH')
+            if beat['kind'] not in ('hold','mechanism') and not str(motion.get('file')).endswith('.png'):
+                raise BridgeError('LAYER_TYPE_INVALID')
+            ids.append(clip['id'])
+            for filename, hashed in [(clip['file'],clip['sha256'])] + (
+                    [(motion['file'],motion['sha256'])] if beat['kind'] not in ('hold','mechanism') else []):
+                if (not isinstance(filename,str) or not NAME.fullmatch(filename)
+                        or not sha_ok(hashed) or filename in needed and needed[filename] != hashed):
+                    raise ValueError
+                needed[filename] = hashed
+        if len(set(ids)) != len(ids) or set(files) != set(needed):
+            raise ValueError
+        total = 0
+        for filename, hashed in needed.items():
+            size = files[filename]['bytes']
+            max_size = 4*1024**2 if filename.endswith('.png') else MAX_ASSET_BYTES
+            if (type(size) is not int or not 0 < size <= max_size
+                    or files[filename]['sha256'] != hashed):
+                raise ValueError
+            total += size
+        if total > MAX_TOTAL_BYTES:
+            raise ValueError
+    except (ValueError, KeyError, AttributeError, TypeError):
+        raise BridgeError('Каталог не покрывает утверждённые планы или нарушает ограничения') from None
+    return ordered, files
