@@ -11,3 +11,7 @@ Next: private transport, preflight, diagnostics, routing, evidence, mechanisms, 
 3,4,10. Preflight shared by receipt builder, coordinator and worker. Dispatcher claim, deduplicated signals, safe Telegram status and error codes. Three local private-transport simulations passed with external modules stubbed. No production acceptance claimed.
 5,6. 33 focused tests passed locally after migration. 
 7–9,12. Added missing preview module after CI 52929462257 and enabled encrypted Long chapter recovery. Need GitHub full CI and synthetic render validation, deployment, event prompt switch, real owner-run trials.
+9. CI 52929798933 passed 288/294 with 6 skips and 9 separate QA tests. Decoded both 300-frame, 10 s renders. Fixed droplet overshoot and circuit contacts. Added private sample workflow for cloud sessions without Chrome, single-use trigger and three independent 10 s synthetic order tests. These never activate production.
+10. Telegram /status displays stage and safe reason, with approval boundaries intact.
+11. Pending new Actions results. Owner reserves live runs, no fabricated approval. 
+12. Long retry simulation passed. No feature-length real preview tested yet.

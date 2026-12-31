@@ -31,7 +31,7 @@ function Water({t}) {
     {repeat(4,j=>repeat(13,i=>{
       const u=(i/13+t*1.25)%1;
       // Ballistic trajectory after each drop leaves the nozzle.
-      return <circle cx={210+u*(240+j*24)} cy={225-u*(458-j*78)+342*u*u}
+      return <circle cx={210+u*(240+j*24)} cy={225-u*(458-j*58)+331*u*u}
         r={4+(i%3)} fill={j%2?cold:'#c4f6fb'}/>;
     }))}
   </>;
@@ -57,7 +57,7 @@ function Current({t}) {
     <path d="M78 80H482V240H78Z" fill="none" stroke={gold} strokeLinecap="round"
       strokeWidth="9" strokeDasharray="12 35" strokeDashoffset={-t*115}/>
     <rect x="54" y="124" width="48" height="72" fill={ink}/>
-    <path d="M29 143H127M51 177H105" fill="none" stroke={cold} strokeWidth="10"/>
+    <path d="M78 124V143M78 177V196M29 143H127M51 177H105" fill="none" stroke={cold} strokeWidth="10"/>
     <path d="M147 134H173M160 121V147M147 184H173" stroke={cold} strokeWidth="6"/>
     <circle cx="482" cy="160" r="37" fill={ink} stroke={coral} strokeWidth="8"/>
     <path d="M456 134L508 186M456 186L508 134" stroke={gold} strokeWidth="7"/>

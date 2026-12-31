@@ -117,3 +117,61 @@ class HybridMotion(unittest.TestCase):
                     subprocess.run(['ffmpeg','-nostdin','-v','error','-y','-i',str(root/'silent.mp4'),
                                     '-vf','fps=2/5,tile=2x2','-frames:v','1',
                                     str(Path(target)/f'hybrid-{style}.png')],check=True)
+
+
+@unittest.skipUnless(os.getenv('MUZALIN_REMOTION_QA') == '1', 'isolated browser render')
+class PrivateScreenTests(unittest.TestCase):
+    def exercise(self, topic, line):
+        import art_bridge as art
+        import studio_sample
+        from test_art_bridge import MemoryGitHub, CFG
+        from test_physical_motion import sprite
+        db = MemoryGitHub()
+        bridge = art.Bridge(CFG,session=db,token='fixture')
+        lines = [f'Inspect the {topic}.', line, 'Look at this detail.', 'Observe the result.']
+        scenes = [dict(narration=v) for v in lines]
+        timing = [(w, i*2.5+j*.2, i*2.5+j*.2+.15)
+                  for i,v in enumerate(lines) for j,w in enumerate(v.split())]
+        beats = direct(scenes,dict(durs=[2.5]*4,words=timing),dict(codex_smart=True))
+        self.assertEqual(beats[1]['kind'],'mechanism')
+        edits = [dict(shot=i,kind=k) for i,k in zip([0,2,3],['character_lean','hand_point','object_turn'])]
+        beats = apply_direction(beats,edits,physical=True)
+        binding = dict(orientation='portrait',job_id=topic,draft_id='a'*64)
+        key=art.digest(binding)
+        commit='d'*40
+        path=lambda name:bridge._path(key,name)
+        req=dict(binding=binding,beats=beats)
+        db.files[path('request.json'),None]=art.canonical(req)
+        order=art.canonical(dict(commit=commit,request_digest=art.digest(req)))
+        db.files[path('sample.json'),None]=db.files[path('samples/'+commit+'/started.json'),None]=order
+        with TemporaryDirectory() as folder:
+            root=Path(folder)
+            sprite(root/'cel.png')
+            subprocess.run(['ffmpeg','-nostdin','-v','error','-f','lavfi','-i',
+                            'color=0x143341:s=360x640:r=30:d=2.5',str(root/'base.mp4')],check=True)
+            hashes={}
+            for name in ['base.mp4','cel.png']:
+                data=(root/name).read_bytes()
+                hashes[name]=art.sha256(data).hexdigest()
+                db.files[path('sample/'+name),commit]=data
+            rows=[]
+            for i,b in enumerate(beats):
+                motion=dict(kind=b['kind'],subject=b['subject'],caption_zone='bottom')
+                if b['kind']!='mechanism':
+                    motion.update(file='cel.png',sha256=hashes['cel.png'],box=[.2,.25,.6,.4])
+                rows.append(dict(shot=i,id=str(i),approved=True,rights='original',creator='fixture',
+                    license='fixture',tags=topic,style='brand_anime',orientation='portrait',motion=motion,
+                    file='base.mp4',sha256=hashes['base.mp4']))
+            db.files[path('sample/clips.json'),commit]=art.canonical(dict(version=1,clips=rows))
+            (root/'stage').mkdir()
+            studio_sample.render_sample(bridge,key,commit,root/'stage')
+            self.assertGreater(len(db.files[path('samples/'+commit+'/control.mp4'),None]),1000)
+
+    def test_phone(self):
+        self.exercise('phone','Heat spreads through metal.')
+
+    def test_dishwasher(self):
+        self.exercise('dishwasher','Water sprays out.')
+
+    def test_motor(self):
+        self.exercise('motor','The rotor spins.')

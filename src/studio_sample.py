@@ -1,0 +1,88 @@
+"""Private on-demand screen test. Only hashes cross workflow_dispatch."""
+import base64
+import json
+import os
+from pathlib import Path
+import tempfile
+
+import art_bridge as art
+import common
+from remotion_preview import preview, select
+
+
+def pending(bridge, ref):
+    """Claim each immutable sample once. One corrected sample needs a new revision."""
+    key = ref['key']
+    request = bridge._json(bridge._path(key,'sample.json'),limit=art.CONTROL_BYTES,raw=True,missing=True)
+    if request is None:
+        return
+    commit = request.get('commit')
+    if not art.sha_ok(commit,art.COMMIT) or request.get('request_digest') != ref['digest']:
+        raise art.BridgeError('SAMPLE_VERSION_INVALID')
+    marker = bridge._path(key,'samples/'+commit+'/started.json')
+    if bridge._json(marker,limit=art.CONTROL_BYTES,raw=True,missing=True) is not None:
+        return
+    if bridge.cancelled(ref):
+        return
+    if bridge._call(marker,art.CONTROL_BYTES,method='PUT',payload={
+            'message':'Claim sample', 'content':base64.b64encode(art.canonical(request)).decode()}):
+        common.gh('workflow','run','studio-sample.yml','--ref','main','-f','key='+key,'-f','revision='+commit)
+
+
+def render_sample(bridge,key,commit,folder):
+    if not art.sha_ok(commit,art.COMMIT) or not art.sha_ok(key):
+        raise ValueError('SAMPLE_VERSION_INVALID')
+    request = bridge.request(key)
+    binding = request['binding']
+    if art.digest(binding)!=key or bridge.cancelled(binding):
+        return
+    expected = dict(commit=commit,request_digest=art.digest(request))
+    marker = bridge._path(key,'samples/'+commit+'/')
+    def live():
+        return (not bridge.cancelled(binding) and
+                bridge._json(bridge._path(key,'sample.json'),limit=art.CONTROL_BYTES,raw=True)==expected)
+    if not live() or bridge._json(marker+'started.json',limit=art.CONTROL_BYTES,raw=True)!=expected:
+        return
+    def read(name,limit):
+        return bridge._call(bridge._path(key,'sample/'+name),limit,raw=True,ref=commit)
+    catalog = json.loads(read('clips.json',art.CONTROL_BYTES))
+    shots = select(request['beats'])
+    if sorted(row['shot'] for row in catalog['clips'])!=shots:
+        raise ValueError('SAMPLE_SHOTS_INVALID')
+    (folder/'clips.json').write_bytes(art.canonical(catalog))
+    total = 0
+    for row in catalog['clips']:
+        for entry,suffix in ((row,'.mp4'),(row['motion'],'.png')):
+            if suffix=='.png' and entry.get('kind') in ('hold','mechanism'):
+                continue
+            name=entry['file']
+            if not art.NAME.fullmatch(name) or not name.endswith(suffix):
+                raise ValueError('SAMPLE_NAME_INVALID')
+            if not (folder/name).exists():
+                data=read(name, art.MAX_ASSET_BYTES if suffix=='.mp4' else 4*1024**2)
+                total+=len(data)
+                if total>art.MAX_TOTAL_BYTES:
+                    raise ValueError('SAMPLE_SIZE_INVALID')
+                (folder/name).write_bytes(data)
+    target=folder/'control.mp4'
+    preview(request,folder,target)
+    if target.stat().st_size>8*1024**2 or not live():
+        raise ValueError('SAMPLE_EXPIRED_OR_LARGE')
+    if bridge._call(marker+'control.mp4',art.CONTROL_BYTES,method='PUT',payload={
+            'message':'Private screen test', 'content':base64.b64encode(target.read_bytes()).decode()}):
+        bridge.notify('layers',key,commit)
+
+
+if __name__=='__main__':
+    bridge=art.Bridge(common.load_config())
+    key,commit=os.environ['SAMPLE_KEY'],os.environ['SAMPLE_REVISION']
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            render_sample(bridge,key,commit,Path(folder))
+    except Exception as error:
+        if art.sha_ok(key,art.SHA) and art.sha_ok(commit,art.COMMIT):
+            bridge._call(bridge._path(key,'samples/'+commit+'/failed.json'),art.CONTROL_BYTES,
+                         method='PUT',payload={'message':'Screen test failed',
+                         'content':base64.b64encode(art.canonical({'error':type(error).__name__})).decode()})
+            bridge.notify('layers',key,commit)
+        raise SystemExit('Screen test failed: '+type(error).__name__) from None

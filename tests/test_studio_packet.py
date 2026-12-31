@@ -74,3 +74,41 @@ class StudioPacketTest(unittest.TestCase):
                 self.assertEqual(poll._bridge_code(err.exception),'CATALOG_HASH_MISMATCH')
                 self.bridge.cancel(art.cancellation(topic,binding['draft_id']))
                 self.assertIsNone(self.bridge.status(ref)[1])
+
+    def test_sample_signal_is_single_use_and_revision_bound(self):
+        import studio_sample
+        key='c'*64
+        ref=dict(key=key,digest='d'*64,job_id='sample',draft_id='e'*64)
+        path=self.bridge._path(key,'sample.json')
+        self.raw[path,None]=art.canonical(dict(request_digest=ref['digest'],commit='a'*40))
+        with patch.object(studio_sample.common,'gh') as dispatch:
+            studio_sample.pending(self.bridge,ref)
+            studio_sample.pending(self.bridge,ref)
+            dispatch.assert_called_once()
+            self.raw[path,None]=art.canonical(dict(request_digest=ref['digest'],commit='../escape'))
+            with self.assertRaises(art.BridgeError):
+                studio_sample.pending(self.bridge,ref)
+            dispatch.assert_called_once()
+
+    def test_sample_restores_only_selected_clips_and_emits_private_video(self):
+        import studio_sample
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        binding=dict(job_id='sample',draft_id='a'*64)
+        key=art.digest(binding)
+        commit='c'*40
+        path=lambda name:self.bridge._path(key,name)
+        req=dict(binding=binding,beats=[dict(frames=60,fps=30,kind='hold')])
+        self.raw[path('request.json'),None]=art.canonical(req)
+        order=art.canonical(dict(commit=commit,request_digest=art.digest(req)))
+        self.raw[path('sample.json'),None]=self.raw[path('samples/'+commit+'/started.json'),None]=order
+        self.raw[path('sample/clips.json'),commit]=art.canonical(dict(
+            version=1,clips=[dict(shot=0,file='base.mp4',motion=dict(kind='hold'))]))
+        self.raw[path('sample/base.mp4'),commit]=b'fixture'
+        def fake_preview(request,folder,target):
+            self.assertEqual((folder/'base.mp4').read_bytes(),b'fixture')
+            target.write_bytes(b'preview')
+        with TemporaryDirectory() as d,patch.object(studio_sample,'preview',fake_preview),patch.object(self.bridge,'notify') as notify:
+            studio_sample.render_sample(self.bridge,key,commit,Path(d))
+            notify.assert_called_once_with('layers',key,commit)
+            self.assertEqual(self.raw[path('samples/'+commit+'/control.mp4'),None],b'preview')

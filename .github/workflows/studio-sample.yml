@@ -1,0 +1,54 @@
+name: studio-sample
+on:
+  workflow_dispatch:
+    inputs:
+      key:
+        required: true
+        type: string
+      revision:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  sample:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: FFmpeg and fonts for offline render tests
+        timeout-minutes: 5
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! fc-list | grep -i dejavu; then
+            # Same install-first approach as the render worker; don't update
+            # every remote package index if the runner's indexes already work.
+            if ! timeout 120 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends ffmpeg fonts-dejavu-core; then
+              timeout 60 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update
+              timeout 120 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends ffmpeg fonts-dejavu-core
+            fi
+          fi
+          ffprobe -version
+          ffmpeg -hide_banner -filters | grep -E '^[.A-Z ]+ass[[:space:]]'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned browser
+        working-directory: visuals/remotion
+        run: |
+          npm ci --no-audit --no-fund
+          node_modules/.bin/browsers install chrome-headless-shell@139.0.7258.68 --path /tmp/muzalin-browser
+          echo "MUZALIN_REMOTION_BROWSER=$(find /tmp/muzalin-browser -type f -name chrome-headless-shell -print -quit)" >> "$GITHUB_ENV"
+      - name: Render private screen test
+        env:
+          ART_BRIDGE_TOKEN: ${{ secrets.ART_BRIDGE_TOKEN }}
+          SAMPLE_KEY: ${{ inputs.key }}
+          SAMPLE_REVISION: ${{ inputs.revision }}
+        run: python src/studio_sample.py

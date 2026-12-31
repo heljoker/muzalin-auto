@@ -299,6 +299,9 @@ class Bridge:
         receipt = self._json(self._path(ref['key'], 'receipt.json'),
                              limit=CONTROL_BYTES, raw=True, missing=True)
         if receipt is None:
+            if ref.get('motion_version',0) >= 5 and self.event_branch:
+                from studio_sample import pending
+                pending(self, ref)
             return ref, None
         if (not isinstance(receipt, dict) or receipt.get('request_digest') != ref['digest']
                 or receipt.get('approved') is not True or not sha_ok(receipt.get('commit'), COMMIT)

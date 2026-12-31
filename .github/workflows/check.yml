@@ -11,7 +11,7 @@ on:
 jobs:
   static-and-unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -44,7 +44,7 @@ jobs:
         run: |
           python - <<'PY'
           import yaml
-          for p in ['config.yaml', '.github/workflows/poll.yml', '.github/workflows/worker.yml', '.github/workflows/check.yml', '.github/workflows/migrate-state.yml', '.github/workflows/llm-provider-smoke.yml']:
+          for p in ['config.yaml', '.github/workflows/studio-sample.yml', '.github/workflows/poll.yml', '.github/workflows/worker.yml', '.github/workflows/check.yml', '.github/workflows/migrate-state.yml', '.github/workflows/llm-provider-smoke.yml']:
               with open(p, encoding='utf-8') as f:
                   yaml.safe_load(f)
               print('OK', p)
