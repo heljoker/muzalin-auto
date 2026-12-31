@@ -20,6 +20,22 @@ class VoiceBinding(unittest.TestCase):
         self.p._start_worker.assert_called_once_with(self.state, self.job, 'voice')
         self.assertNotIn('voice_artifact_run_id', self.job)
 
+    def test_restore_private_art_failure_rechecks_receipt_without_dispatch(self):
+        import art_bridge
+        self.job.update(status='failed', worker_mode='render', failed_stage='restore_private_art',
+                        voice_artifact_run_id=10, draft={'title':'approved'}, kind='short',
+                        art_receipt={'commit':'c'*40})
+        ref = dict(job_id=self.job['id'], draft_id=art_bridge.draft_id(self.job), voice_run_id=10,
+                   key='a'*64, digest='b'*64, motion_version=5)
+        self.job['art_request'] = ref
+        self.event('/restart')
+        self.p._start_worker.assert_not_called()
+        self.assertEqual(self.job['status'], 'await_art')
+        self.assertEqual(self.job['art_request'], ref)
+        self.assertEqual(self.job['voice_artifact_run_id'], 10)
+        self.assertEqual(self.job['draft'], {'title':'approved'})
+        self.assertNotIn('art_receipt', self.job)
+
     def test_wrong_job_revision_or_missing_track(self):
         job = dict(id='one', draft={'title':'fixture'}, script_revision=1)
         receipt = dict(ok=True, mode='voice', job_id='one', draft_id=worker._draft_id(job))

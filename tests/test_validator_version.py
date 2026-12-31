@@ -39,6 +39,25 @@ class ValidatorVersion(unittest.TestCase):
     def test_unknown_source_preserves_repair_budget(self):
         self.assertEqual(self.check_repair(''), (False, 0))
 
+    def test_asset_integrity_failure_requests_layer_repair(self):
+        for reason in ('CATALOG_ASSET_MISSING', 'CATALOG_ASSET_SIZE_MISMATCH', 'CATALOG_ASSET_HASH_MISMATCH'):
+            with self.subTest(reason=reason):
+                job = dict(id='job', kind='short', draft={}, voice_artifact_run_id=1, status='await_art')
+                job['art_request'] = dict(job_id='job', voice_run_id=1, draft_id=art.draft_id(job),
+                                          key='a'*64, digest='b'*64, motion_version=5)
+                bridge = Mock()
+                bridge.pending_short.side_effect = art.BridgeError(reason)
+                bridge.cancelled.return_value = False
+                bridge._json.return_value = {'approved': True}
+                pool = Mock()
+                pool.submit.side_effect = lambda fn: fn()
+                with patch.object(poll, '_poll_revision', None), patch.object(poll,'_dispatch',None), \
+                     patch.object(poll,'_reload_poll',poll.Event()), patch.object(art,'Bridge',return_value=bridge), \
+                     patch.object(art,'enabled',return_value=True), self.assertRaisesRegex(art.BridgeError,reason):
+                    poll._tick_art({'studio_event_branch':'events'}, {'current':job}, None, pool)
+                bridge.repair.assert_called_once_with('layers', 'a'*64, art.digest({'approved': True}), reason)
+                self.assertEqual(job['status'], 'await_art')
+
 
 class MotionStaging(unittest.TestCase):
     def direction(self, shot):

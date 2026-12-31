@@ -43,7 +43,7 @@ class StudioPacketTest(unittest.TestCase):
                 routes={role:route(role,'short') for role in ['layers','quality']}
                 binding=dict(job_id=topic,voice_run_id=7,draft_id='a'*64,smart=routes,
                     orientation='portrait',voice_sha256='1'*64,timing_sha256='2'*64,motion_version=5)
-                req=dict(binding=binding,beats=[dict(subject=topic,kind='hold',caption_zones=['bottom'])])
+                req=dict(binding=binding,beats=[dict(subject=topic,kind='point',caption_zones=['bottom'])])
                 ref=dict(binding,key=art.digest(binding),digest=art.digest(req))
                 path=lambda name:self.bridge._path(ref['key'],name)
                 self.raw[path('request.json'),None]=art.canonical(req)
@@ -52,10 +52,11 @@ class StudioPacketTest(unittest.TestCase):
                     self.bridge.status(ref)
                 self.assertEqual(poll._bridge_code(err.exception),'RECEIPT_SCHEMA_INVALID')
                 clip=dict(approved=True,shot=0,id=topic,style='brand_anime',file='base.mp4',rights='original',
-                    creator='test',license='test',orientation='portrait',tags=topic,sha256='c'*64,
-                    motion=dict(kind='hold',subject=topic,caption_zone='bottom'))
+                    creator='test',license='test',orientation='portrait',tags=topic,sha256=art.sha256(b'abc').hexdigest(),
+                    motion=dict(kind='point',subject=topic,caption_zone='bottom',file='layer.png',sha256=art.sha256(b'layer').hexdigest()))
                 raw=art.canonical(dict(version=1,request_digest=ref['digest'],clips=[clip],
-                    files={'base.mp4':dict(bytes=3,sha256='c'*64)}))
+                    files={'base.mp4':dict(bytes=3,sha256=art.sha256(b'abc').hexdigest()),
+                           'layer.png':dict(bytes=5,sha256=art.sha256(b'layer').hexdigest())}))
                 commit='b'*40
                 def review(role):
                     return dict(actor='Codex',model=routes[role]['requested'],route=routes[role],approved=True,
@@ -67,6 +68,18 @@ class StudioPacketTest(unittest.TestCase):
                 packet=receipt(req,raw,commit,a,b)
                 self.raw[path('receipt.json'),None]=art.canonical(packet)
                 self.raw[path('catalog/manifest.json'),commit]=raw
+                self.raw[path('catalog/base.mp4'), commit] = b'abc'
+                asset = (path('catalog/layer.png'), commit)
+                for data, reason in ((None, 'CATALOG_ASSET_MISSING'), (b'lay', 'CATALOG_ASSET_SIZE_MISMATCH'),
+                                     (b'layer!', 'CATALOG_ASSET_SIZE_MISMATCH'), (b'other', 'CATALOG_ASSET_HASH_MISMATCH')):
+                    if data is None:
+                        self.raw.pop(asset, None)
+                    else:
+                        self.raw[asset] = data
+                    with self.assertRaises(art.BridgeError) as err:
+                        self.bridge.status(ref)
+                    self.assertEqual(poll._bridge_code(err.exception), reason)
+                self.raw[asset] = b'layer'
                 self.assertEqual(self.bridge.status(ref)[1]['commit'],commit)
                 self.raw[path('catalog/manifest.json'),commit]=raw+b' '
                 with self.assertRaises(art.BridgeError) as err:
@@ -74,6 +87,69 @@ class StudioPacketTest(unittest.TestCase):
                 self.assertEqual(poll._bridge_code(err.exception),'CATALOG_HASH_MISMATCH')
                 self.bridge.cancel(art.cancellation(topic,binding['draft_id']))
                 self.assertIsNone(self.bridge.status(ref)[1])
+
+    def test_large_png_is_losslessly_chunked_and_verified_before_receipt(self):
+        import io
+        import random
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from PIL import Image
+        from catalog_transport import pack_catalog
+
+        routes={role:route(role,'short') for role in ['layers','quality']}
+        binding=dict(job_id='png',voice_run_id=7,draft_id='a'*64,smart=routes,
+            orientation='portrait',voice_sha256='1'*64,timing_sha256='2'*64,motion_version=5)
+        req=dict(binding=binding,beats=[dict(subject='lamp',kind='point',caption_zones=['bottom'])])
+        ref=dict(binding,key=art.digest(binding),digest=art.digest(req))
+        path=lambda name:self.bridge._path(ref['key'],name)
+        self.raw[path('request.json'),None]=art.canonical(req)
+        stream=io.BytesIO()
+        Image.frombytes('RGBA',(640,640),random.Random(42).randbytes(640*640*4)).save(stream,format='PNG')
+        original=stream.getvalue()
+        self.assertGreater(len(original), 1024*1024)
+        base=b'test MP4 bytes'
+        def metadata(data):
+            return dict(bytes=len(data),sha256=art.sha256(data).hexdigest())
+        clip=dict(approved=True,shot=0,id='lamp',style='brand_anime',file='base.mp4',rights='original',
+                  creator='test',license='test',orientation='portrait',tags='lamp',sha256=metadata(base)['sha256'],
+                  motion=dict(kind='point',subject='lamp',caption_zone='bottom',file='lamp.png',
+                              sha256=metadata(original)['sha256']))
+        manifest=dict(version=1,request_digest=ref['digest'],clips=[clip],
+                      files={'base.mp4':metadata(base),'lamp.png':metadata(original)})
+        commit='c'*40
+        with TemporaryDirectory() as d:
+            root=Path(d)
+            source=root/'source'
+            source.mkdir()
+            (source/'base.mp4').write_bytes(base)
+            (source/'lamp.png').write_bytes(original)
+            (source/'manifest.json').write_bytes(art.canonical(manifest))
+            dest=root/'upload'
+            packed=pack_catalog(source/'manifest.json',dest)
+            parts=packed['files']['lamp.png']['parts']
+            self.assertGreater(len(parts), 2)
+            self.assertTrue(all(x['bytes'] <= art.ASSET_PART_BYTES for x in parts))
+            self.assertFalse((dest/'lamp.png').exists())
+            for file in dest.iterdir():
+                self.raw[path('catalog/'+file.name),commit]=file.read_bytes()
+            raw=(dest/'manifest.json').read_bytes()
+            def review(role):
+                return dict(actor='Codex',model=routes[role]['requested'],route=routes[role],approved=True,
+                            checks=dict(motion=True,captions=True,geometry=True,consistency=True),
+                            request_digest=ref['digest'],catalog_sha256=art.sha256(raw).hexdigest(),review_id=role)
+            packet=receipt(req,raw,commit,review('layers'),review('quality'))
+            self.raw[path('receipt.json'),None]=art.canonical(packet)
+            key=(path('catalog/'+art.asset_part_name('lamp.png',1)),commit)
+            saved=self.raw[key]
+            self.raw[key]=saved[:-1]
+            with self.assertRaisesRegex(art.BridgeError,'CATALOG_ASSET_SIZE_MISMATCH'):
+                self.bridge.status(ref)
+            self.raw[key]=saved
+            self.assertEqual(self.bridge.status(ref)[1]['commit'],commit)
+            out=root/'materialized'
+            out.mkdir()
+            self.bridge.materialize(ref,packet,out,'1'*64,'2'*64,'portrait')
+            self.assertEqual((out/(metadata(original)['sha256']+'.png')).read_bytes(),original)
 
     def test_sample_signal_is_single_use_and_revision_bound(self):
         import studio_sample
