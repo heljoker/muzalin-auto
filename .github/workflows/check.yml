@@ -58,15 +58,17 @@ jobs:
           npm ci --no-audit --no-fund
           node_modules/.bin/browsers install chrome-headless-shell@139.0.7258.68 --path /tmp/muzalin-browser
           echo "MUZALIN_REMOTION_BROWSER=$(find /tmp/muzalin-browser -type f -name chrome-headless-shell -print -quit)" >> "$GITHUB_ENV"
-      - name: Render seven gestures and measure movement
+      - name: Render legacy rigs and Shorts v6
         env:
           MUZALIN_REMOTION_QA: '1'
           PYTHONPATH: src:tests
           MUZALIN_REMOTION_QA_OUTPUT: qa-v5
-        run: python -m unittest -v test_physical_motion test_hybrid_motion
+        run: python -m unittest -v test_physical_motion test_hybrid_motion test_short_visual_v6
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: hybrid-synthetic-preview
-          path: qa-v5/hybrid-*
+          path: |
+            qa-v5/hybrid-*
+            qa-v5/short-v6-synthetic.mp4
           retention-days: 3

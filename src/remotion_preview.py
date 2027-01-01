@@ -22,6 +22,20 @@ def select(beats):
     """Choose whole shots around the opening, mechanism and ending on the voice clock."""
     if not beats:
         raise ValueError('Нет планов')
+    from short_visual_standard import is_v6
+    if is_v6(beats):
+        groups = {}
+        for i,b in enumerate(beats):
+            if b['kind'] == 'mechanism':
+                groups.setdefault(b['background_group'],[]).append(i)
+        selected = {0, *(rows[len(rows)//2] for rows in groups.values()), len(beats)-1}
+        if len(beats)>1 and beats[1]['kind']=='hold':
+            selected.add(1)
+        if sum(beats[i]['frames']/beats[i]['fps'] for i in selected)>12:
+            selected.discard(len(beats)-1)
+        if sum(beats[i]['frames']/beats[i]['fps'] for i in selected)>12:
+            selected.discard(1)
+        return sorted(selected)
     center = next((i for i,b in enumerate(beats) if b['kind']=='mechanism'), len(beats)//2)
     selected = set()
     for start, direction in [(0,1),(center,1),(len(beats)-1,-1)]:

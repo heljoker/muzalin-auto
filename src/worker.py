@@ -77,6 +77,9 @@ def _create_art_request(job, cfg, out, bridge, run_id):
     if orientation == 'portrait' or smart.enabled(cfg):
         import motion_director
         binding['motion_version'] = motion_director.VERSION
+        if orientation == 'portrait' and smart.enabled(cfg):
+            from short_visual_standard import VERSION
+            binding['motion_version'] = VERSION
 
     def plan():
         data = load_manifest(out/'audio_manifest.json')
@@ -86,6 +89,9 @@ def _create_art_request(job, cfg, out, bridge, run_id):
         # Provider diagnostics can contain response fragments. Keep those out of the public log.
         os.environ['MUZALIN_STAGE'] = 'storyboard'
         if orientation == 'portrait':
+            if binding['motion_version'] == 6:
+                from short_visual_standard import plan as still_plan
+                return still_plan(scenes, data, cfg)
             checkpoints = out.parent / '.storyboard-checkpoints' / art_bridge.digest(binding)
             return motion_director.direct(scenes, data, cfg, checkpoint_dir=checkpoints)
         return serialize(scenes, data['durs'], data['words'], cfg, private=True)

@@ -1,7 +1,7 @@
 import React from 'react';
 import {Insert} from './Mechanisms';
 import {FloatSwitch} from './FloatSwitch';
-import {AbsoluteFill, Composition, Img, OffthreadVideo, Sequence, interpolate,
+import {AbsoluteFill, Composition, Freeze, Img, OffthreadVideo, Sequence, interpolate,
   registerRoot, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
 
 // Move a single registered cel about its joint. The plate never moves.
@@ -112,9 +112,12 @@ function Shot({file, frames, direction, lead, motion}) {
   const accent = interpolate(frame,[0,Math.min(5,frames)], [0,.48],
                              {extrapolateRight:'clamp'});
   return <AbsoluteFill style={{overflow:'hidden'}}>
-    <OffthreadVideo src={staticFile(file)} muted
-      style={{width:'100%',height:'100%',objectFit:'cover',
-        transform:lead || motion ? 'none' : `scale(1.016) translateX(${direction*travel}%)`}} />
+    {motion?.director_version === 6
+      ? <Freeze frame={0}><OffthreadVideo src={staticFile(file)} muted
+          style={{width:'100%',height:'100%',objectFit:'cover'}} /></Freeze>
+      : <OffthreadVideo src={staticFile(file)} muted
+          style={{width:'100%',height:'100%',objectFit:'cover',
+            transform:lead || motion ? 'none' : `scale(1.016) translateX(${direction*travel}%)`}} />}
     {motion && <Mechanism motion={motion} frames={frames} />}
     {lead && !motion && <AbsoluteFill style={{boxShadow:`inset 0 0 18px rgba(56,189,248,${accent})`,
       pointerEvents:'none'}} />}

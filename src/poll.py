@@ -708,6 +708,8 @@ def _tick_art(cfg, state, task, pool):
             job.pop('art_wait_warning', None)
             job.pop('bridge_code', None)
             job['art_request'] = updated
+            if updated != ref and job.get('art_replan_v6'):
+                job.pop('art_replan_v6', None)
             job.pop('art_epoch',None)
             if receipt:
                 recovered = job.get('art_recheck') or {}
@@ -1750,11 +1752,19 @@ def _restart(state, cfg):
             _stop(state)
             return
         if status == 'await_art':
+            ref = job.get('art_request') or {}
+            # Only the operator's explicit restart migrates a saved v5 Shorts order.
+            # Do not silently regenerate material on a poll deployment.
+            if (job.get('kind') == 'short' and cfg.get('codex_smart') is True
+                    and ref.get('motion_version') == 5 and not job.get('art_receipt')
+                    and not job.get('art_epoch')):
+                job['art_replan_v6'] = True
             for key in ('art_retry_paused', 'art_retry_after', 'art_transient_attempts', 'bridge_code'):
                 job.pop(key, None)
             save_state(state)
             common.persist('art: operator recheck')
-            tg.send('Проверю существующий заказ. Озвучка и привязка сохранены.')
+            tg.send('Пересчитаю только визуальный план по новому стандарту. Сценарий и озвучка сохранены.'
+                    if job.get('art_replan_v6') else 'Проверю существующий заказ. Озвучка и привязка сохранены.')
             return
         if status == 'failed':
             mode = job.get('worker_mode')
