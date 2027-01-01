@@ -3,10 +3,12 @@ import json
 import time
 
 import requests
+import observability
 
 from common import BTN_LONG, BTN_SHORT, BTN_STOP, BTN_RESTART, env, log
 
 _session = requests.Session()
+_update_session = requests.Session()
 
 def _url(method):
     return 'https://api.telegram.org/bot' + env('TELEGRAM_BOT_TOKEN') + '/' + method
@@ -17,15 +19,19 @@ def _post(method, timeout, data=None, files=None, tries=3):
     for attempt in range(tries):
         wait = 2 * (attempt + 1)
         try:
-            r = _session.post(_url(method), data=data, files=files, timeout=timeout)
+            session = _update_session if method == 'getUpdates' else _session
+            r = session.post(_url(method), data=data, files=files, timeout=timeout)
             body = r.json()
         except (requests.RequestException, ValueError) as exc:
             last = type(exc).__name__
         else:
             if body.get('ok'):
+                observability.telegram_response(method)
                 return body['result']
             last = 'HTTP %d' % r.status_code
             if r.status_code == 429:
+                if method == 'answerCallbackQuery':
+                    break
                 # Лимит общий для бота. Выдерживаем паузу даже перед следующей командой.
                 try:
                     delay = int((body.get('parameters') or {}).get('retry_after', 5))
@@ -68,6 +74,7 @@ def _send_file(method, field, path, caption, buttons=None):
                 last = type(e).__name__
                 continue
         if data.get('ok'):
+            observability.telegram_response(method)
             return data['result']
         raise RuntimeError('Telegram %s: HTTP %d' % (method, r.status_code))
     raise RuntimeError('Telegram ' + method + ' не отвечает: ' + str(last))

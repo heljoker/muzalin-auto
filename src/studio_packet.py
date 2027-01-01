@@ -9,7 +9,7 @@ def direction(request, decision):
     from codex_smart import proof
     from motion_director import apply_direction
     proof(decision, request['binding']['smart']['motion'], 'Codex')
-    apply_direction(request['beats'], decision['edits'], physical=True)
+    apply_direction(request['beats'], art.direction_edits(decision, True), physical=True)
     return dict(decision, plan_digest=art.digest(request))
 
 
@@ -37,14 +37,48 @@ class CatalogReadback(art.Bridge):
     def __init__(self, root, commit):
         if not art.sha_ok(commit, art.COMMIT):
             raise ValueError('CATALOG_REVISION_INVALID')
-        self.folder = Path(root) / commit
+        self.root = Path(root)
+        self.folder = self.root / commit
+        self.requests = {}
 
     def _call(self, name, limit, **kwargs):
-        path = self.folder / name
-        if not path.is_file() or path.is_symlink():
+        if name.startswith('/contents/queue/'):
+            name = name.rsplit('/', 1)[1]
+        revision = kwargs.get('ref') or self.folder.name
+        if not art.sha_ok(revision, art.COMMIT):
+            raise ValueError('CATALOG_REVISION_INVALID')
+        directory = self.root / revision
+        path = directory / name
+        if directory.is_symlink() or not path.is_file() or path.is_symlink():
             raise art.BridgeError('CATALOG_ASSET_MISSING: ' + name)
         with path.open('rb') as stream:
             return stream.read(limit + 1)
+
+    def cancelled(self, ref):
+        # Cancellation must also be checked live by the producer before posting the receipt.
+        return False
+
+    def request(self, key):
+        if key in self.requests:
+            return self.requests[key]
+        if not art.sha_ok(key):
+            raise ValueError('CATALOG_REVISION_INVALID')
+        path = self.root / 'requests' / (key + '.json')
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > art.CONTROL_BYTES:
+            raise art.BridgeError('CATALOG_PARENT_REQUEST_MISSING')
+        return json.loads(path.read_bytes())
+
+    def verify_receipt(self, request, manifest_bytes, result, *, binary=False):
+        self.verify(manifest_bytes, binary=binary)
+        binding = request['binding']
+        key = art.digest(binding)
+        self.requests[key] = request
+        ref = {field: binding[field] for field in ('job_id', 'draft_id', 'voice_run_id')}
+        ref.update(key=key, digest=art.digest(request))
+        orientation = binding['orientation']
+        original, rows, patches = self._catalog_chain(
+            ref, result, binding['voice_sha256'], binding['timing_sha256'], orientation)
+        self.verify_media(rows, orientation, original.get('motion_version'), patches)
 
     def verify(self, manifest_bytes, *, binary=False):
         if self._call('manifest.json', art.CONTROL_BYTES) != manifest_bytes:
@@ -78,7 +112,8 @@ if __name__ == '__main__':
     if args.catalog and args.commit and args.quality:
         manifest = args.catalog.read_bytes()
         result = receipt(request,manifest,args.commit,decision,load(args.quality))
-        CatalogReadback(args.readback, args.commit).verify(manifest, binary=args.binary_upload)
+        CatalogReadback(args.readback, args.commit).verify_receipt(
+            request, manifest, result, binary=args.binary_upload)
     elif not (args.catalog or args.commit or args.quality):
         result = direction(request,decision)
     else:

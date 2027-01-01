@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 import yaml
+import observability
 
 ROOT = Path(__file__).resolve().parent.parent
 STATE_FILE = ROOT / 'state.json'  # локальная расшифрованная копия, никогда не коммитится
@@ -20,17 +21,26 @@ BTN_STOP = '⏹ Стоп'
 BTN_RESTART = '🔄 Рестарт'
 STATE_VERSION = 4
 
+ART_FAILURE_CODES = frozenset({
+    'CATALOG_ASSET_MISSING', 'CATALOG_ASSET_SIZE_MISMATCH', 'CATALOG_ASSET_HASH_MISMATCH',
+    'CATALOG_HASH_MISMATCH', 'CATALOG_SCHEMA_INVALID', 'CATALOG_DUPLICATE_BASE',
+    'CATALOG_MEDIA_INVALID', 'CATALOG_REVISION_STALE', 'BRIDGE_HTTP', 'BRIDGE_UNAVAILABLE', 'MOTION_DEFECT',
+})
+
 
 def log(*args):
     print(*args, flush=True)
 
 
 _CURRENT_STAGE = 'worker_start'
+_STAGE_STARTED = time.monotonic()
 
 
 def set_stage(name):
-    global _CURRENT_STAGE
+    global _CURRENT_STAGE, _STAGE_STARTED
+    observability.emit(_CURRENT_STAGE, since=_STAGE_STARTED)
     _CURRENT_STAGE = str(name or 'unknown')
+    _STAGE_STARTED = time.monotonic()
     log('WORKER_STAGE:', _CURRENT_STAGE)
 
 
@@ -163,6 +173,14 @@ def in_ci():
 
 def persist(message='state'):
     """Единственная точка записи состояния в Git: state.enc шифруется, state.json остаётся локальным."""
+    started = time.monotonic()
+    try:
+        return _persist(message)
+    finally:
+        observability.emit('state_persist', since=started)
+
+
+def _persist(message):
     if not in_ci():
         return False
     for key, value in (('user.name', 'muzalinAI bot'), ('user.email', 'bot@users.noreply.github.com')):

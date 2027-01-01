@@ -7,6 +7,15 @@ import tempfile
 from local_video import LocalVideoLibrary
 from remotion_visual import render
 from shot_beats import verify_object_motion
+from art_bridge import sha_ok, validate_unique_bases
+
+
+def check_base_plan(order, hashes):
+    beats = order['beats']
+    if not isinstance(hashes, list) or len(hashes) != len(beats) or not all(map(sha_ok, hashes)):
+        raise ValueError('CATALOG_BASE_PLAN_INVALID')
+    validate_unique_bases(beats, [dict(sha256=key, motion={'caption_zone': 'bottom'})
+                                  for key in hashes])
 
 
 def select(beats):
@@ -43,7 +52,11 @@ def preview(order, catalog, target):
         if len(rows) != len(library.clips):
             raise ValueError('Повтор плана')
         clips, counts, motions = [], [], []
-        for i in select(beats):
+        indices = select(beats)
+        if any(i not in rows for i in indices):
+            raise ValueError('Отсутствует контрольный план')
+        validate_unique_bases([beats[i] for i in indices], [rows[i] for i in indices])
+        for i in indices:
             b, row = beats[i], rows.get(i)
             if (not row or row.get('orientation') != orientation or row.get('style') != 'brand_anime'
                     or b['fps'] != fps or row['motion']['caption_zone'] not in b['caption_zones']):
@@ -68,8 +81,11 @@ if __name__ == '__main__':
     parser.add_argument('order', type=Path)
     parser.add_argument('--catalog', type=Path)
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--base-plan', type=Path, help='Ordered array of proposed MP4 SHA-256 values')
     args = parser.parse_args()
     order = json.loads(args.order.read_text(encoding='utf-8'))
+    if args.base_plan:
+        check_base_plan(order, json.loads(args.base_plan.read_bytes()))
     if args.catalog is None and args.output is None:
         print(json.dumps(select(order['beats'])))
     elif args.catalog and args.output and not args.output.exists() and args.output.suffix == '.mp4':

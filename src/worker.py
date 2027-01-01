@@ -1,17 +1,46 @@
 """Изолированный исполнитель. Не читает и никогда не изменяет state.json."""
 import json
 import os
+import re
 import shutil
 import traceback
+from time import monotonic
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
 import common
+import observability
 import codex_smart as smart
 import art_bridge
 import final_archive
 import pipeline
 from shot_beats import MotionDefect
+
+
+def _art_failure(error, job, stage):
+    receipt = job.get('art_receipt')
+    if not isinstance(receipt, dict):
+        return {}
+    if isinstance(error, MotionDefect):
+        code = 'MOTION_DEFECT'
+    elif stage in ('restore_private_art', 'search_video_assets') and isinstance(error, art_bridge.BridgeError):
+        message = str(error)
+        code = message.split(':', 1)[0]
+        if message == 'Хеш каталога не совпадает':
+            code = 'CATALOG_HASH_MISMATCH'
+        elif re.fullmatch(r'Art bridge HTTP (?:429|5\d\d)', message):
+            code = 'BRIDGE_HTTP'
+        elif message == 'Art bridge временно недоступен':
+            code = 'BRIDGE_UNAVAILABLE'
+    else:
+        return {}
+    if code not in common.ART_FAILURE_CODES:
+        return {}
+    result = dict(reason_code=code, art_receipt_digest=art_bridge.digest(receipt),
+                  voice_run_id=job.get('voice_artifact_run_id'))
+    if isinstance(error, art_bridge.DuplicateBaseError):
+        result['repair_shots'] = error.shots
+    return result
 
 
 def _redact_secrets(text):
@@ -88,6 +117,8 @@ def _render_with_art(job, cfg, out):
         catalog = Path(temp)
         consumed = bridge.materialize(ref, receipt, catalog, art_bridge.file_digest(out/'narration.mp3'),
                                       art_bridge.file_digest(out/'audio_manifest.json'), orientation)
+        if bridge.event_branch and ref.get('motion_version', 0) >= 5:
+            bridge.assert_receipt_current(ref, receipt, normalized=True)
         visual = dict(cfg['video_sources'], local_library_root=temp)
         cache = None
         if os.getenv('GITHUB_ACTIONS') and os.getenv('ART_BRIDGE_TOKEN'):
@@ -207,6 +238,8 @@ def main():
         failure = {'ok': False, 'mode': mode, 'job_id': job.get('id'),
                    'failed_stage': common.current_stage(), 'error': _redact_secrets(repr(exc)),
                    'traceback': _redact_secrets(traceback.format_exc())[-12000:]}
+        if mode == 'render' and not job.get('mix_run'):
+            failure.update(_art_failure(exc, job, common.current_stage()))
         failure['generation'] = _generation(job, cfg, mode)
         if (out / 'picture.enc').is_file():
             failure['picture_cached'] = True
@@ -272,7 +305,14 @@ def _script_text(job):
 
 
 if __name__ == '__main__':
+    started = monotonic()
+    trace = observability.start_operation(os.getenv('WORKER_REQUEST_ID') or 'worker')
     try:
         main()
     except Exception as exc:
+        observability.emit('worker_execution', since=started, reason='FAILED')
         raise SystemExit('Worker failed at %s (%s)' % (common.current_stage(), type(exc).__name__)) from None
+    else:
+        observability.emit('worker_execution', since=started, reason='SUCCEEDED')
+    finally:
+        observability.end_update(trace)

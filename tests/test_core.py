@@ -152,12 +152,22 @@ class TelegramTests(unittest.TestCase):
         response.json.return_value = {'ok': False, 'description': 'private-marker'}
         with patch.object(tg, 'env', return_value='private-marker'), patch.object(tg.time, 'sleep') as sleep:
             for error in (tg.requests.ConnectionError('private-marker'), response):
-                with patch.object(tg._session, 'post', side_effect=[error]*3) as post:
+                with patch.object(tg._update_session, 'post', side_effect=[error]*3) as post:
                     with self.assertRaises(RuntimeError) as raised:
                         tg._post('getUpdates', 10)
                     self.assertNotIn('private-marker', str(raised.exception))
                     self.assertEqual(post.call_count, 1 if error is response else 3)
             self.assertEqual(sleep.call_count, 2)
+
+    def test_callback_rate_limit_does_not_sleep_in_state_writer(self):
+        import tg
+        response = Mock(status_code=429)
+        response.json.return_value = {'parameters': {'retry_after': 60}}
+        with patch.object(tg, 'env', return_value='fixture'), patch.object(tg.time, 'sleep') as sleep, \
+                patch.object(tg._session, 'post', return_value=response) as post:
+            tg.answer_callback('fixture')
+            post.assert_called_once()
+            sleep.assert_not_called()
 
     def test_rate_limit_and_server_error_retry(self):
         import tg

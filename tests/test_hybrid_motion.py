@@ -147,21 +147,22 @@ class PrivateScreenTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             root=Path(folder)
             sprite(root/'cel.png')
-            subprocess.run(['ffmpeg','-nostdin','-v','error','-f','lavfi','-i',
-                            'color=0x143341:s=360x640:r=30:d=2.5',str(root/'base.mp4')],check=True)
-            hashes={}
-            for name in ['base.mp4','cel.png']:
-                data=(root/name).read_bytes()
-                hashes[name]=art.sha256(data).hexdigest()
-                db.files[path('sample/'+name),commit]=data
+            cel=(root/'cel.png').read_bytes()
+            db.files[path('sample/cel.png'),commit]=cel
             rows=[]
-            for i,b in enumerate(beats):
+            backgrounds=('24213b','143341','38291c','18372a')
+            for i,(b,background) in enumerate(zip(beats,backgrounds,strict=True)):
+                name=f'base-{i}.mp4'
+                subprocess.run(['ffmpeg','-nostdin','-v','error','-f','lavfi','-i',
+                                f'color=0x{background}:s=360x640:r=30:d=2.5',str(root/name)],check=True)
+                base=(root/name).read_bytes()
+                db.files[path('sample/'+name),commit]=base
                 motion=dict(kind=b['kind'],subject=b['subject'],caption_zone='bottom')
                 if b['kind']!='mechanism':
-                    motion.update(file='cel.png',sha256=hashes['cel.png'],box=[.2,.25,.6,.4])
+                    motion.update(file='cel.png',sha256=art.sha256(cel).hexdigest(),box=[.2,.25,.6,.4])
                 rows.append(dict(shot=i,id=str(i),approved=True,rights='original',creator='fixture',
                     license='fixture',tags=topic,style='brand_anime',orientation='portrait',motion=motion,
-                    file='base.mp4',sha256=hashes['base.mp4']))
+                    file=name,sha256=art.sha256(base).hexdigest()))
             db.files[path('sample/clips.json'),commit]=art.canonical(dict(version=1,clips=rows))
             (root/'stage').mkdir()
             studio_sample.render_sample(bridge,key,commit,root/'stage')

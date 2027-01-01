@@ -5,6 +5,7 @@ import json
 import os
 import re
 from time import monotonic
+from urllib.parse import urlencode
 
 import requests
 
@@ -32,23 +33,38 @@ class DuplicateBaseError(BridgeError):
         super().__init__('CATALOG_DUPLICATE_BASE: ' + ', '.join(map(str, shots)))
 
 
-def validate_unique_bases(beats, clips):
+def validate_unique_bases(beats, clips, *, changed=()):
     # Match build._search_assets: only an approved mechanism can share a plate
     # with another mechanism. IDs and filenames cannot make identical bytes unique.
     from motion_director import RIGS
     seen, duplicates = {}, []
-    for number, (beat, clip) in enumerate(zip(beats, clips, strict=True), 1):
+    rows = list(enumerate(zip(beats, clips, strict=True), 1))
+    for number, (beat, clip) in sorted(rows, key=lambda row: row[0] in changed):
         rig = beat.get('rig') or {}
-        reusable = (beat['kind'] == 'mechanism' and rig.get('type') in (*RIGS, 'float_switch')
-                    and clip['motion']['caption_zone'] == 'bottom')
+        group = (rig.get('type'), beat.get('background_group') or rig.get('type')) if (
+            beat['kind'] == 'mechanism' and rig.get('type') in (*RIGS, 'float_switch')
+            and clip['motion']['caption_zone'] == 'bottom') else None
         hashed = clip['sha256']
         if hashed in seen:
-            if not (reusable and seen[hashed]):
+            if group is None or group != seen[hashed]:
                 duplicates.append(number)
         else:
-            seen[hashed] = reusable
+            seen[hashed] = group
     if duplicates:
-        raise DuplicateBaseError(duplicates)
+        raise DuplicateBaseError(sorted(duplicates))
+
+
+def direction_edits(answer, smart):
+    edits = answer.get('edits')
+    if 'staging' not in answer:
+        return edits
+    staging = answer['staging']
+    if (not smart or not isinstance(staging, list)
+            or not all(isinstance(item, dict) and set(item) == {'shot', 'kind', 'subject', 'action'}
+                       for item in staging)
+            or canonical(edits) != canonical([{'shot': row['shot'], 'kind': row['kind']} for row in staging])):
+        raise BridgeError('SHOT_MOTION_MISMATCH')
+    return staging
 
 
 def canonical(value):
@@ -58,6 +74,14 @@ def canonical(value):
 
 def digest(value):
     return sha256(canonical(value)).hexdigest()
+
+
+def bind_rejected_response(error, key, response):
+    try:
+        error.response_revision = digest(response)
+    except (ValueError, TypeError):
+        return
+    error.response_key = key
 
 
 def draft_id(job):
@@ -148,7 +172,7 @@ class Bridge:
             raise BridgeError('Некорректный идентификатор art bridge')
         return '/contents/queue/' + key + '/' + name
 
-    def notify(self, stage, key, revision=None, *, retry_from=None):
+    def notify(self, stage, key, revision=None, *, retry_from=None, replay=False):
         """Signal only. Immutable inputs and all replies stay on the private default branch."""
         if not self.event_branch:
             return
@@ -156,21 +180,27 @@ class Bridge:
             raise BridgeError('SIGNAL_INVALID')
         path = '/contents/signal.json'
         signal = dict(version=1, stage=stage, key=key, revision=revision)
-        encoded = base64.b64encode(canonical(signal)).decode()
         current = self._json(path, limit=CONTROL_BYTES, ref=self.event_branch)
-        if ''.join(current['content'].split()) == encoded:
-            return
+        previous = json.loads(base64.b64decode(current['content']))
+        previous_signal = {k: previous.get(k) for k in signal}
+        if replay:
+            if previous_signal != signal or previous.get('delivery_attempt') == 2:
+                return False
+            signal['delivery_attempt'] = 2
+        elif previous_signal == signal:
+            return False
         if retry_from is not None:
-            previous = json.loads(base64.b64decode(current['content']))
             if (previous.get('key') != key or previous.get('stage') != stage
                     or previous.get('version') != 1):
-                return
+                return False
             prior = previous.get('revision')
             if prior not in retry_from:
-                return
+                return False
+        encoded = base64.b64encode(canonical(signal)).decode()
         if not self._call(path, CONTROL_BYTES, method='PUT', payload=dict(
                 branch=self.event_branch, sha=current['sha'], content=encoded, message='Studio event '+stage)):
             raise BridgeError('SIGNAL_CONFLICT')
+        return True
 
     def repair(self, stage, key, revision, reason):
         """At most two distinct rejected versions per request, including after restarts."""
@@ -251,7 +281,6 @@ class Bridge:
             'key': key, 'digest': digest(review), 'motion_review': True}
 
     def _direction(self, ref):
-        from motion_director import apply_direction
         key = ref['key']
         if not sha_ok(key):
             raise BridgeError('Неверный ключ плана')
@@ -259,6 +288,15 @@ class Bridge:
         answer = self._json(path+'/direction.json', limit=CONTROL_BYTES, raw=True, missing=True)
         if answer is None:
             return ref
+        try:
+            return self._accept_direction(ref, path, answer)
+        except (BridgeError, ValueError, TypeError, KeyError) as error:
+            bind_rejected_response(error, key, answer)
+            raise
+
+    def _accept_direction(self, ref, path, answer):
+        from motion_director import apply_direction
+        key = ref['key']
         review = self._json(path+'/plan.json', limit=CONTROL_BYTES, raw=True)
         if (not isinstance(answer, dict) or answer.get('approved') is not True
                 or digest(review) != ref['digest'] or answer.get('plan_digest') != ref['digest']
@@ -268,16 +306,7 @@ class Bridge:
         if routes:
             from codex_smart import proof
             proof(answer, routes['motion'], 'Codex')
-        edits = answer.get('edits')
-        if 'staging' in answer:
-            # Dual-format replies must describe exactly the same ordered gestures.
-            staging = answer['staging']
-            if (not routes or not isinstance(staging, list)
-                    or not all(isinstance(item, dict) and set(item) == {'shot','kind','subject','action'}
-                               for item in staging)
-                    or canonical(edits) != canonical([{'shot': e['shot'], 'kind': e['kind']} for e in staging])):
-                raise BridgeError('SHOT_MOTION_MISMATCH')
-            edits = staging
+        edits = direction_edits(answer, routes)
         beats = apply_direction(review['beats'], edits, physical=bool(routes))
         return self.publish(dict(review['binding'], direction=digest(answer)), lambda: beats)
 
@@ -378,7 +407,8 @@ class Bridge:
                 binding['original'] = previous['binding'].get('original', ref)
                 binding['parent_request'] = ref
                 beats = [beats[i-1] for i in shots]
-            ref = self.publish(binding, lambda: beats)
+            # Persist the child identity before interpreting any reply to it.
+            return self.publish(binding, lambda: beats), None
         receipt = self._json(self._path(ref['key'], 'receipt.json'),
                              limit=CONTROL_BYTES, raw=True, missing=True)
         if receipt is None:
@@ -386,6 +416,13 @@ class Bridge:
                 from studio_sample import pending
                 pending(self, ref)
             return ref, None
+        try:
+            return ref, self._accept_receipt(ref, receipt)
+        except (BridgeError, ValueError, TypeError, KeyError) as error:
+            bind_rejected_response(error, ref['key'], receipt)
+            raise
+
+    def _accept_receipt(self, ref, receipt):
         if (not isinstance(receipt, dict) or receipt.get('request_digest') != ref['digest']
                 or receipt.get('approved') is not True or not sha_ok(receipt.get('commit'), COMMIT)
                 or not sha_ok(receipt.get('catalog_sha256'))):
@@ -395,17 +432,51 @@ class Bridge:
             self._verify_visual_review(binding, receipt)
             if ref['motion_version'] >= 5:
                 try:
-                    _, rows, _ = self._catalog_chain(ref, receipt, binding['voice_sha256'],
+                    original, rows, patches = self._catalog_chain(ref, receipt, binding['voice_sha256'],
                                                      binding['timing_sha256'], binding['orientation'])
                 except DuplicateBaseError as error:
                     # Only a receipt bound to this exact request may be the parent of a repair.
+                    if self.event_branch:
+                        self.assert_receipt_current(ref, receipt)
                     error.repair_ref = ref
                     error.repair_receipt = {k: receipt[k] for k in ('commit','catalog_sha256',
                                             'request_digest','quality','layers') if k in receipt}
                     raise
-                self._verify_catalog_files(rows)
-        return ref, {k: receipt[k] for k in ('commit','catalog_sha256','request_digest','quality','layers')
+                if self.event_branch:
+                    self.verify_media(rows, binding['orientation'], original.get('motion_version'), patches)
+                    self.assert_receipt_current(ref, receipt)
+                else:
+                    self._verify_catalog_files(rows)
+        return {k: receipt[k] for k in ('commit','catalog_sha256','request_digest','quality','layers')
                      if k in receipt}
+
+    def assert_catalog_current(self, ref, receipt):
+        # A review can be committed after upload. Compare the last commit affecting
+        # this directory, not the global HEAD, to allow unrelated commits.
+        directory = self._path(ref['key'], 'catalog').removeprefix('/contents/')
+        def version(sha=None):
+            params = {'path': directory, 'per_page': 1}
+            if sha is not None:
+                params['sha'] = sha
+            history = self._json('/commits?' + urlencode(params), limit=CONTROL_BYTES)
+            if (not isinstance(history, list) or not history or not isinstance(history[0], dict)
+                    or not sha_ok(history[0].get('sha'), COMMIT)):
+                raise BridgeError('Art bridge временно недоступен')
+            return history[0]['sha']
+        if version(receipt['commit']) != version():
+            raise BridgeError('CATALOG_REVISION_STALE')
+
+    def assert_receipt_current(self, ref, receipt, *, normalized=False):
+        self.assert_catalog_current(ref, receipt)
+        current = self._json(self._path(ref['key'], 'receipt.json'),
+                             limit=CONTROL_BYTES, raw=True, missing=True)
+        if not isinstance(current, dict) or current.get('approved') is not True:
+            raise BridgeError('CATALOG_REVISION_STALE')
+        if (normalized and any(current.get(k) != v for k, v in receipt.items())
+                or not normalized and digest(current) != digest(receipt)):
+            raise BridgeError('CATALOG_REVISION_STALE')
+        if self.cancelled(ref):
+            raise BridgeError('Запрос иллюстраций отменён')
 
     @staticmethod
     def _verify_visual_review(binding, receipt):
@@ -502,11 +573,15 @@ class Bridge:
                 if not 1 <= number <= len(rows) or rows[number-1][0] != row[0]:
                     raise BridgeError('Правка изменила тайминг или действие')
                 rows[number-1] = row
-        validate_unique_bases([row[0] for row in rows], [row[1] for row in rows])
+        validate_unique_bases([row[0] for row in rows], [row[1] for row in rows],
+                              changed=set(patches[0][0]) if patches else ())
         return bound, rows, bool(patches)
 
     def materialize(self, ref, receipt, root, voice, timing, orientation):
         bound, rows, patches = self._catalog_chain(ref, receipt, voice, timing, orientation)
+        return self._write_catalog(rows, root, orientation, bound.get('motion_version'), patches)
+
+    def _write_catalog(self, rows, root, orientation, motion_version, patches):
         ordered, beats, saved = [], [], set()
         total = 0
         for index, (beat, clip, path, commit, files) in enumerate(rows):
@@ -531,11 +606,38 @@ class Bridge:
             if patches:
                 clip['id'] = 'shot-' + str(index)
             ordered.append(clip)
-            if orientation == 'portrait' and bound.get('motion_version') == 2 and index == 0:
+            if orientation == 'portrait' and motion_version == 2 and index == 0:
                 beat = dict(beat, _legacy_motion=True)
             beats.append(beat)
         (root / 'clips.json').write_bytes(canonical({'version':1,'clips':ordered}))
         return beats, [clip['id'] for clip in ordered]
+
+    def verify_media(self, rows, orientation, motion_version, patches):
+        """Apply the consumer's MP4 and PNG checks to the full effective catalog."""
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from subprocess import SubprocessError, TimeoutExpired
+        from shutil import which
+        from local_video import LocalVideoLibrary
+
+        if not which('ffmpeg') or not which('ffprobe'):
+            raise BridgeError('BRIDGE_VALIDATOR_UNAVAILABLE')
+        with TemporaryDirectory(prefix='art-preflight-') as tmp:
+            root = Path(tmp)
+            beats, ids = self._write_catalog(rows, root, orientation, motion_version, patches)
+            library = LocalVideoLibrary(root, root)
+            by_id = {row['id']: row for row in library.clips}
+            for shot, (beat, asset_id) in enumerate(zip(beats, ids, strict=True), 1):
+                try:
+                    clip = by_id[asset_id]
+                    motion = library._motion(clip, beat)
+                    if motion.get('file'):
+                        Path(motion['file']).unlink()
+                    library._stage(clip, required_duration=beat['duration']).unlink()
+                except (ImportError, TimeoutExpired, FileNotFoundError):
+                    raise BridgeError('BRIDGE_VALIDATOR_UNAVAILABLE') from None
+                except (OSError, ValueError, TypeError, KeyError, SubprocessError):
+                    raise BridgeError(f'CATALOG_MEDIA_INVALID: {shot}') from None
 
 
 def validate_manifest(manifest, request, expected, *, check_duplicates=True):
