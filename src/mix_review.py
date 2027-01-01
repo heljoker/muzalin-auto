@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 
 import common
+import final_archive
 import pipeline
 import short_audio
 
@@ -31,7 +32,7 @@ def process(job, cfg, out, draft_id):
         if type(source) is not int or source <= 0:
             raise ValueError('Invalid preview run')
         folder = out / 'previous'
-        common.gh('run', 'download', str(source), '-n', 'worker-output', '-D', str(folder), timeout=300)
+        final_archive.download(source, folder, common.gh)
         receipt = json.loads((folder / 'result.json').read_text())
         meta = receipt['meta']
         if (receipt.get('ok') is not True or receipt.get('job_id') != job['id']

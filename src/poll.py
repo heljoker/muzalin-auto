@@ -152,6 +152,8 @@ def _start_worker(state, job, mode):
     # No mutable references into coordinator state cross the thread boundary.
     snapshot = json.loads(json.dumps(job))
     # A mix reuses the result artifact. Large shot metadata stays with the coordinator.
+    if state.get('storage_pending'):
+        snapshot['_storage_retry'] = list(state['storage_pending'])[-10:]
     snapshot.pop('assets', None)
     snapshot.pop('generation', None)
     if snapshot.get('editor_receipt'):
@@ -1023,12 +1025,20 @@ def _worker_finished(state, status_result=None):
         result_id = (result.get('job') or {}).get('id') if mode == 'draft' else result.get('job_id')
         if result.get('mode') != mode or result_id != job['id']:
             raise RuntimeError('Результат worker относится к другому заданию или этапу')
+        if result.get('storage'):
+            storage = result['storage']
+            final_archive.remember(state, job, worker['run_id'], storage)
+            if storage.get('error') or storage.get('quota', {}).get('level') == 'critical':
+                try:
+                    tg.send(final_archive.summary(state))
+                except Exception:
+                    log('Не удалось передать предупреждение хранилища')
         if result.get('generation'):
             stage = 'mix' if mode == 'render' and job.get('mix_run') else mode
             job.setdefault('generation', {})[stage] = result['generation']
         if mode == 'draft':
             common.increment_usage('drafts_generated')
-            job.update(result['job'])
+            job.update({k:v for k,v in result['job'].items() if k != 'storage_pins'})
             if result['job'].get('manual_script'):
                 for key in ('draft', 'voice_artifact_run_id', 'approve_mix', 'mix_run', 'claims_for'):
                     job.pop(key, None)
@@ -1133,7 +1143,8 @@ def _worker_finished(state, status_result=None):
                                     'callback_data': 'claims_ok:' + job['id'] + ':' + job['video_id']}])
             tg.send_video(preview, caption, buttons)
             # Telegram уже получил превью; временный artifact больше не нужен.
-            if not job.get('archive_pending') and common.delete_worker_artifact(worker['run_id']):
+            if (not job.get('archive_pending') and final_archive.disposable(state, worker['run_id'])
+                    and common.delete_worker_artifact(worker['run_id'])):
                 job.pop('artifact_run_id', None)
             notes = meta.get('fact_notes') or []
             if meta.get('source_url') or notes:
@@ -1153,7 +1164,7 @@ def _worker_finished(state, status_result=None):
                     log('Не удалось отправить примечание об обложке:', repr(e))
             # Удаляем скачанный артефакт и служебные файлы после успешной передачи превью в Telegram.
             shutil.rmtree(folder, ignore_errors=True)
-            if job.get('voice_artifact_run_id'):
+            if job.get('voice_artifact_run_id') and final_archive.disposable(state, job['voice_artifact_run_id']):
                 common.delete_worker_artifact(job['voice_artifact_run_id'])
             for temporary_key in ('voice_artifact_run_id', 'voice_seconds', 'worker_mode', '_usage_baseline', 'updated', 'edit_started',
                                   'edit_parts', 'error', 'last_worker_conclusion'):
@@ -1231,7 +1242,8 @@ def _accept_edit(text, cfg, state, job):
 
 
 def _finish_publication(state, job, decision):
-    if job.get('artifact_run_id') and not job.get('archive_pending'):
+    if (job.get('artifact_run_id') and not job.get('archive_pending')
+            and final_archive.disposable(state, job['artifact_run_id'])):
         common.delete_worker_artifact(job['artifact_run_id'])
         job.pop('artifact_run_id', None)
     job['status'] = 'completed'
@@ -2258,6 +2270,8 @@ def on_message(msg, cfg, state):
         tg.send(heading + NL + (NL.join('%d. %s' % (i, title[:150]) for i, title in enumerate(titles, 1)) or 'Пока пусто'))
     elif text == '/usage':
         tg.send(_usage_report() + NL + 'Plus за 5 часов и неделю — нет данных.')
+    elif text == '/storage':
+        tg.send(final_archive.summary(state))
     elif text == '/status':
         worker = state.get('worker')
         schedule = send_topics.schedule_status(cfg, state)

@@ -125,6 +125,11 @@ def _render_with_art(job, cfg, out):
                                       art_bridge.file_digest(out/'audio_manifest.json'), orientation)
         if bridge.event_branch and ref.get('motion_version', 0) >= 5:
             bridge.assert_receipt_current(ref, receipt, normalized=True)
+        if final_archive.mode() != 'OFF':
+            try:
+                shutil.copytree(catalog, final_archive.STAGING)
+            except OSError:
+                common.log('Не удалось подготовить копию слоёв')
         visual = dict(cfg['video_sources'], local_library_root=temp)
         cache = None
         if os.getenv('GITHUB_ACTIONS') and os.getenv('ART_BRIDGE_TOKEN'):
@@ -161,6 +166,7 @@ def main():
     if not isinstance(job, dict) or not job.get('id') or not job.get('topic'):
         raise SystemExit('Некорректное задание worker')
 
+    job.pop('_storage_retry', None)
     # Worker starts from the exact coordinator snapshot captured at dispatch.
     common.apply_usage_baseline(job.get('_usage_baseline'))
     stage_label = {'draft': 'script_generation', 'voice': 'voice_generation', 'render': 'video_generation'}[mode]
@@ -187,7 +193,7 @@ def main():
                 job = pipeline.create_draft(job, cfg)
             (out / 'script.txt').write_text(
                 _script_text(job), encoding='utf-8')
-            result = {'ok': True, 'mode': mode, 'job': job}
+            result = {'ok': True, 'mode': mode, 'job': {k:v for k,v in job.items() if k != 'storage_pins'}}
         elif mode == 'voice':
             if job.get('manual_script') or not job.get('draft'):
                 raise ValueError('Для voice требуется согласованный draft')
@@ -211,7 +217,7 @@ def main():
                     raise ValueError('Не указан voice_artifact_run_id для отдельного этапа озвучки')
                 common.set_stage('restore_voice_artifact')
                 voice_dir = out / 'voice-source'
-                common.gh('run', 'download', str(voice_run_id), '-n', 'worker-output', '-D', str(voice_dir), timeout=300)
+                final_archive.download(voice_run_id, voice_dir, common.gh)
                 _verify_voice(voice_dir, job)
                 for item in voice_dir.iterdir():
                     if item.is_file() and (item.name == 'audio_manifest.json' or item.name == 'narration.mp3' or (item.name.startswith('a') and item.suffix == '.mp3')):
@@ -234,8 +240,15 @@ def main():
             result['picture_cached'] = True
         (out / 'result.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
         _copy_usage(out)
+        if final_archive.mode() != 'OFF':
+            try:
+                final_archive.capture(job, result, out)
+            except Exception:
+                common.log('Не удалось подготовить архив. Не подтверждать сохранение.')
+            result['storage'] = dict(run=os.environ['GITHUB_RUN_ID'], backup=False, error='checkpoint')
+            (out/'result.json').write_bytes(final_archive.encode(result))
         _remove_heavy_files(out, 'mix' if result.get('meta', {}).get('review_mix') else mode,
-                            keep_master=result.get('meta', {}).get('archive_requested') is True)
+                            keep_master=final_archive.mode() != 'OFF' or result.get('meta', {}).get('archive_requested') is True)
     except Exception as exc:
         if mode == 'render':
             common.increment_usage('video_generation_failures')

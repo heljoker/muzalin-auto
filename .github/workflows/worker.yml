@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
+      GDRIVE_MODE: ${{ github.ref == 'refs/heads/main' && vars.GDRIVE_MODE || 'OFF' }}
       WORKER_MODE: ${{ inputs.mode }}
       WORKER_REQUEST_ID: ${{ inputs.request_id }}
     steps:
@@ -61,6 +62,17 @@ jobs:
           npm ci --no-audit --no-fund
           node_modules/.bin/browsers install chrome-headless-shell@139.0.7258.68 --path /tmp/muzalin-browser
           echo 'MUZALIN_REMOTION_BROWSER=/tmp/muzalin-browser/chrome-headless-shell/linux-139.0.7258.68/chrome-headless-shell-linux64/chrome-headless-shell' >> "$GITHUB_ENV"
+      - name: Restore pinned checkpoint
+        if: inputs.mode == 'render' && (env.GDRIVE_MODE == 'RECOVERY' || env.GDRIVE_MODE == 'ACTIVE')
+        continue-on-error: true
+        env:
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          GDRIVE_ROOT_FOLDER_ID: ${{ vars.GDRIVE_ROOT_FOLDER_ID }}
+          ART_BRIDGE_TOKEN: ${{ secrets.ART_BRIDGE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: timeout 300 python src/archive_worker.py restore
       - name: Generate draft or video
         env:
           GH_TOKEN: ${{ github.token }}
@@ -75,6 +87,36 @@ jobs:
           YT_CLIENT_SECRET: ${{ inputs.mode == 'render' && secrets.YT_CLIENT_SECRET || '' }}
           YT_REFRESH_TOKEN: ${{ inputs.mode == 'render' && secrets.YT_REFRESH_TOKEN || '' }}
         run: python src/worker.py
+      - name: Encrypt recovery copy
+        if: always() && env.GDRIVE_MODE != 'OFF' && hashFiles('archive-stage/index.json') != ''
+        continue-on-error: true
+        env:
+          ART_BRIDGE_TOKEN: ${{ secrets.ART_BRIDGE_TOKEN }}
+        run: python src/archive_worker.py seal
+        id: encrypted
+      - name: Preserve recovery copy
+        id: backup
+        if: always() && steps.encrypted.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: archive-backup
+          path: archive-sealed/*.sealed
+          retention-days: 2
+          compression-level: 0
+          if-no-files-found: error
+      - name: Mirror production checkpoint
+        if: always() && env.GDRIVE_MODE != 'OFF' && hashFiles('worker-output/result.json') != ''
+        continue-on-error: true
+        env:
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          GDRIVE_ROOT_FOLDER_ID: ${{ vars.GDRIVE_ROOT_FOLDER_ID }}
+          ART_BRIDGE_TOKEN: ${{ secrets.ART_BRIDGE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          BACKUP_ID: ${{ steps.backup.outputs.artifact-id }}
+        run: timeout 600 python src/archive_worker.py sync
       - name: Seal private output
         if: always() && hashFiles('worker-output/result.json') != ''
         env:

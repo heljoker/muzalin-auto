@@ -614,7 +614,19 @@ class Bridge:
                 total += size
                 if total > MAX_TOTAL_BYTES:
                     raise BridgeError('Превышен допустимый размер каталога')
-                data = self._verified_asset(path, commit, filename, files[filename])
+                # Catalog, receipt and request binding have already passed. A changed
+                # layer can reuse only bytes matching the newly approved SHA and size.
+                data = None
+                if os.getenv('GDRIVE_MODE') in ('RECOVERY','ACTIVE'):
+                    from pathlib import Path
+                    for cached in Path('archive-cache').glob('*/' + local):
+                        if (cached.parent/'.verified').is_file() and cached.stat().st_size == size:
+                            candidate = cached.read_bytes()
+                            if sha256(candidate).hexdigest() == hashed:
+                                data = candidate
+                                break
+                if data is None:
+                    data = self._verified_asset(path, commit, filename, files[filename])
                 (root / local).write_bytes(data)
                 saved.add(local)
             if patches:
