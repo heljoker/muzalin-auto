@@ -348,7 +348,7 @@ _DIGIT_QUANTITY = r'\d+(?:,\d{3})*(?:\.\d+)?'
 _WORD_QUANTITY = _NUMBER_WORD + r'(?:[- ](?:and |point )?' + _NUMBER_WORD + r')*'
 _QUANTITY_PATTERN = re.compile(
     r'(?<!\w)(?<!\d[.,])(?:' + _DIGIT_QUANTITY + r'(?:[ -](?:hundred|thousand|million|billion|dozen))?|'
-    + _WORD_QUANTITY + r')(?:\s*(?:%|percent|per cent))?(?!\w|[.,]\d)', re.I)
+    + _WORD_QUANTITY + r')(?:\s*(?:%|percent|per cent))?(?=(?!\w|[.,]\d)|(?:GB|TB|MB|KB|GHz|MHz|kHz|Hz|kW|mW|W|mAh|Ah|V|A|mm|cm|km|ms)\b)', re.I)
 
 
 def _quantity_value(text):

@@ -469,6 +469,11 @@ def _bridge_code(error):
         ('визуальный контроль', 'VISUAL_QA_FAILED'),
         ('профилю', 'ROLE_MISMATCH'),
         ('отменён', 'CANCELLED'),
+        ('request_digest:', 'EDITOR_REQUEST_MISMATCH'),
+        ('fact_checked:', 'EDITOR_FACTS_MISSING'),
+        ('scenes.', 'EDITOR_SCRIPT_STRUCTURE'),
+        ('mid_hook:', 'EDITOR_HOOK_TIMING'),
+        ('narration:', 'EDITOR_NARRATION_LENGTH'),
         ('HOOK_EVIDENCE', 'HOOK_EVIDENCE'),
         ('SHOT_MOTION_MISMATCH', 'SHOT_MOTION_MISMATCH'),
         ('LAYER_TYPE_INVALID','LAYER_TYPE_INVALID'),
@@ -508,6 +513,9 @@ def _studio_status(job):
 def _queue_editor(job):
     job.pop('editor_receipt', None)
     job.pop('editor_warning', None)
+    job.pop('editor_warning_rev', None)
+    job.pop('bridge_code', None)
+    job['editor_wait_started'] = time.time()
     job['status'] = 'await_editor'
     job['editor_key'] = art_bridge.digest(smart.request(job))
 
@@ -520,6 +528,11 @@ def _tick_editor(cfg, state, task, pool):
     if (job.get('status') != 'await_editor' or state.get('worker') or _dispatch
             or state.get('control', {}).get('stopped')):
         return None
+    if not job.get('editor_wait_started'):
+        job['editor_wait_started'] = time.time()
+        save_state(state)
+        common.persist('script: editor wait initialized')
+    expired = job.get('kind') == 'short' and time.time() - job['editor_wait_started'] >= 20 * 60
     req = smart.request(job)
     key = art_bridge.digest(req)
     if key != job.get('editor_key'):
@@ -534,30 +547,44 @@ def _tick_editor(cfg, state, task, pool):
             except Exception as exc:
                 code = _bridge_code(exc)
                 log('Editor pending:', code)
-                if job.get('bridge_code') != code:
+                revision = getattr(exc, 'response_revision', None)
+                if job.get('bridge_code') != code or job.get('editor_warning_rev') != revision:
                     job['bridge_code'] = code
+                    job['editor_warning_rev'] = revision
                     job['editor_warning'] = True
                     save_state(state)
                     common.persist('script: editor pending')
-                    tg.send('Проверка редакции — ' + code + '. Текст сохранён. ' +
-                            ('Две автоматические доработки исчерпаны. Нужна проверка редакции.' if code == 'REPAIR_LIMIT'
-                             else 'Ожидаю исправленный ответ.'))
+                    detail = ('\n' + str(exc)[:1200]) if isinstance(exc, smart.EditorRejected) else ''
+                    tg.send('Проверка редакции — ' + code + '. Текст сохранён. Ожидаю исправленный ответ.' + detail)
                 return key, None, time.monotonic()+120
             if result:
                 before = dict(job)
+                before_cancellations = dict(state.get('art_cancellations', {}))
+                manual = bool(result.get('manual_script'))
                 job.update(result, status='await_script_approval')
-                for field in ('manual_script','manual_script_error','editor_warning','editor_key','bridge_code'):
+                for field in ('editor_warning','editor_warning_rev','editor_key','bridge_code','editor_wait_started'):
                     job.pop(field, None)
+                if manual:
+                    # An invalid text must never become an approvable draft or carry a receipt.
+                    job.pop('draft', None)
+                    job.pop('editor_receipt', None)
+                    job['script_revision'] = int(job.get('script_revision', 1)) + 1
+                    marker = art_bridge.cancellation(job['id'], key)
+                    state.setdefault('art_cancellations', {})[art_bridge.digest(marker)] = marker
+                else:
+                    for field in ('manual_script','manual_script_error'):
+                        job.pop(field, None)
                 save_state(state)
-                if common.persist('script: reviewed by ChatGPT') is False:
+                if common.persist('script: editor manual fallback' if manual else 'script: reviewed by ChatGPT') is False:
                     job.clear()
                     job.update(before)
+                    state['art_cancellations'] = before_cancellations
                     save_state(state)
                     return key, None, time.monotonic()+60
                 _send_script(job)
                 return None
             return key, None, time.monotonic()+60
-    return key, pool.submit(lambda: smart.exchange(art_bridge.Bridge(cfg), req, cfg)), 0
+    return key, pool.submit(lambda: smart.exchange(art_bridge.Bridge(cfg), req, cfg, expired=expired)), 0
 
 
 # A long-lived poll can have old modules in memory even after persist() rebases.
@@ -1501,15 +1528,15 @@ def on_callback(cb, cfg, state):
             return
         _accept_edit(text, cfg, state, job)
     elif act == 'approve_script' and job.get('status') == 'await_script_approval':
+        if job.get('manual_script'):
+            tg.send('Сначала исправьте черновик через «Редакция» и пройдите проверку сценария.')
+            return
         if smart.enabled(cfg) and not smart.reviewed(job):
             job['script_revision'] = job.get('script_revision',1)+1
             _queue_editor(job)
             save_state(state)
             common.persist('script: require current review')
             tg.send('Проверяю эту версию перед согласованием. Дождитесь нового сценария.')
-            return
-        if job.get('manual_script'):
-            tg.send('Сначала исправьте черновик через «Редакция» и пройдите проверку сценария.')
             return
         if job.get('hook_edit_revision') == job.get('script_revision', 1):
             tg.send('Сначала отредактируйте сценарий, чтобы исправить время второго хука.')
