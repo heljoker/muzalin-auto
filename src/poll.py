@@ -1032,7 +1032,7 @@ def _worker_finished(state, status_result=None):
             job.setdefault('generation', {})[stage] = result['generation']
         if mode == 'draft':
             common.increment_usage('drafts_generated')
-            job.update(result['job'])
+            job.update({k:v for k,v in result['job'].items() if k != 'storage_pins'})
             if result['job'].get('manual_script'):
                 for key in ('draft', 'voice_artifact_run_id', 'approve_mix', 'mix_run', 'claims_for'):
                     job.pop(key, None)
@@ -1137,7 +1137,8 @@ def _worker_finished(state, status_result=None):
                                     'callback_data': 'claims_ok:' + job['id'] + ':' + job['video_id']}])
             tg.send_video(preview, caption, buttons)
             # Telegram уже получил превью; временный artifact больше не нужен.
-            if not job.get('archive_pending') and common.delete_worker_artifact(worker['run_id']):
+            if (not job.get('archive_pending') and final_archive.disposable(state, worker['run_id'])
+                    and common.delete_worker_artifact(worker['run_id'])):
                 job.pop('artifact_run_id', None)
             notes = meta.get('fact_notes') or []
             if meta.get('source_url') or notes:
@@ -1157,7 +1158,7 @@ def _worker_finished(state, status_result=None):
                     log('Не удалось отправить примечание об обложке:', repr(e))
             # Удаляем скачанный артефакт и служебные файлы после успешной передачи превью в Telegram.
             shutil.rmtree(folder, ignore_errors=True)
-            if job.get('voice_artifact_run_id'):
+            if job.get('voice_artifact_run_id') and final_archive.disposable(state, job['voice_artifact_run_id']):
                 common.delete_worker_artifact(job['voice_artifact_run_id'])
             for temporary_key in ('voice_artifact_run_id', 'voice_seconds', 'worker_mode', '_usage_baseline', 'updated', 'edit_started',
                                   'edit_parts', 'error', 'last_worker_conclusion'):
@@ -1235,7 +1236,8 @@ def _accept_edit(text, cfg, state, job):
 
 
 def _finish_publication(state, job, decision):
-    if job.get('artifact_run_id') and not job.get('archive_pending'):
+    if (job.get('artifact_run_id') and not job.get('archive_pending')
+            and final_archive.disposable(state, job['artifact_run_id'])):
         common.delete_worker_artifact(job['artifact_run_id'])
         job.pop('artifact_run_id', None)
     job['status'] = 'completed'

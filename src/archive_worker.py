@@ -28,12 +28,34 @@ def dispatch():
     return job
 
 
+def seal_backup(folder, dest, run):
+    # Hide content hashes and filenames from public artifact listings.
+    index = json.loads((folder/'index.json').read_bytes())
+    dest.mkdir()
+    for i, name in enumerate(['index.json', *sorted(index['hashes'])]):
+        if i and not archive.section(name):
+            raise ValueError()
+        data = (folder/name).read_bytes()
+        (dest/f'{i}.sealed').write_bytes(private_worker.cipher(run, 'backup/'+name).encrypt(data))
+
+
+def unseal(folder, run):
+    def read(i, name):
+        return private_worker.cipher(run, 'backup/'+name).decrypt((folder/f'{i}.sealed').read_bytes())
+    raw = read(0, 'index.json')
+    (folder/'index.json').write_bytes(raw)
+    for i, name in enumerate(sorted(json.loads(raw)['hashes']), 1):
+        if not archive.section(name):
+            raise ValueError()
+        (folder/name).write_bytes(read(i, name))
+
+
 def retry(run, drive):
     if not re.fullmatch('[0-9]+', str(run)):
         raise ValueError()
     with tempfile.TemporaryDirectory() as folder:
         common.gh('run', 'download', str(run), '-n', 'archive-backup', '-D', folder, timeout=180)
-        private_worker.restore(folder, run)
+        unseal(Path(folder), run)
         return archive.sync(drive, Path(folder), run)
 
 
@@ -61,10 +83,26 @@ def prefetch():
 def synchronize():
     run = os.environ['GITHUB_RUN_ID']
     status = dict(run=run, backup=bool(os.getenv('BACKUP_ID')), synced={})
+    result = json.loads(RESULT.read_bytes())
+    if not result.get('ok'):
+        return
+    def persist():
+        result['storage'] = status
+        temp = RESULT.with_suffix('.tmp')
+        temp.write_bytes(archive.encode(result))
+        temp.replace(RESULT)
+    status['error'] = 'timeout'
+    persist()
     try:
         drive = Drive()
         status.update(archive.sync(drive, archive.STAGING, run))
-        for previous in dispatch().get('_storage_retry', [])[:3]:
+        status.pop('error')
+        persist()
+        try:
+            retries = dispatch().get('_storage_retry', [])
+        except Exception:
+            retries = []
+        for previous in retries[:3]:
             try:
                 status['synced'][previous] = retry(previous, drive)
             except Exception:
@@ -73,12 +111,8 @@ def synchronize():
         status['error'] = exc.code
     except Exception:
         status['error'] = 'checkpoint'
-    result = json.loads(RESULT.read_bytes())
     status['restored'] = int((CACHE/'ready').read_text()) if (CACHE/'ready').exists() else 0
-    result['storage'] = status
-    temp = RESULT.with_suffix('.tmp')
-    temp.write_bytes(archive.encode(result))
-    temp.replace(RESULT)
+    persist()
 
 
 if __name__ == '__main__':
@@ -87,7 +121,7 @@ if __name__ == '__main__':
             if sys.argv[1] == 'restore':
                 prefetch()
             elif sys.argv[1] == 'seal':
-                private_worker.seal(archive.STAGING, Path('archive-sealed'), os.environ['GITHUB_RUN_ID'])
+                seal_backup(archive.STAGING, Path('archive-sealed'), os.environ['GITHUB_RUN_ID'])
             elif sys.argv[1] == 'sync':
                 synchronize()
     except Exception:

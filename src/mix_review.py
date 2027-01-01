@@ -32,7 +32,7 @@ def process(job, cfg, out, draft_id):
         if type(source) is not int or source <= 0:
             raise ValueError('Invalid preview run')
         folder = out / 'previous'
-        final_archive.download(source, folder)
+        final_archive.download(source, folder, common.gh)
         receipt = json.loads((folder / 'result.json').read_text())
         meta = receipt['meta']
         if (receipt.get('ok') is not True or receipt.get('job_id') != job['id']

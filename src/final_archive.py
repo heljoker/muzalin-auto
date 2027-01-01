@@ -193,7 +193,7 @@ def capture(job, result, out):
             receipt['meta'] = {k: meta[k] for k in ('draft_id','mix_hash','voice_hash','track','voice_only',
                                'review_mix','mix_level','mix_index','track_count') if k in meta}
         extra['resume.json'] = receipt
-    if (out/'upload_receipt.json').is_file() and meta.get('video_id'):
+    if meta.get('video_id'):
         # Reuse the local master's full receipt, identity and hash checks.
         from tempfile import TemporaryDirectory
         with TemporaryDirectory() as temp:
@@ -286,14 +286,13 @@ def restore_files(drive, pin, job, run, wanted, target):
     return restored
 
 
-def download(run, target):
-    import common
+def download(run, target, gh):
     cache = Path('archive-cache')
     if (mode() in ('RECOVERY','ACTIVE') and str(run).isdecimal()
             and (cache/'ready').is_file() and (cache/str(run)).is_dir()):
         shutil.copytree(cache/str(run), target)
     else:
-        common.gh('run', 'download', str(run), '-n', 'worker-output', '-D', str(target), timeout=300)
+        gh('run', 'download', str(run), '-n', 'worker-output', '-D', str(target), timeout=300)
 
 
 def remember(state, job, run, status):
@@ -309,6 +308,7 @@ def remember(state, job, run, status):
             pins[key] = {k:pin[k] for k in ('file_id','sha256')}
         pending.pop(key, None)
     if not status.get('error'):
+        pending.pop(str(run), None)
         pins[str(run)] = {k:status[k] for k in ('file_id','sha256')}
 
 
@@ -327,3 +327,7 @@ def summary(state):
             f"({quota.get('level','?')}).\nЭтап: {last.get('stage','—')} #{last.get('run','—')}, "
             f"{last.get('size','?')} байт. Восстановлено: {last.get('restored',0)}, "
             f"повторно использовано: {last.get('reused',0)}." + warning)
+
+
+def disposable(state, run):
+    return str(run) not in state.get('storage_pending', {})
