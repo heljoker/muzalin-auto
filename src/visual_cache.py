@@ -28,8 +28,12 @@ def _read(run_id, cipher, context):
         return [], b''
     try:
         with TemporaryDirectory() as temp:
-            common.gh('run', 'download', str(run_id), '-n', 'worker-output', '-D', temp, timeout=300)
-            path = Path(temp) / NAME
+            import final_archive
+            path = Path('archive-cache') / str(run_id) / NAME
+            if (final_archive.mode() not in ('RECOVERY','ACTIVE') or not path.is_file()
+                    or not (path.parent/'.verified').exists()):
+                common.gh('run', 'download', str(run_id), '-n', 'worker-output', '-D', temp, timeout=300)
+                path = Path(temp) / NAME
             if not 28 < path.stat().st_size <= MAX_BYTES:
                 return [], b''
             data = path.read_bytes()

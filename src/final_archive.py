@@ -220,18 +220,29 @@ def sync(drive, folder, run):
     import mimetypes
     import storage_policy
     index = json.loads((folder/'index.json').read_bytes())
-    if (str(run) != index['run'] or not str(run).isdecimal()
+    if (index.get('schema_version') != 1 or str(run) != index['run'] or not str(run).isdecimal()
             or not re.fullmatch('[a-zA-Z0-9_-]{1,64}', index['job_id'])):
         raise ValueError('Checkpoint identity')
     quota = storage_policy.report(drive.quota(), [])
+    if quota['free'] == 0:
+        from drive_api import DriveError
+        raise DriveError('quota')
     production = drive.folder(drive.root, SYSTEM[1])
     job = drive.folder(production, index['job_id'])
     folders = {key: drive.folder(job, key) for key in STAGES}
     hashes = index.pop('hashes')
+    clips = json.loads((folder/'clips.json').read_bytes())['clips'] if 'clips.json' in hashes else []
+    by_name = {}
+    for clip in clips:
+        for part in (clip, clip.get('motion') or {}):
+            if part.get('file'):
+                by_name.setdefault(part['file'], clip)
     rows = []
     reused = 0
     for name, expected in sorted(hashes.items()):
         group = section(name)
+        if quota['level'] in ('restrict','critical') and name == 'usage.json':
+            continue
         if not group:
             raise ValueError('Unexpected asset')
         data = (folder/name).read_bytes()
@@ -244,8 +255,10 @@ def sync(drive, folder, run):
         reused += int(existing == fid)
         retention = {'preview.mp4':'preview', 'final.mp4':'final'}.get(name,
                      'image' if group in (5,6) else 'protected')
+        clip = by_name.get(name, {})
         row = dict(index, filename=name, file_id=fid, asset_id=expected, layer_id=expected if group == 6 else None,
-                   scene_id=None, sha256=expected, byte_size=len(data), retention_class=retention,
+                   scene_id=clip.get('shot'), description=clip.get('tags'), style=clip.get('style'),
+                   usage_terms=clip.get('license'), sha256=expected, byte_size=len(data), retention_class=retention,
                    mime_type=mimetypes.guess_type(name)[0] or 'application/octet-stream',
                    verification_status='verified', backup_status='staged', source='worker')
         if group == 6:
@@ -270,6 +283,10 @@ def restore_files(drive, pin, job, run, wanted, target):
             or doc['revision'] != job.get('script_revision', 0) or doc['kind'] != job['kind']
             or doc['source_digest'] != art_bridge.draft_id(job)):
         raise ValueError('Stale checkpoint')
+    if run == job.get('mix_run') and doc['stage'] != 'render':
+        raise ValueError('Wrong preview stage')
+    if run == job.get('voice_artifact_run_id') and doc['stage'] != 'voice':
+        raise ValueError('Wrong audio stage')
     target.mkdir()
     restored = 0
     for row in doc['files']:
@@ -289,8 +306,8 @@ def restore_files(drive, pin, job, run, wanted, target):
 def download(run, target, gh):
     cache = Path('archive-cache')
     if (mode() in ('RECOVERY','ACTIVE') and str(run).isdecimal()
-            and (cache/'ready').is_file() and (cache/str(run)).is_dir()):
-        shutil.copytree(cache/str(run), target)
+            and (cache/str(run)/'.verified').is_file()):
+        shutil.copytree(cache/str(run), target, ignore=shutil.ignore_patterns('.verified'))
     else:
         gh('run', 'download', str(run), '-n', 'worker-output', '-D', str(target), timeout=300)
 

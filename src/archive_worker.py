@@ -65,19 +65,29 @@ def prefetch():
     if not run or archive.mode() not in ('RECOVERY', 'ACTIVE'):
         return
     drive = Drive()
-    pin = job.get('storage_pins', {}).get(str(run))
-    if not pin and str(run) in job.get('_storage_retry', []):
-        pin = retry(run, drive)
-    if not pin:
-        return
+    CACHE.mkdir()
+    def fetch(source, wanted):
+        pin = job.get('storage_pins', {}).get(str(source))
+        if not pin and str(source) in job.get('_storage_retry', []):
+            pin = retry(source, drive)
+        if not pin:
+            return 0
+        target = CACHE / str(source)
+        count = archive.restore_files(drive, pin, job, source, wanted, target)
+        (target/'.verified').touch()
+        return count
+
     def wanted(name):
         if job.get('mix_run'):
             return name in ('preview.mp4', 'narration.mp3', 'resume.json')
         return archive.section(name) == 3 or name == 'resume.json'
-    target = CACHE / str(run)
-    CACHE.mkdir()
-    count = archive.restore_files(drive, pin, job, run, wanted, target)
+
+    count = fetch(run, wanted)
     (CACHE/'ready').write_text(str(count))
+    picture = job.get('picture_run')
+    if not job.get('mix_run') and picture and picture != run:
+        count += fetch(picture, lambda name: name == 'picture.enc' or archive.section(name) in (5,6))
+        (CACHE/'ready').write_text(str(count))
 
 
 def synchronize():

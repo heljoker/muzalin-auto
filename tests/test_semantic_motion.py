@@ -234,7 +234,7 @@ class MotionWorkerTests(unittest.TestCase):
         def fetch(*args,**kw):
             import shutil
             shutil.copytree(voice,Path(args[args.index('-D')+1]))
-        with patch.dict(os.environ,WORKER_MODE='render',WORKER_JOB_JSON=json.dumps(job)), \
+        with patch.dict(os.environ,WORKER_MODE='render',WORKER_REQUEST_ID='a'*32), patch('private_worker.snapshot',return_value=job), \
              patch.object(common,'ROOT',root),patch.object(common,'load_config',return_value=cfg), \
              patch.object(common,'apply_usage_baseline'),patch.object(common,'increment_usage'), \
              patch.object(common,'gh',side_effect=fetch),patch.object(worker,'_copy_usage'), \

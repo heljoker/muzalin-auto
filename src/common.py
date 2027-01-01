@@ -258,7 +258,7 @@ def code_fingerprint():
 def gh(*args, check=True, timeout=60):
     # GitHub CLI не использует автоматически токен actions/checkout.
     # Передаём токен явно каждому дочернему процессу gh.
-    gh_env = os.environ.copy()
+    gh_env = {k:v for k,v in os.environ.items() if not k.startswith('GDRIVE_')}
     token = gh_env.get('GH_TOKEN') or gh_env.get('GITHUB_TOKEN')
     if token:
         gh_env['GH_TOKEN'] = token

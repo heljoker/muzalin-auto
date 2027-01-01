@@ -167,8 +167,6 @@ def main():
         raise SystemExit('Некорректное задание worker')
 
     job.pop('_storage_retry', None)
-    if final_archive.mode() != 'OFF':
-        job.pop('storage_pins', None)
     # Worker starts from the exact coordinator snapshot captured at dispatch.
     common.apply_usage_baseline(job.get('_usage_baseline'))
     stage_label = {'draft': 'script_generation', 'voice': 'voice_generation', 'render': 'video_generation'}[mode]
@@ -195,7 +193,7 @@ def main():
                 job = pipeline.create_draft(job, cfg)
             (out / 'script.txt').write_text(
                 _script_text(job), encoding='utf-8')
-            result = {'ok': True, 'mode': mode, 'job': job}
+            result = {'ok': True, 'mode': mode, 'job': {k:v for k,v in job.items() if k != 'storage_pins'}}
         elif mode == 'voice':
             if job.get('manual_script') or not job.get('draft'):
                 raise ValueError('Для voice требуется согласованный draft')
