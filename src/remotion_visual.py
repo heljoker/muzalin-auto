@@ -92,6 +92,11 @@ def _render(workdir, clips, counts, width, height, fps, technical, *, motions=No
             shots.append(shot)
         props = root / 'timeline.json'
         props.write_text(json.dumps(dict(width=width, height=height, fps=fps, shots=shots)), encoding='utf-8')
+        if os.getenv('GDRIVE_MODE') in ('SHADOW', 'RECOVERY', 'ACTIVE'):
+            try:
+                shutil.copyfile(props, workdir/'motion.json')
+            except OSError:
+                pass  # Archiving must not cancel an otherwise valid render.
         command = [str(executable), 'render', 'index.jsx', 'AnimeTimeline', str(output),
                    '--props=' + str(props), '--public-dir=' + str(public), '--codec=h264',
                    '--pixel-format=yuv420p', '--muted', '--concurrency=2', '--is-production=false',

@@ -157,13 +157,17 @@ class Drive:
         return item['id'] if item else None
 
     def folder(self, parent, name):
-        return self._ensure(parent, name, None)
+        return self._ensure(parent, name, None)[0]
 
     def put(self, parent, name, data):
+        return self.put_checked(parent, name, data)[0]
+
+    def put_checked(self, parent, name, data):
         return self._ensure(parent, name, data)
 
     def _ensure(self, parent, name, data):
         item = self._lookup(parent, name)
+        reused = item is not None
         if not item:
             ids = _json(self._request('GET', API + '/files/generateIds', params={'count': 1}))
             file_id = _id(ids['ids'][0])
@@ -189,7 +193,7 @@ class Drive:
             raise DriveError('conflict')
         if data is not None:
             self._verify(item, data)
-        return item['id']
+        return item['id'], reused
 
     def _upload(self, body, data):
         total = len(data)

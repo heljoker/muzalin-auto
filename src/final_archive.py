@@ -158,6 +158,8 @@ def mode():
 
 
 def section(name):
+    if re.fullmatch(r'track\.(mp3|wav|m4a|ogg|flac)', name):
+        return 8
     if re.fullmatch(r'a\d+\.mp3', name):
         return 3
     if re.fullmatch(r'[0-9a-f]{64}\.(mp4|png)', name):
@@ -182,11 +184,23 @@ def capture(job, result, out):
     meta = result.get('meta', {})
     STAGING.mkdir(exist_ok=True)
     source = art_bridge.draft_id(job) if draft else None
-    extra = {'script.json': {k: draft[k] for k in ('scenes', 'script', 'title') if k in draft},
+    if stage == 'voice' and not all((out/name).is_file() for name in ('narration.mp3','audio_manifest.json')):
+        raise ValueError('Voice checkpoint incomplete')
+    if meta.get('review_mix') and not all((out/name).is_file() for name in ('narration.mp3','preview.mp4')):
+        raise ValueError('Mix checkpoint incomplete')
+    extra = {'script.json': {k: draft[k] for k in ('scenes', 'script', 'title', 'chapters') if k in draft},
              'metadata.json': {k: draft[k] for k in ('title','description','keywords','tags') if k in draft},
-             'research.json': job.get('fact_notes'),
+             'research.json': {k: value for k, value in (
+                 ('fact_notes', draft.get('fact_notes') or job.get('fact_notes') or meta.get('fact_notes')),
+                 ('source_url', (job.get('topic') or {}).get('source_url') or meta.get('source_url'))
+             ) if value},
              'quality.json': (job.get('art_receipt') or {}).get('quality'),
              'track.json': meta.get('track')}
+    if meta.get('track'):
+        import short_audio
+        track = short_audio.cleared(Path('music'), meta['track'])
+        if track and section('track' + track.suffix.lower()) == 8:
+            shutil.copyfile(track, STAGING/('track' + track.suffix.lower()))
     if stage == 'voice' or meta.get('review_mix'):
         receipt = dict(ok=True, mode=stage, job_id=job['id'], draft_id=source)
         if stage == 'render':
@@ -229,6 +243,13 @@ def sync(drive, folder, run):
         raise DriveError('quota')
     production = drive.folder(drive.root, SYSTEM[1])
     job = drive.folder(production, index['job_id'])
+    checkpoint = drive.folder(job, 'run-' + str(run))
+    # A retry must reproduce the original selection even across quota thresholds.
+    previous = drive.find(checkpoint, 'manifest.json')
+    restrict = quota['level'] in ('restrict','critical')
+    if previous:
+        existing_files = json.loads(drive.get(previous))['files']
+        restrict = not any(r['filename'] == 'usage.json' for r in existing_files)
     folders = {key: drive.folder(job, key) for key in STAGES}
     hashes = index.pop('hashes')
     clips = json.loads((folder/'clips.json').read_bytes())['clips'] if 'clips.json' in hashes else []
@@ -241,7 +262,7 @@ def sync(drive, folder, run):
     reused = 0
     for name, expected in sorted(hashes.items()):
         group = section(name)
-        if quota['level'] in ('restrict','critical') and name == 'usage.json':
+        if restrict and name == 'usage.json':
             continue
         if not group:
             raise ValueError('Unexpected asset')
@@ -250,9 +271,8 @@ def sync(drive, folder, run):
             raise ValueError('Backup integrity')
         parent = folders[STAGES[group-1]]
         blob = expected + Path(name).suffix
-        existing = drive.find(parent, blob)
-        fid = drive.put(parent, blob, data)
-        reused += int(existing == fid)
+        fid, hit = drive.put_checked(parent, blob, data)
+        reused += int(hit)
         retention = {'preview.mp4':'preview', 'final.mp4':'final'}.get(name,
                      'image' if group in (5,6) else 'protected')
         clip = by_name.get(name, {})
@@ -265,11 +285,11 @@ def sync(drive, folder, run):
             row['perceptual_hash'] = storage_policy.dhash(data)
         rows.append(row)
     manifest = encode(dict(index, folders=folders, files=rows, catalog=storage_policy.catalog(rows)))
-    checkpoint = drive.folder(job, 'run-' + str(run))
     mid = drive.put(checkpoint, 'manifest.json', manifest)
     if drive.get(mid) != manifest:
         raise ValueError('Manifest integrity')
     return dict(run=str(run), file_id=mid, sha256=sha(manifest), quota=quota, stage=index['stage'],
+                final_bytes=hashes.get('final.mp4') and (folder/'final.mp4').stat().st_size,
                 size=sum(r['byte_size'] for r in rows), reused=reused, count=len(rows))
 
 
@@ -283,7 +303,9 @@ def restore_files(drive, pin, job, run, wanted, target):
             or doc['revision'] != job.get('script_revision', 0) or doc['kind'] != job['kind']
             or doc['source_digest'] != art_bridge.draft_id(job)):
         raise ValueError('Stale checkpoint')
-    if run == job.get('mix_run') and doc['stage'] != 'render':
+    if run == job.get('mix_run') and (doc['stage'] != 'render'
+            or doc['dependencies']['voice_run'] != job.get('voice_artifact_run_id')
+            or doc['dependencies']['catalog'] != (job.get('art_receipt') or {}).get('catalog_sha256')):
         raise ValueError('Wrong preview stage')
     if run == job.get('voice_artifact_run_id') and doc['stage'] != 'voice':
         raise ValueError('Wrong audio stage')
@@ -300,6 +322,10 @@ def restore_files(drive, pin, job, run, wanted, target):
         with (target/('result.json' if name == 'resume.json' else name)).open('xb') as f:
             f.write(data)
         restored += 1
+    if run in (job.get('voice_artifact_run_id'), job.get('mix_run')):
+        needed = 'preview.mp4' if run == job.get('mix_run') else 'audio_manifest.json'
+        if not all((target/name).is_file() for name in (needed, 'narration.mp3', 'result.json')):
+            raise ValueError('Incomplete resume data')
     return restored
 
 
@@ -317,6 +343,11 @@ def remember(state, job, run, status):
         return
     pending = state.setdefault('storage_pending', {})
     state['storage_last'] = status
+    if status.get('final_bytes'):
+        sizes = state.setdefault('storage_sizes', {})
+        sizes[job['id']] = status['final_bytes']
+        while len(sizes) > 50:
+            sizes.pop(next(iter(sizes)))
     if status.get('error'):
         pending[str(run)] = dict(job_id=job['id'], backup=status['backup'], error=status['error'])
     pins = job.setdefault('storage_pins', {})
@@ -334,9 +365,15 @@ def summary(state):
     quota = last.get('quota', {})
     pending = state.get('storage_pending', {})
     reason = last.get('error') or ('OK' if last else 'нет данных')
+    sizes = list(state.get('storage_sizes', {}).values())
     warning = ''
+    if quota.get('free') is not None and sizes:
+        left = quota['free'] * len(sizes) // sum(sizes)
+        warning += f'\nМеста примерно на {left} мастер-файлов без исходников.'
+    if quota.get('level') in ('restrict','critical'):
+        warning += '\nКвота близка к исчерпанию. Проверьте объём перед следующим рендером.'
     if pending:
-        warning = '\nРезерв Actions истекает через 48 ч после запуска. Проверьте доступ и квоту.'
+        warning += '\nРезерв Actions истекает через 48 ч после запуска. Проверьте доступ и квоту.'
         if any(not item['backup'] for item in pending.values()):
             warning += ' Есть материалы без подтверждённой копии!'
     return (f"Drive при последней синхронизации: {reason}. Ожидают: {len(pending)}.\n"

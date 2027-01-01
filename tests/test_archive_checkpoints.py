@@ -28,6 +28,10 @@ class Fake:
         key = self.folder(parent, name)
         return key if key in self.items else None
 
+    def put_checked(self, parent, name, data):
+        previous = self.find(parent, name)
+        return self.put(parent, name, data), bool(previous)
+
     def put(self, parent, name, data):
         key = self.folder(parent, name)
         if self.items.setdefault(key, data) != data:
@@ -146,3 +150,50 @@ class Checkpoint(unittest.TestCase):
         self.assertEqual(1, archive.restore_files(self.drive,pin,self.job,21,
                           lambda n:n==layer,self.root/'layer'))
         self.assertEqual((self.root/'layer'/layer).read_bytes(), (self.out/layer).read_bytes())
+
+    def test_interruption_after_render(self):
+        data = b'fixture-master'
+        video_id = 'abcdefghijk'
+        (self.out/'final.mp4').write_bytes(data)
+        receipt = dict(job_id='j', video_id=video_id, privacy_status='private',
+                       verified_private=True, uploaded_sha256=archive.sha(data))
+        (self.out/'upload_receipt.json').write_bytes(archive.encode(receipt))
+        archive.capture(self.job, dict(mode='render', meta=dict(video_id=video_id)), self.out)
+        backup = self.root/'sealed'
+        worker.seal_backup(self.stage, backup, 21)
+        with patch.object(self.drive, 'put', side_effect=DriveError('transient')):
+            with self.assertRaises(DriveError):
+                self.sync()
+        worker.unseal(backup, 21)
+        pin = archive.sync(self.drive, backup, 21)
+        self.restore(pin)
+        self.assertEqual((self.root/'restored/final.mp4').read_bytes(), data)
+
+    def test_concurrent_replays(self):
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(2) as pool:
+            pins = list(pool.map(lambda _:self.sync(), [1,2]))
+        self.assertEqual(pins[0]['sha256'], pins[1]['sha256'])
+        self.assertEqual(sum(name.endswith('/manifest.json') for name in self.drive.items), 1)
+
+    def test_recovery_worker(self):
+        pin = self.sync()
+        self.job.update(voice_artifact_run_id=21, storage_pins={'21':pin})
+        with patch.dict(os.environ, GDRIVE_MODE='RECOVERY'), patch.object(worker,'dispatch',return_value=self.job), \
+             patch.object(worker,'Drive',return_value=self.drive), patch.object(worker,'CACHE',self.root/'cache'):
+            worker.prefetch()
+            self.assertTrue((worker.CACHE/'21/.verified').exists())
+            self.assertEqual(json.loads((worker.CACHE/'21/result.json').read_bytes())['job_id'], 'j')
+
+    def test_interrupted_sync_has_durable_warning(self):
+        with patch.object(worker, 'Drive', side_effect=KeyboardInterrupt), patch.dict(os.environ, BACKUP_ID='42'):
+            with self.assertRaises(KeyboardInterrupt):
+                worker.synchronize()
+        status = json.loads(worker.RESULT.read_bytes())['storage']
+        self.assertEqual(status['error'], 'timeout')
+        self.assertTrue(status['backup'])
+
+    def test_unverified_master_is_never_checkpointed(self):
+        (self.out/'final.mp4').write_bytes(b'test')
+        with self.assertRaises(FileNotFoundError):
+            archive.capture(self.job, dict(mode='render',meta=dict(video_id='abcdefghijk')), self.out)

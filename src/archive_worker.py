@@ -115,6 +115,7 @@ def synchronize():
         for previous in retries[:3]:
             try:
                 status['synced'][previous] = retry(previous, drive)
+                persist()
             except Exception:
                 continue
     except DriveError as exc:

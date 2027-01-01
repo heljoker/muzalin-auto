@@ -1026,7 +1026,13 @@ def _worker_finished(state, status_result=None):
         if result.get('mode') != mode or result_id != job['id']:
             raise RuntimeError('Результат worker относится к другому заданию или этапу')
         if result.get('storage'):
-            final_archive.remember(state, job, worker['run_id'], result['storage'])
+            storage = result['storage']
+            final_archive.remember(state, job, worker['run_id'], storage)
+            if storage.get('error') or storage.get('quota', {}).get('level') == 'critical':
+                try:
+                    tg.send(final_archive.summary(state))
+                except Exception:
+                    log('Не удалось передать предупреждение хранилища')
         if result.get('generation'):
             stage = 'mix' if mode == 'render' and job.get('mix_run') else mode
             job.setdefault('generation', {})[stage] = result['generation']

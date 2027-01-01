@@ -196,7 +196,10 @@ class MotionWorkerTests(unittest.TestCase):
         (catalog/'clips.json').write_text(json.dumps(dict(version=1,clips=rows)))
         voice = root/'voice'
         voice.mkdir()
-        (voice/'audio_manifest.json').write_text(json.dumps(dict(durs=[2,2],words=WORDS)))
+        # Match the 70% action gate with verbs starting at 0.54s in each shot.
+        timings = [(word, i*2+j*.18, i*2+j*.18+.16)
+                   for i,line in enumerate(LINES) for j,word in enumerate(line.split())] if kind == 'short' else WORDS
+        (voice/'audio_manifest.json').write_text(json.dumps(dict(durs=[2,2],words=timings)))
         ffmpeg('-f','lavfi','-i','sine=frequency=270:sample_rate=48000:duration=4',
                '-af','volume=0.08',voice/'narration.mp3')
         scenes = [dict(narration=line,visual_query='',visual_type='animated') for line in LINES]
@@ -214,7 +217,17 @@ class MotionWorkerTests(unittest.TestCase):
         session = MemoryGitHub()
         bridge = art_bridge.Bridge(cfg,session=session,token='fixture')
         with patch.object(semantic_motion.llm,'ask_json',return_value=RESULT):
-            ref = worker._create_art_request(job,cfg,voice,bridge,21)
+            # This two-shot fixture is a legacy semantic catalog, not a v6
+            # direction response. Keep receipt and materialization checks real.
+            if kind == 'short':
+                binding = dict(version=1, job_id=job['id'], draft_id=worker._draft_id(job),
+                               orientation=orientation, voice_run_id=21, epoch=0,
+                               voice_sha256=art_bridge.file_digest(voice/'narration.mp3'),
+                               timing_sha256=art_bridge.file_digest(voice/'audio_manifest.json'))
+                ref = bridge.publish(binding, lambda: semantic_motion.serialize(
+                    scenes, [2,2], timings, cfg, private=True))
+            else:
+                ref = worker._create_art_request(job,cfg,voice,bridge,21)
         commit = 'a'*40
         prefix = bridge._path(ref['key'],'catalog/')
         files = {}
