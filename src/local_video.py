@@ -2,8 +2,6 @@
 from contextlib import contextmanager
 import hashlib
 from io import BytesIO
-
-from PIL import Image
 import json
 import os
 from pathlib import Path
@@ -68,6 +66,7 @@ class LocalVideoLibrary:
             counts[row['id']] = counts.get(row['id'], 0) + 1
         self.clips = [row for row in self.clips if counts[row['id']] == 1]
         self.rejected = set()
+        self._verified = {}
 
     @staticmethod
     def _valid(row):
@@ -82,11 +81,15 @@ class LocalVideoLibrary:
                 and row.get('style') in (None, 'brand_anime')
                 and row.get('orientation') in ('portrait', 'landscape'))
 
-    def search(self, query, orientation, used, excluded, blocked_hashes, *, subject=None, style=None, motion=None):
-        requested = terms(query)
-        if not requested:
+    def search(self, query, orientation, used, excluded, blocked_hashes, *,
+               subject=None, style=None, motion=None, bound=False):
+        # A verified private manifest binds the exact ID, subject and motion. Tags are for discovery.
+        if bound and not (motion and motion.get('asset_id')):
             return None
-        minimum = min(2, len(requested))
+        requested = terms(query)
+        if not bound and not requested:
+            return None
+        minimum = 0 if bound else min(2, len(requested))
         def fits(row):
             spec = row.get('motion')
             return motion is None or (motion.get('asset_id', row['id']) == row['id']
@@ -97,7 +100,7 @@ class LocalVideoLibrary:
                   and row.get('style') == style
                   and (self.name, row['id']) not in excluded | used
                   and row['sha256'] not in blocked_hashes
-                  and (not subject or subject & terms(row['tags']))]
+                  and (bound or not subject or subject & terms(row['tags']))]
         for score, row in sorted(scored, key=lambda pair: (-pair[0], pair[1]['id'])):
             if score < minimum:
                 break
@@ -160,6 +163,7 @@ class LocalVideoLibrary:
             data = stream.read(4*1024**2+1)
         if hashlib.sha256(data).hexdigest() != spec.get('sha256'):
             raise ValueError('Layer hash mismatch')
+        from PIL import Image
         with Image.open(BytesIO(data),formats=('PNG',)) as image:
             if (image.mode != 'RGBA' or getattr(image,'n_frames',1) != 1
                     or not 16 <= min(image.size) <= max(image.size) <= 1024):
@@ -188,14 +192,18 @@ class LocalVideoLibrary:
                     output.write(block)
                 if not remaining or digest.hexdigest() != row['sha256']:
                     raise ValueError('Local clip hash mismatch')
-            probe = subprocess.run(['ffprobe', '-v', 'error', *DEMUX, '-select_streams', 'v:0',
-                                    '-show_entries', 'stream=codec_name,width,height:format=duration',
-                                    '-of', 'json', str(path)], capture_output=True, check=True, timeout=6)
-            info = json.loads(probe.stdout)
+            # Shared mechanism plates still require a fresh hash and per-shot checks.
+            info = self._verified.get(row['sha256'])
+            if info is None:
+                probe = subprocess.run(['ffprobe', '-v', 'error', *DEMUX, '-select_streams', 'v:0',
+                                        '-show_entries', 'stream=codec_name,width,height,duration:format=duration',
+                                        '-of', 'json', str(path)], capture_output=True, check=True, timeout=6)
+                info = json.loads(probe.stdout)
             try:
                 video = info['streams'][0]
                 width, height = video['width'], video['height']
                 duration = float(info['format']['duration'])
+                video_duration = float(video['duration']) if required_duration is not None else duration
             except (ValueError, TypeError, KeyError, IndexError) as error:
                 raise ValueError('Invalid local MP4 metadata') from error
             if (video.get('codec_name') != 'h264' or type(width) is not int or type(height) is not int
@@ -205,11 +213,13 @@ class LocalVideoLibrary:
                 raise ValueError('Unsupported local MP4')
             if required_duration is not None and (
                     abs(width/height - (9/16 if row['orientation']=='portrait' else 16/9)) >= .015
-                    or duration + .0334 < required_duration):
+                    or not 0 < video_duration <= 30 or video_duration + .0334 < required_duration):
                 raise ValueError('Layered artwork aspect or duration does not match its beat')
-            subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-xerror', *DEMUX,
-                            '-threads', '2', '-i', str(path), '-map', '0:v:0', '-f', 'null', '-'],
-                           capture_output=True, check=True, timeout=20)
+            if row['sha256'] not in self._verified:
+                subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-xerror', *DEMUX,
+                                '-threads', '2', '-i', str(path), '-map', '0:v:0', '-f', 'null', '-'],
+                               capture_output=True, check=True, timeout=20)
+                self._verified[row['sha256']] = info
             accepted = True
             return path
         finally:

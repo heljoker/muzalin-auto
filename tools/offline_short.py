@@ -1,4 +1,4 @@
-"""Full-size offline render gate. No live TTS, stock footage or uploads."""
+"""Offline FFmpeg graphics gate, independent of the private anime catalog."""
 import resource
 import subprocess
 import sys
@@ -16,6 +16,7 @@ import pipeline
 
 def main():
     cfg = yaml.safe_load((root/'config.yaml').read_text())
+    cfg.update(video_sources={}, music_file='')
     lines = [
         ('opening_hook', '3 layers shape this engineering test. First, the grid sets a reference for motion.'),
         ('body', 'Look at the blue highlight in the center. Watch how the light moves across the grid as the seconds pass.'),
@@ -36,7 +37,7 @@ def main():
         words.extend((word, start+i*step, start+(i+1)*step) for i,word in enumerate(tokens))
     audio = dict(words=words, durs=durations)
     with tempfile.TemporaryDirectory() as td, patch.object(pipeline.yt, 'upload', return_value='fixture') as upload, \
-            patch.object(pipeline.build, 'find_clip', side_effect=AssertionError), patch.object(pipeline.build, 'increment_usage'), \
+            patch.object(pipeline.build, 'find_clip', side_effect=AssertionError) as search, patch.object(pipeline.build, 'increment_usage'), \
             patch.object(pipeline.tts, 'synth_scenes', return_value=audio), \
             patch.object(pipeline.tts, 'enforce_min_duration', return_value=audio):
         out = Path(td)
@@ -46,7 +47,11 @@ def main():
         pipeline.prepare_voice(job, cfg, out)
         result = pipeline.render_draft(job, cfg, out)
         upload.assert_not_called()
-        assert result['seconds'] == 63 and len(result['assets']) == 7
+        search.assert_not_called()
+        assets = result['assets']
+        assert result['seconds'] == 63 and {a['scene'] for a in assets} == set(range(7))
+        assert all(a['provider'] == 'generated_graphic' and 0 < a['duration'] <= 3.001 for a in assets)
+        assert abs(sum(a['duration'] for a in assets) - 63) < .001
         print('wall seconds', round(time.monotonic()-start,2), 'max child RSS', resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)
         print('workspace bytes', sum(p.stat().st_size for p in out.iterdir()))
 

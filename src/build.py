@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from common import NL, ROOT, log, set_stage, increment_usage
 from footage import download, find_clip
 from local_video import LocalVideoLibrary
-from graphics import FPS, background_filters
+from graphics import FPS, RICH_FRAMES, ZIGBEE_FRAMES, background_filters
 from visual_style import get_palette
 from mechanism import RICH_MODES, SIMPLE_INSERT_SECONDS, append_mechanisms, mechanism_for
 from shot_beats import plan
@@ -121,9 +121,10 @@ def _search_assets(scenes, orientation, width, cfg, graphic_reasons=None, exclud
                     # Only the approved float assembly can reuse its plate across anime inserts.
                     rig = scene.get('_motion_request', {}).get('rig')
                     allowed = local_hashes - plates if rig else local_hashes
+                    motion = scene.get('_motion_request')
                     asset = library.search(query, orientation, local_ids, excluded, allowed,
                                            subject=subject, style='brand_anime' if anime else None,
-                                           **({'motion': scene['_motion_request']} if '_motion_request' in scene else {}))
+                                           motion=motion, bound=cfg.get('_bound_art') is not None)
                     if rig and asset:
                         plate = _digest(asset.local_path)
                         local_hashes.add(plate)
@@ -246,8 +247,6 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     rich, typography, graphic_reasons = {}, {}, {}
     fallback_type = {}
     if planned and prepare_captions is not None and not anime_only:
-        from rich_device import RICH_FRAMES
-        from zigbee_device import ZIGBEE_FRAMES
         remaining = RICH_FRAMES
         offsets, used_phrases = {}, set()
         mesh_parent = None
@@ -332,6 +331,9 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
 
     if anime_only and any(asset is None for asset in assets):
         missing = ', '.join(str(i+1) for i, asset in enumerate(assets) if asset is None)
+        if cfg.get('_bound_art') is not None:
+            from art_bridge import BridgeError
+            raise BridgeError('CATALOG_MEDIA_INVALID: ' + missing)
         raise ValueError('Нет подходящих утверждённых аниме-клипов для планов: ' + missing)
 
     set_stage('download_video_assets')

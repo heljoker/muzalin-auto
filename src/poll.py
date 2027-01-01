@@ -1,9 +1,10 @@
 # Telegram coordinator. Только этот процесс владеет state.json; worker возвращает результаты через artifacts.
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 import datetime
 import json
 import os
 import re
+import random
 import shutil
 import time
 import traceback
@@ -11,6 +12,7 @@ from threading import Event
 import uuid
 
 import common
+import observability
 import codex_smart as smart
 import llm
 import long_form
@@ -455,6 +457,10 @@ def _bridge_code(error):
         ('CATALOG_ASSET_MISSING','CATALOG_ASSET_MISSING'),
         ('CATALOG_ASSET_SIZE_MISMATCH','CATALOG_ASSET_SIZE_MISMATCH'),
         ('CATALOG_ASSET_HASH_MISMATCH','CATALOG_ASSET_HASH_MISMATCH'),
+        ('CATALOG_MEDIA_INVALID','CATALOG_MEDIA_INVALID'),
+        ('CATALOG_REVISION_STALE','CATALOG_REVISION_STALE'),
+        ('BRIDGE_VALIDATOR_UNAVAILABLE','BRIDGE_VALIDATOR_UNAVAILABLE'),
+        ('VALIDATOR_UPDATED','VALIDATOR_UPDATED'),
         ('CATALOG_SCHEMA_INVALID', 'CATALOG_SCHEMA_INVALID'),
         ('Каталог не покрывает', 'CATALOG_SCHEMA_INVALID'),
         ('Проверка слоёв', 'REVIEW_VERSION_MISMATCH'),
@@ -491,7 +497,12 @@ def _studio_status(job):
     else:
         return ''
     code = job.get('bridge_code')
-    return 'Производство — ' + label + ((' · ' + code) if code else '') + NL
+    wait_info = job.get('art_wait') or {}
+    last = wait_info.get('last_observed', wait_info.get('started'))
+    stamp = (datetime.datetime.fromtimestamp(last, datetime.timezone.utc).strftime('%d.%m %H:%M UTC')
+             if stage == 'await_art' and last else '')
+    return ('Производство — ' + label + ((' · ' + code) if code else '') +
+            ((' · последнее наблюдение ' + stamp) if stamp else '') + NL)
 
 
 def _queue_editor(job):
@@ -575,24 +586,78 @@ def _check_art_validator():
         raise art_bridge.BridgeError('VALIDATOR_UPDATED')
 
 
+def _art_wait(cfg, state, job, ref):
+    tag = ref['key']
+    info = job.get('art_wait')
+    if not info or info.get('key') != tag:
+        job['art_wait'] = dict(key=tag, started=time.time())
+        save_state(state)
+        common.persist('art: external wait started')
+        return
+    elapsed = time.time() - info['started']
+    warning, escalation = cfg.get('art_warning_minutes'), cfg.get('art_escalation_minutes')
+    soft = (warning if type(warning) is int and 1 <= warning <= 1440 else 30) * 60
+    hard = max(soft, (escalation if type(escalation) is int and 1 <= escalation <= 1440 else 90) * 60)
+    stage = 'escalated' if elapsed >= hard else 'warned' if elapsed >= soft else None
+    if stage == 'escalated' and not info.get('reconcile_due'):
+        info['reconcile_due'] = True
+        save_state(state)
+        common.persist('art: reconciliation due')
+    if (stage is None or info.get(stage) or info.get('escalated')
+            or (info.get('warning_retry_after') or 0) > time.time()):
+        return
+    try:
+        tg.send('Ответ исполнителя графики ещё не получен. Озвучка сохранена. '
+                + ('Проверьте существующий заказ и вручную подтвердите его выполнение в приватном контуре. '
+                   'Второй заказ создавать не нужно.' if stage == 'escalated'
+                   else 'Для продолжения исполнитель должен принять существующий заказ.'))
+    except Exception as error:
+        info['warning_retry_after'] = time.time() + 60
+        save_state(state)
+        common.persist('art: warning delivery deferred')
+        observability.emit('art_warning_delivery', reason=type(error).__name__, next_seconds=60, key=tag)
+        return
+    info[stage] = True
+    info.pop('warning_retry_after', None)
+    save_state(state)
+    common.persist('art: external wait ' + stage)
+    observability.emit('art_external_wait', reason=stage.upper(), key=tag,
+                       next_seconds=0 if stage == 'escalated' else max(0, hard-elapsed))
+
+
 def _tick_art(cfg, state, task, pool):
     job = state.get('current') or {}
     ref = job.get('art_request')
     pending = task and task[1] is not None and not task[1].done()
     if (_reload_poll.is_set() or job.get('status') != 'await_art' or not ref or state.get('worker') or _dispatch
-            or state.get('control',{}).get('stopped')):
+            or state.get('control',{}).get('stopped') or state.get('control',{}).get('stop_pending')):
         return task if pending else None
     epoch = job.get('art_epoch',0)
     identity = (job['id'], art_bridge.draft_id(job), job.get('voice_artifact_run_id'), ref.get('key'), epoch)
-    if not art_bridge.pointer_ok(ref,*identity[:3]) or not art_bridge.enabled(cfg) or pending:
+    if not art_bridge.pointer_ok(ref,*identity[:3]) or not art_bridge.enabled(cfg):
+        return task if pending else None
+    _art_wait(cfg, state, job, ref)
+    if pending:
         return task
+    if job.get('art_retry_paused'):
+        return None
     if task and task[0] == identity:
         if task[1] is None:
             if time.monotonic() < task[2]:
                 return task
         else:
             try:
-                updated, receipt = task[1].result()
+                result = task[1].result()
+                updated, receipt = result[:2]
+                observability.emit('art_check_complete', since=task[2] or None, key=ref['key'],
+                                   reason='RECEIPT' if receipt else 'WAITING')
+                if len(result) > 2:
+                    job['art_wait'].update(reconciled=True, last_observed=time.time(),
+                                           delivery='resent' if result[2] else 'reconciled')
+                    save_state(state)
+                    common.persist('art: delivery reconciled')
+                    observability.emit('art_signal_reconcile',
+                                       reason='RESENT' if result[2] else 'NO_REPLACEMENT', key=ref['key'])
             except Exception as error:
                 if _reload_poll.is_set():
                     return None
@@ -606,24 +671,57 @@ def _tick_art(cfg, state, task, pool):
                         return None
                     job.clear()
                     job.update(before)
-                    code = 'REPAIR_LIMIT'
+                    code = 'ART_REPLACEMENT_LIMIT'
                 if job.get('bridge_code') != code:
                     job.update(bridge_code=code, art_wait_warning=True)
+                    job['art_wait']['last_observed'] = time.time()
                     save_state(state)
                     common.persist('art: pending verification ' + code)
-                    tg.send('Проверка иллюстраций — ' + code + '. Озвучка сохранена. ' +
-                            ('Две автоматические доработки исчерпаны. Нужна проверка пакета.' if code == 'REPAIR_LIMIT'
-                             else 'Повторно проверю ответ без перезапуска генерации.'))
+                    guidance = {
+                        'REPAIR_LIMIT': 'Два отклонения версий исчерпаны. Нужна ручная проверка пакета.',
+                        'ART_REPLACEMENT_LIMIT': 'Достигнут лимит точечных замен. Проверьте активный заказ.',
+                    }.get(code, 'Повторно проверю ответ без перезапуска генерации.')
+                    tg.send('Проверка иллюстраций — ' + code + '. Озвучка сохранена. ' + guidance)
                     log('Art bridge pending', code)
-                return identity, None, time.monotonic() + (60 if code.startswith('BRIDGE_') else 180)
+                if code.startswith('BRIDGE_'):
+                    attempts = min(job.get('art_transient_attempts', 0) + 1, 4)
+                    job['art_transient_attempts'] = attempts
+                    if attempts == 4:
+                        job.update(bridge_code='BRIDGE_RECHECK_PAUSED', art_retry_paused=True)
+                        save_state(state)
+                        common.persist('art: transient retry limit')
+                        tg.send('Временная недоступность сохраняется после четырёх проверок. Озвучка сохранена. '
+                                'Когда доступ восстановится, нажмите «Рестарт» для проверки того же заказа.')
+                        return None
+                    delay = 15 * 2 ** (attempts - 1) + random.uniform(0, 5)
+                    job['art_retry_after'] = time.time() + delay
+                    save_state(state)
+                    common.persist('art: retry deadline')
+                    observability.emit('art_recheck', reason=code, attempt=attempts,
+                                       next_seconds=delay, key=ref['key'])
+                else:
+                    delay = 180
+                return identity, None, time.monotonic() + delay
             before = dict(job)
+            job.pop('art_transient_attempts', None)
+            job.pop('art_retry_after', None)
             job.pop('art_wait_warning', None)
             job.pop('bridge_code', None)
             job['art_request'] = updated
             job.pop('art_epoch',None)
             if receipt:
+                recovered = job.get('art_recheck') or {}
+                if (art_bridge.digest(receipt) == recovered.get('receipt')
+                        and recovered.get('reason') not in ('BRIDGE_HTTP', 'BRIDGE_UNAVAILABLE')):
+                    job.update(bridge_code='AWAIT_REPAIRED_RECEIPT', art_wait_warning=True)
+                    if before.get('bridge_code') != job['bridge_code']:
+                        save_state(state)
+                        common.persist('art: waiting for corrected revision')
+                        tg.send('Нужен исправленный пакет иллюстраций на новой ревизии. Озвучка сохранена.')
+                    return identity, None, time.monotonic() + 180
                 job.update(art_receipt=receipt,status='queued_render')
-            if updated != ref or epoch or receipt:
+                job.pop('art_wait', None)
+            if updated != ref or epoch or receipt or 'art_retry_after' in before:
                 save_state(state)
                 if common.persist('art: receipt accepted' if receipt else 'art: renewed') is False:
                     job.clear()
@@ -635,17 +733,39 @@ def _tick_art(cfg, state, task, pool):
                     tg.send('Озвучка сохранена. ' + ('План требует доработки движения. ImageGen не запущен.'
                             if updated.get('motion_review') else 'План движения обновлён. Жду иллюстрации.'))
             return (identity[0],identity[1],identity[2],job['art_request']['key'],
-                    job.get('art_epoch',0)), None, time.monotonic()+60
+                    job.get('art_epoch',0)), None, time.monotonic() + (0 if updated != ref else 60)
 
+    if task is None and (job.get('art_retry_after') or 0) > time.time():
+        return identity, None, time.monotonic() + min(job['art_retry_after'] - time.time(), 185)
     snapshot = dict(ref)
-    saved_job = dict(job)
+    saved_job = dict(job, art_wait=dict(job.get('art_wait') or {}))
 
     def check():
         bridge = art_bridge.Bridge(cfg)
         try:
             if saved_job.get('kind') == 'short' and not epoch:
-                return bridge.pending_short(snapshot, saved_job)
-            return bridge.status(snapshot,epoch)
+                updated, receipt = bridge.pending_short(snapshot, saved_job)
+            else:
+                updated, receipt = bridge.status(snapshot,epoch)
+            recheck = saved_job.get('art_recheck') or {}
+            reason = recheck.get('reason')
+            if (receipt and updated == snapshot and cfg.get('studio_event_branch')
+                    and art_bridge.digest(receipt) == recheck.get('receipt')
+                    and reason in common.ART_FAILURE_CODES and not reason.startswith('BRIDGE_')):
+                _check_art_validator()
+                current = bridge._json(bridge._path(snapshot['key'], 'receipt.json'),
+                                       limit=art_bridge.CONTROL_BYTES, raw=True, missing=True)
+                if (isinstance(current, dict) and all(current.get(k) == v for k, v in receipt.items())
+                        and not bridge.cancelled(snapshot)):
+                    bridge.repair('layers', snapshot['key'], art_bridge.digest(current), reason)
+            info = saved_job.get('art_wait') or {}
+            if (receipt is None and info.get('reconcile_due') and not info.get('reconciled')
+                    and not epoch and updated == snapshot
+                    and cfg.get('studio_event_branch') and not bridge.cancelled(snapshot)):
+                sent = bridge.notify('motion' if snapshot.get('motion_review') else 'layers',
+                                     snapshot['key'], retry_from={None}, replay=True)
+                return updated, receipt, sent
+            return updated, receipt
         except (art_bridge.BridgeError, ValueError, TypeError, KeyError) as error:
             code = _bridge_code(error)
             if isinstance(error, art_bridge.DuplicateBaseError) and saved_job.get('kind') == 'short':
@@ -658,28 +778,33 @@ def _tick_art(cfg, state, task, pool):
                     'CATALOG_SCHEMA_INVALID','CATALOG_DUPLICATE_BASE','CATALOG_ASSET_MISSING','CATALOG_ASSET_SIZE_MISMATCH',
                     'CATALOG_ASSET_HASH_MISMATCH','REVIEW_VERSION_MISMATCH','GESTURE_REPEAT',
                     'MOTION_COVERAGE','VISUAL_QA_FAILED','ROLE_MISMATCH','SHOT_MOTION_MISMATCH',
-                    'LAYER_TYPE_INVALID','INDEPENDENT_REVIEW_REQUIRED','INVALID_RESPONSE'}
+                    'LAYER_TYPE_INVALID','INDEPENDENT_REVIEW_REQUIRED','INVALID_RESPONSE','CATALOG_MEDIA_INVALID',
+                    'CATALOG_REVISION_STALE'}
                     and not bridge.cancelled(snapshot)):
                 key = snapshot['key']
+                revision = getattr(error, 'response_revision', None)
                 motion = snapshot.get('motion_review')
                 path = ('/contents/motion/'+key+'/direction.json' if motion else bridge._path(key,'receipt.json'))
                 response = bridge._json(path, limit=art_bridge.CONTROL_BYTES, raw=True, missing=True)
-                if response is not None:
-                    _check_art_validator()
-                    bridge.repair('motion' if motion else 'layers', key, art_bridge.digest(response), code)
+                _check_art_validator()
+                if (response is not None and getattr(error, 'response_key', None) == key
+                        and revision == art_bridge.digest(response) and not bridge.cancelled(snapshot)):
+                        bridge.repair('motion' if motion else 'layers', key, revision, code)
             raise
 
-    return identity, pool.submit(check), 0
+    started = time.monotonic()
+    return identity, pool.submit(check), started
 
 
-def _worker_finished(state):
+def _worker_finished(state, status_result=None):
     worker = state.get('worker')
     if not worker:
         return
     try:
-        status, conclusion = common.worker_status(worker['run_id'])
+        status, conclusion = (status_result.result() if status_result is not None
+                              else common.worker_status(worker['run_id']))
     except Exception as e:
-        log('Проверка worker:', repr(e))
+        log('Проверка worker:', type(e).__name__)
         control = state.get('control', {})
         # Во время отмены даже 404 не подтверждает завершение. Без run_id Рестарт
         # мог бы запустить тот же этап второй раз, включая загрузку на YouTube.
@@ -766,6 +891,7 @@ def _worker_finished(state):
         failure_stage = 'unknown'
         failure_reason = 'Worker завершился: ' + str(conclusion)
         failure_traceback = ''
+        failed_art = None
         try:
             failed_result, failed_folder = common.download_worker_artifact(worker['run_id'])
             common.merge_worker_usage(failed_folder, job.get('_usage_baseline'), worker.get('run_id'))
@@ -777,13 +903,22 @@ def _worker_finished(state):
                         job['picture_run'] = int(worker['run_id'])
                     if failure_stage == 'verify_object_motion':
                         repair_shots = failed_result.get('repair_shots') or []
+                    if failure_stage in ('restore_private_art', 'search_video_assets'):
+                        reason = failed_result.get('reason_code')
+                        receipt = job.get('art_receipt')
+                        if (reason in common.ART_FAILURE_CODES and isinstance(receipt, dict)
+                                and failed_result.get('voice_run_id') == job.get('voice_artifact_run_id')
+                                and failed_result.get('art_receipt_digest') == art_bridge.digest(receipt)
+                                and art_bridge.pointer_ok(job.get('art_request'), job['id'],
+                                          art_bridge.draft_id(job), job.get('voice_artifact_run_id'))):
+                            failed_art = dict(receipt=art_bridge.digest(receipt), reason=reason)
                 failure_reason = str(failed_result.get('error') or failure_reason)
                 failure_traceback = str(failed_result.get('traceback') or '')[-5000:]
             receipt_path = failed_folder / 'upload_receipt.json'
             receipt = None
             if mode == 'render' and receipt_path.exists():
                 receipt = json.loads(receipt_path.read_text(encoding='utf-8'))
-            elif mode == 'render':
+            elif mode == 'render' and failed_art is None:
                 # Search is best-effort only. A missing result never authorizes a new upload.
                 receipt = yt.find_upload_by_job(job.get('id'))
             if mode == 'render' and receipt:
@@ -814,7 +949,16 @@ def _worker_finished(state):
             shutil.rmtree(failed_folder, ignore_errors=True)
         except Exception as usage_error:
             log('Не удалось забрать usage из failed worker:', repr(usage_error))
-        if _recover_upload_from_youtube(state, job, worker, 'worker завершился с ошибкой или artifact недоступен'):
+        if failed_art is not None and (job.get('art_recheck') or {}).get('receipt') != failed_art['receipt']:
+            job.update(status='await_art', art_recheck=failed_art, bridge_code=failed_art['reason'])
+            job.pop('art_receipt', None)
+            state['worker'] = None
+            save_state(state)
+            common.persist('art: automatic worker recheck')
+            tg.send('Сбой проверки иллюстраций — ' + failed_art['reason'] +
+                    '. Проверю ту же ревизию. Озвучка сохранена.')
+            return
+        if failed_art is None and _recover_upload_from_youtube(state, job, worker, 'worker завершился с ошибкой или artifact недоступен'):
             return
         can_resume = mode != 'render' and state.get('control', {}).get('resume_pending')
         job['status'] = ({'draft': 'queued_draft', 'voice': 'queued_voice', 'render': 'queued_render'}[mode] if can_resume else 'failed')
@@ -1185,7 +1329,7 @@ def on_callback(cb, cfg, state):
         return
     processed = state.setdefault('processed_callbacks', [])
     if callback_id in processed:
-        log('Повторный Telegram callback пропущен:', callback_id)
+        log('Повторный Telegram callback пропущен')
         tg.answer_callback(callback_id)
         return
     # An acknowledgement confirms receipt only. Keep the durable guard before actions.
@@ -1193,17 +1337,35 @@ def on_callback(cb, cfg, state):
         tg.answer_callback(callback_id)
     except Exception as exc:
         log('Ошибка подтверждения Telegram:', type(exc).__name__)
+    parts = (cb.get('data') or '').split(':')
+    proposal = state.get('proposal')
+    if (len(parts) == 3 and parts[0] == 'toggle' and proposal and proposal.get('id') == parts[1]
+            and re.fullmatch(r'[0-9]{1,3}', parts[2])):
+        index = int(parts[2])
+        if index < len(proposal['topics']) and index not in proposal.get('resolved', []):
+            # This action has no external side effect apart from its UI. Save the
+            # cursor, callback guard and new selection in a single snapshot.
+            selected = set(proposal.get('selected', [])) ^ {index}
+            proposal['selected'] = sorted(selected)
+            state['processed_callbacks'] = (processed + [callback_id])[-500:]
+            save_state(state)
+            common.persist('topics: selection changed')
+            try:
+                tg.call('editMessageReplyMarkup', chat_id=cb['message']['chat']['id'],
+                        message_id=cb['message']['message_id'],
+                        reply_markup=json.dumps({'inline_keyboard': send_topics._proposal_buttons(proposal)}))
+            except Exception as error:
+                log('Не удалось обновить клавиатуру тем:', type(error).__name__)
+            return True
     # Durable at-most-once guard: record the callback before any state transition or
     # external side effect. If processing is interrupted, the user can press the button again.
     processed.append(callback_id)
     state['processed_callbacks'] = processed[-500:]
     save_state(state)
     common.persist('telegram: callback accepted')
-    parts = (cb.get('data') or '').split(':')
     if len(parts) < 2:
         return
     act, ref = parts[0], parts[1]
-    proposal = state.get('proposal')
     if act in ('toggle', 'queue', 'skip', 'defer', 'reject'):
         if not proposal or proposal.get('id') != ref:
             tg.send('Эта кнопка выбора тем устарела.')
@@ -1211,26 +1373,7 @@ def on_callback(cb, cfg, state):
         selected = sorted(set(proposal.get('selected', [])))
         resolved = set(proposal.get('resolved', []))
         if act == 'toggle':
-            try:
-                idx = int(parts[2])
-                if idx < 0 or idx >= len(proposal['topics']) or idx in resolved:
-                    raise ValueError()
-            except (IndexError, ValueError):
-                tg.send('Не удалось определить тему или она уже обработана.')
-                return
-            if idx in selected:
-                selected.remove(idx)
-            else:
-                selected.append(idx)
-            proposal['selected'] = selected
-            try:
-                tg.call('editMessageReplyMarkup', chat_id=cb['message']['chat']['id'],
-                        message_id=cb['message']['message_id'],
-                        reply_markup=json.dumps({'inline_keyboard': send_topics._proposal_buttons(proposal)}))
-            except Exception as e:
-                log('Не удалось обновить клавиатуру тем:', repr(e))
-            save_state(state)
-            common.persist('topics: selection changed')
+            tg.send('Не удалось определить тему или она уже обработана.')
             return
         if act == 'skip':
             _clear_inline_buttons(cb)
@@ -1605,6 +1748,13 @@ def _restart(state, cfg):
         status = job.get('status')
         if status == 'art_stopped':
             _stop(state)
+            return
+        if status == 'await_art':
+            for key in ('art_retry_paused', 'art_retry_after', 'art_transient_attempts', 'bridge_code'):
+                job.pop(key, None)
+            save_state(state)
+            common.persist('art: operator recheck')
+            tg.send('Проверю существующий заказ. Озвучка и привязка сохранены.')
             return
         if status == 'failed':
             mode = job.get('worker_mode')
@@ -2122,7 +2272,7 @@ def on_message(msg, cfg, state):
 def handle(update, cfg, state):
     try:
         if 'callback_query' in update:
-            on_callback(update['callback_query'], cfg, state)
+            return on_callback(update['callback_query'], cfg, state)
         elif 'message' in update:
             on_message(update['message'], cfg, state)
     except Exception:
@@ -2133,15 +2283,25 @@ def handle(update, cfg, state):
             pass
 
 
-def consume_update(update, cfg, state):
+def consume_update(update, cfg, state, received=None):
     # Record the cursor before dispatch so a persisted command cannot run twice.
     number = update.get('update_id')
     if type(number) is not int or number < state.get('tg_offset', 0):
         return
-    state['tg_offset'] = number + 1
-    handle(update, cfg, state)
-    save_state(state)
-    common.persist('state: telegram update')
+    trace = observability.start_update(received)
+    try:
+        observability.emit('telegram_update')
+        state['tg_offset'] = number + 1
+        if handle(update, cfg, state) is not True:
+            save_state(state)
+            common.persist('state: telegram update')
+    finally:
+        observability.end_update(trace)
+
+
+def _read_updates(offset, timeout):
+    updates = tg.get_updates(offset, timeout)
+    return updates, time.monotonic()
 
 
 def main():
@@ -2212,29 +2372,63 @@ def main():
     art_task = None
     art_cancel_task = None
     art_pool = ThreadPoolExecutor(max_workers=1)
+    cancel_pool = ThreadPoolExecutor(max_workers=1)
+    telegram_pool = ThreadPoolExecutor(max_workers=1)
+    status_pool = ThreadPoolExecutor(max_workers=1)
+    read_task = status_task = None
+    read_after = status_after = 0
+    next_fingerprint = 0
     try:
         while True:
             cfg = load_config()
             _schedule_topics(cfg, state)
             topic_task = _tick_topics(cfg, state, topic_task)
-            try:
-                updates = tg.get_updates(state.get('tg_offset', 0), (2 if topic_task or _dispatch else LONG_POLL_SECONDS) if loop else 0)
-                failures = 0
-            except Exception as e:
-                failures += 1
-                log('Telegram getUpdates:', repr(e)[:300])
-                if not loop or failures >= 20:
-                    raise
-                time.sleep(min(5 * failures, 60))
-                continue
-            for update in updates:
-                consume_update(update, cfg, state)
+            now = time.monotonic()
+            if read_task is None and now >= read_after:
+                timeout = (2 if topic_task or _dispatch else LONG_POLL_SECONDS) if loop else 0
+                read_task = telegram_pool.submit(_read_updates, state.get('tg_offset', 0), timeout)
+            pending = [task[1] for task in (art_task, editor_task, art_cancel_task, _dispatch, status_task)
+                       if task and task[1] is not None]
+            if read_task is not None:
+                pending.append(read_task)
+            if pending:
+                wait(pending, timeout=1 if loop else None, return_when=FIRST_COMPLETED)
+            else:
+                time.sleep(min(max(0, read_after - now), 1))
+            if read_task is not None and read_task.done():
+                try:
+                    updates, received = read_task.result()
+                    failures = 0
+                except Exception as error:
+                    failures += 1
+                    delay = min(5 * failures, 60)
+                    observability.emit('telegram_read_retry', reason=type(error).__name__,
+                                       attempt=failures, next_seconds=delay)
+                    if not loop or failures >= 20:
+                        raise
+                    read_after = time.monotonic() + delay
+                else:
+                    for update in updates:
+                        consume_update(update, cfg, state, received)
+                finally:
+                    read_task = None
             try:
                 if _dispatch:
                     _tick_dispatch(state)
-                else:
+                elif not loop:
                     _worker_finished(state)
-                art_cancel_task = _tick_art_cancellations(cfg, state, art_cancel_task, art_pool)
+                else:
+                    run_id = (state.get('worker') or {}).get('run_id')
+                    if status_task and status_task[1].done():
+                        previous, result = status_task
+                        status_task = None
+                        if previous == run_id:
+                            _worker_finished(state, result)
+                        run_id = (state.get('worker') or {}).get('run_id')
+                    if run_id and status_task is None and time.monotonic() >= status_after:
+                        status_task = run_id, status_pool.submit(common.worker_status, run_id)
+                        status_after = time.monotonic() + LONG_POLL_SECONDS
+                art_cancel_task = _tick_art_cancellations(cfg, state, art_cancel_task, cancel_pool)
                 editor_task = _tick_editor(cfg, state, editor_task, art_pool)
                 art_task = _tick_art(cfg, state, art_task, art_pool)
                 if not state.get('control', {}).get('stopped'):
@@ -2250,11 +2444,16 @@ def main():
             if not _dispatch and time.time() - last_pull > 3600:
                 last_pull = time.time()
                 common.pull_latest()
-            if not _dispatch and common.code_fingerprint() != fingerprint:
-                log('Код обновился: завершаю цикл, следующий запуск возьмёт новую версию.')
-                break
+            if not _dispatch and time.monotonic() >= next_fingerprint:
+                next_fingerprint = time.monotonic() + LONG_POLL_SECONDS
+                if common.code_fingerprint() != fingerprint:
+                    log('Код обновился: завершаю цикл, следующий запуск возьмёт новую версию.')
+                    break
     finally:
         art_pool.shutdown(wait=False, cancel_futures=True)
+        cancel_pool.shutdown(wait=False, cancel_futures=True)
+        telegram_pool.shutdown(wait=False, cancel_futures=True)
+        status_pool.shutdown(wait=False, cancel_futures=True)
         if topic_task is not None:
             topic_task.close()
         if _dispatch:

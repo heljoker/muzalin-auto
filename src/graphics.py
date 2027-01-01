@@ -2,6 +2,8 @@
 from visual_style import ffmpeg_colour
 
 FPS = 30
+RICH_FRAMES = 12 * FPS
+ZIGBEE_FRAMES = 8 * FPS
 
 
 def background_filters(width, height, palette, index, scene=None):
