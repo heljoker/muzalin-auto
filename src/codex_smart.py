@@ -1,10 +1,16 @@
 """Cloud routing for the private production queue. Never shell out to a Mac."""
 import base64
+from copy import deepcopy
 import json
 import re
 from urllib.parse import urlsplit
 
 import art_bridge as art
+import llm
+
+
+class EditorRejected(ValueError):
+    """Local validation feedback, safe to display to the operator."""
 
 # Model names are requests. Only an external executor can report actual routing.
 PROFILES = {
@@ -88,21 +94,29 @@ def validate(req, answer, cfg):
     import editorial
     import pipeline
     import long_form
-    proof(answer, req['route'], 'ChatGPT')
-    if answer.get('request_digest') != art.digest(req) or answer.get('fact_checked') is not True:
-        raise ValueError('Нет проверки фактов для этой версии')
-    data = answer['draft']
-    if not isinstance(data, dict) or len(art.canonical(data)) > 48000:
-        raise ValueError('Неверный размер сценария')
+    if not isinstance(answer, dict):
+        raise ValueError('Ответ редактора должен быть объектом JSON')
+    errors = []
+    try:
+        proof(answer, req['route'], 'ChatGPT')
+    except ValueError as error:
+        errors.append(str(error))
+    if answer.get('request_digest') != art.digest(req):
+        errors.append('request_digest: ответ относится к другой версии заявки')
+    if answer.get('fact_checked') is not True:
+        errors.append('fact_checked: нет проверки фактов для этой версии')
+    data = deepcopy(answer.get('draft'))
     short = req['kind'] == 'short'
-    if ('chapters' if short else 'scenes') in data:
-        raise ValueError('Смешаны два формата')
-    if short:
-        errors = pipeline._edited_script_validation_errors(data, cfg['short'], cfg.get('tts_rate'))
-        if errors:
-            raise ValueError('; '.join(errors))
+    if not isinstance(data, dict) or len(art.canonical(data)) > 48000:
+        errors.append('Неверный размер сценария')
+    elif ('chapters' if short else 'scenes') in data:
+        errors.append('Смешаны два формата')
+    elif short:
+        errors.extend(pipeline._edited_script_validation_errors(data, cfg['short'], cfg.get('tts_rate')))
     elif not long_form.valid_edit(data):
-        raise ValueError('Нарушена структура глав')
+        errors.append('Нарушена структура глав')
+    if errors:
+        raise ValueError('; '.join(errors))
     lines = editorial.scenes(data)
     if not pipeline._script_roles_ok(lines) or len({s['narration'].strip().casefold() for s in lines}) != len(lines):
         raise ValueError('Проверьте роли и повторы')
@@ -143,7 +157,19 @@ def validate(req, answer, cfg):
     return data
 
 
-def exchange(bridge, req, cfg):
+def manual_result(req, answer, reason):
+    data = answer.get('draft') if isinstance(answer, dict) and answer.get('request_digest') == art.digest(req) else None
+    if not isinstance(data, dict):
+        data = req.get('draft')
+    if isinstance(data, dict):
+        # Human-readable JSON retains all fields for manual correction.
+        data = json.dumps(data, ensure_ascii=False, indent=2)
+    if not isinstance(data, str) or not data.strip():
+        data = '[ПУСТОЙ ШАБЛОН — ИИ НЕ ВЕРНУЛ СЦЕНАРИЙ]\nНазвание:\nПервый хук:\nОсновной текст:\nВторой хук:\nВопрос и CTA:'
+    return dict(manual_script=data, manual_script_error=reason[:1200])
+
+
+def exchange(bridge, req, cfg, *, expired=False):
     key = art.digest(req)
     if bridge.cancelled(dict(job_id=req['job_id'], draft_id=key)):
         return None
@@ -159,20 +185,38 @@ def exchange(bridge, req, cfg):
         raise art.BridgeError('Конфликт редакций')
     answer = read('review.json')
     if answer is None:
+        if expired:
+            return manual_result(req, None, 'Редактор не ответил в отведённое время.')
         if cfg.get('studio_event_branch'):
             bridge.notify('editor', key)
         return None
     try:
         draft = validate(req, answer, cfg)
-    except (ValueError, KeyError, TypeError, AttributeError) as error:
+    except (ValueError, KeyError, TypeError, AttributeError, llm.DraftRejected) as error:
         # A rejected answer may be repaired once per content revision. No script in commit logs.
-        name = 'reject-' + art.digest(answer) + '.json'
+        revision = art.digest(answer)
+        name = 'reject-' + revision + '.json'
+        reason = str(error)[:1200] if isinstance(error, (ValueError, llm.DraftRejected)) else 'Некорректная схема ответа редактора'
         if read(name) is None:
-            notice = dict(reason=str(error)[:800] if isinstance(error,ValueError) else 'Invalid response schema')
+            notice = dict(reason=reason)
             bridge._call(root+name, art.CONTROL_BYTES, method='PUT', payload={
                 'message': 'Smart editor ' + key, 'content': base64.b64encode(art.canonical(notice)).decode()})
-            if cfg.get('studio_event_branch'):
-                bridge.repair('editor', key, art.digest(answer), 'EDITOR_REJECTED')
+        if expired:
+            return manual_result(req, answer, reason + '; превышено время ожидания редактора.')
+        if cfg.get('studio_event_branch'):
+            try:
+                # repair() is idempotent and can recover a failed notification.
+                bridge.repair('editor', key, revision, 'EDITOR_REJECTED')
+            except art.BridgeError as exc:
+                if str(exc) != 'REPAIR_LIMIT':
+                    raise
+                return manual_result(req, answer, reason)
+        rejected = EditorRejected(reason)
+        art.bind_rejected_response(rejected, key, answer)
+        raise rejected from None
+    except RuntimeError:
+        if expired:
+            return manual_result(req, answer, 'Не удалось проверить источник в отведённое время.')
         raise
     return dict(draft=draft, fact_notes=draft['review_notes'][1:],
                 editor_receipt=dict(key=key, model=answer['model'], route=req['route'],
