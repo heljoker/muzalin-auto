@@ -594,12 +594,14 @@ def render_draft(job, cfg, output_dir=None, *, still_source=None):
     s = cfg['short']
     script = job['draft']
     audio = _load_prepared_audio(out)
+    from short_visual_standard import is_v6
+    varied_weight = bool(cfg.get('_bound_art') and is_v6(cfg['_bound_art'][0]))
     def prepare_captions(fallback_scenes, *, type_words=(), motion_captions=()):
         captions = [row for row in audio['words'] if (row[0], row[1]) not in type_words]
         subs.build_ass(captions, out / 'subs.ass', s['width'], s['height'], s['font_size'], s['margin_v'],
                        keywords=script.get('keywords', []), palette=get_palette(cfg),
                        coral_ranges=_coral_ranges(script['scenes'], audio['durs']),
-                       scene_durations=audio['durs'], centered_scenes=fallback_scenes, keyword_pulse=True, motion_captions=motion_captions)
+                       scene_durations=audio['durs'], centered_scenes=fallback_scenes, keyword_pulse=True, motion_captions=motion_captions, varied_weight=varied_weight)
 
     pilot = {'still_source': still_source} if still_source is not None else {}
     final = build.build_video(script['scenes'], audio['durs'], out, s, 'portrait', cfg,

@@ -37,12 +37,13 @@ def validate_unique_bases(beats, clips, *, changed=()):
     # Match build._search_assets: only an approved mechanism can share a plate
     # with another mechanism. IDs and filenames cannot make identical bytes unique.
     from motion_director import RIGS
+    from short_visual_standard import INSERTS
     seen, duplicates = {}, []
     rows = list(enumerate(zip(beats, clips, strict=True), 1))
     for number, (beat, clip) in sorted(rows, key=lambda row: row[0] in changed):
         rig = beat.get('rig') or {}
         group = (rig.get('type'), beat.get('background_group') or rig.get('type')) if (
-            beat['kind'] == 'mechanism' and rig.get('type') in (*RIGS, 'float_switch')
+            beat['kind'] == 'mechanism' and rig.get('type') in (*RIGS, *INSERTS, 'float_switch')
             and clip['motion']['caption_zone'] == 'bottom') else None
         hashed = clip['sha256']
         if hashed in seen:
@@ -316,6 +317,8 @@ class Bridge:
             from motion_director import needs_review
             if binding.get('smart') and not sha_ok(binding.get('direction')):
                 raise BridgeError('Нет режиссуры Codex')
+            if binding['motion_version'] == 6 and not all(b.get('director_version') == 6 for b in request['beats']):
+                raise BridgeError('Неверная версия стандарта Shorts')
             if needs_review(request['beats'], physical=bool(binding.get('smart'))):
                 raise BridgeError('План не прошёл контроль движения')
 
@@ -352,7 +355,8 @@ class Bridge:
 
     def pending_short(self, ref, job):
         """Migrate an unrendered v1 static plan. Do not accept a late v1 receipt."""
-        if ref.get('motion_review') or ref.get('motion_version') or self.cancelled(ref):
+        replan = job.get('art_replan_v6') is True and ref.get('motion_version') == 5
+        if ref.get('motion_review') or (ref.get('motion_version') and not replan) or self.cancelled(ref):
             return self.status(ref)
         import common
         import motion_director
@@ -363,7 +367,7 @@ class Bridge:
         old = self.bound_request(ref)
         binding = old['binding']
         if (binding.get('orientation') != 'portrait' or 'parent_request' in binding
-                or not motion_director.needs_review(old['beats'])):
+                or (not replan and not motion_director.needs_review(old['beats']))):
             return self.status(ref)
         if not pointer_ok(ref, job['id'], draft_id(job), job.get('voice_artifact_run_id')):
             raise BridgeError('Озвучка относится к другой редакции')
@@ -377,13 +381,23 @@ class Bridge:
             audio = tts.load_manifest(root/'audio_manifest.json')
         # Never dispatch a text model from the coordinator. Reuse the verified timing.
         def plan():
+            if replan:
+                from short_visual_standard import plan as still_plan
+                return still_plan(job['draft']['scenes'], audio, dict(codex_smart=True))
             return motion_director.direct(job['draft']['scenes'], audio, {'_local_motion_only': True})
 
-        new = dict(binding, motion_version=motion_director.VERSION, supersedes=ref['key'])
+        new = dict(binding, motion_version=6 if replan else motion_director.VERSION, supersedes=ref['key'])
+        if replan:
+            new.pop('direction', None)
+            new['epoch'] = 0
         marker = self._path(ref['key'], 'superseded.json')
         value = canonical(dict(request_digest=ref['digest'], replacement=digest(new)))
-        self._call(marker, CONTROL_BYTES, method='PUT', payload={
-            'message':'Retire static plan', 'content':base64.b64encode(value).decode()})
+        saved = self._call(marker, CONTROL_BYTES, raw=True, missing=True)
+        if saved is None:
+            self._call(marker, CONTROL_BYTES, method='PUT', payload={
+                'message':'Retire previous visual plan', 'content':base64.b64encode(value).decode()})
+        elif saved != value:
+            raise BridgeError('Конфликт версий плана движения')
         if self._call(marker, CONTROL_BYTES, raw=True) != value:
             raise BridgeError('Конфликт версий плана движения')
         return self.directed(new, plan), None

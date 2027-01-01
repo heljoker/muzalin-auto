@@ -64,14 +64,92 @@ function Current({t}) {
   </>;
 }
 
-const diagrams={heat_spread:Heat, water_jet:Water, rotor:Rotor, current:Current};
+const clamp=x=>Math.max(0,Math.min(1,x));
+
+function FerriteFilter({t}) {
+  const wave=(a,x0,x1,base,frequency)=>Array.from({length:121},(_,i)=>{
+    const x=x0+(x1-x0)*i/120;
+    return `${i?'L':'M'} ${x} ${base+a*Math.sin(i*frequency-t*8)}`;
+  }).join(' ');
+  return <>
+    <text x="280" y="46" fill="#F3F6FB" fontSize="30" fontWeight="bold" textAnchor="middle">FERRITE BEAD</text>
+    <text x="40" y="88" fill="#B5CDCE" fontSize="16">INPUT</text>
+    <text x="520" y="88" fill="#B5CDCE" fontSize="16" textAnchor="end">OUTPUT</text>
+    {[[153,8,8,.13,cold,'Useful signal'],[321,28,5,.65,coral,'High-frequency noise']].map(([y,a,b,freq,color,label])=><g key={label}>
+      <rect x="30" y={y-54} width="500" height="135" rx="14" fill="#173844"/>
+      <text x="46" y={y-27} fill={color} fontSize="22" fontWeight="bold">{label}</text>
+      <path d={`M46 ${y+26}H514`} stroke="#40636d" strokeWidth="2"/>
+      <rect x="243" y={y+2} width="74" height="48" rx="7" fill="#34445a" stroke={gold} strokeWidth="3"/>
+      <rect x="242" y={y+12} width="10" height="28" fill="#d2c8a9"/>
+      <rect x="308" y={y+12} width="10" height="28" fill="#d2c8a9"/>
+      <path d={wave(a,46,242,y+26,freq)} stroke={color} fill="none" strokeWidth="3.5"/>
+      <path d={wave(b,318,514,y+26,freq)} stroke={color} fill="none" strokeWidth="3.5"/>
+    </g>)}
+    <text x="280" y="433" fill="#B5CDCE" fontSize="17" textAnchor="middle">Conceptual illustration · not to scale</text>
+  </>;
+}
+
+function FerriteTrace({p,t}) {
+  const rows=[{label:'5 cm trace',value:13,color:teal,len:146},{label:'20 cm trace',value:2,color:coral,len:464}];
+  return <>
+    <text x="280" y="42" fill="#F3F6FB" fontSize="27" fontWeight="bold" textAnchor="middle">RADIATED NOISE</text>
+    <text x="280" y="76" fill={gold} fontSize="20" textAnchor="middle">Reduction · Murata test · 375 MHz</text>
+    {rows.map((r,i)=>{
+      const progress=clamp((p-(i?.57:.27))/.22), y=99+i*154;
+      return <g key={r.label}>
+        <rect x="26" y={y} width="508" height="142" rx="17" fill="#173844"/>
+        <text x="45" y={y+29} fill="#F3F6FB" fontSize="23" fontWeight="bold">{r.label}</text>
+        <path d={`M45 ${y+51}h${r.len}`} stroke="#9D8555" strokeWidth="7"/>
+        <path d={`M45 ${y+51}h${r.len}`} stroke={gold} strokeWidth="3" strokeDasharray="9 21" strokeDashoffset={-t*48}/>
+        <rect x={45+r.len*.6-9} y={y+44} width="18" height="14" rx="3" fill="#283943" stroke={teal} strokeWidth="2"/>
+        <rect x="45" y={y+77} width="470" height="45" rx="8" fill="#183c48" stroke="#3c6874"/>
+        <rect x="45" y={y+77} width={Math.max(0,395*r.value/13*progress)} height="45" rx="8" fill={r.color}/>
+        {progress>.99 && <text x={Math.min(505,61+395*r.value/13)} y={y+107}
+          fill="#F3F6FB" fontSize="22" fontWeight="bold">{r.value} dB</text>}
+      </g>;
+    })}
+    <text x="280" y="429" fill="#B5CDCE" fontSize="16" textAnchor="middle">One measured test, not a universal value</text>
+  </>;
+}
+
+function Infographic({rig,p}) {
+  const phrases=rig.phrases;
+  const h=phrases.length===2?140:103;
+  return <>
+    <text x="280" y="44" fill="#F3F6FB" fontSize="29" fontWeight="bold" textAnchor="middle">HOW IT WORKS</text>
+    {phrases.map((phrase,i)=>{
+      const y=70+i*(h+12), u=clamp(p*phrases.length-i);
+      const words=phrase.split(/\s+/);
+      let cut=words.length;
+      if (phrase.length>25 && words.length>1)
+        cut=Array.from({length:words.length-1},(_,j)=>j+1).reduce((a,b)=>
+          Math.abs(words.slice(0,a).join(' ').length-phrase.length/2)<=Math.abs(words.slice(0,b).join(' ').length-phrase.length/2)?a:b);
+      const lines=[words.slice(0,cut).join(' '), words.slice(cut).join(' ')].filter(Boolean);
+      return <g key={i}>
+        <rect x="32" y={y} width="496" height={h} rx="13" fill="#173844" stroke={u>.01?teal:'#34505c'} strokeWidth="2"/>
+        <rect x="32" y={y} width={Math.max(0,496*u)} height="5" fill={gold}/>
+        <circle cx="68" cy={y+h/2} r="23" fill={u>.01?teal:'#34505c'}/>
+        <text x="68" y={y+h/2+8} fontSize="21" fontWeight="bold" fill={ink} textAnchor="middle">{i+1}</text>
+        {lines.map((line,j)=><text key={j} x="101" y={y+h/2+(j-(lines.length-1)/2)*27+7}
+            fontSize="23" textLength={line.length>28?395:undefined} lengthAdjust="spacingAndGlyphs" fill="#F3F6FB">{line}</text>)}
+      </g>;
+    })}
+  </>;
+}
+
+const diagrams={heat_spread:Heat, water_jet:Water, rotor:Rotor, current:Current,
+  ferrite_filter:FerriteFilter, ferrite_trace:FerriteTrace, infographic:Infographic};
 
 export function Insert({motion, frame, fps}) {
   const Drawing=diagrams[motion.rig.type];
   if (!Drawing) throw new Error('Unknown technical insert');
   const [x,y,w,h]=motion.box.map(v=>v*100+'%');
-  return <svg viewBox="0 0 560 320" style={{position:'absolute',left:x,top:y,width:w,height:h}}>
-    <rect x="4" y="4" width="552" height="312" rx="36" fill={ink} stroke={teal} strokeWidth="6"/>
-    <Drawing t={Math.max(0,frame-motion.onset)/fps}/>
+  const offset=motion.rig.offset || 0;
+  const t=(offset+Math.max(0,frame-motion.onset))/fps;
+  const p=clamp((offset+frame)/Math.max(1,motion.rig.total_frames || 1));
+  const tall=['ferrite_filter','ferrite_trace','infographic'].includes(motion.rig.type);
+  return <svg viewBox={tall?'0 0 560 460':'0 0 560 320'} style={{position:'absolute',left:x,top:y,width:w,height:h,fontFamily:'DejaVu Sans, Arial, sans-serif'}}>
+    <rect x="4" y="4" width="552" height={tall?452:312} rx="36" fill={ink} stroke={teal} strokeWidth="6"/>
+    <Drawing t={t} p={p} rig={motion.rig}/>
   </svg>;
 }

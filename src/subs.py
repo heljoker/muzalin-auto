@@ -131,7 +131,7 @@ def _colour(value):
     return r'\1c' + ass_colour(value) + '&'
 
 
-def _word_tags(item, start, duration, terms, palette, pulse=False, stable_width=False, secondary_accent=False):
+def _word_tags(item, start, duration, terms, palette, pulse=False, stable_width=False, secondary_accent=False, varied_weight=False):
     token, onset, offset, coral, _ = item
     neutral, accent = palette['text'], palette['accent']
     secondary = palette.get('accent_secondary', accent)
@@ -139,6 +139,8 @@ def _word_tags(item, start, duration, terms, palette, pulse=False, stable_width=
     if stable_width:
         tint = secondary if coral or secondary_accent else accent
         tags = _colour(tint if pulse else neutral) + r'\fscy100'
+        if varied_weight:
+            tags += r'\b700' if pulse else r'\b0'
         tags += r'\1a&H40&' if on else r'\1a&H00&'
         if 0 < on < duration:
             tags += r'\t(%d,%d,\1a&H00&)' % (on, min(duration, on + 60))
@@ -166,7 +168,7 @@ def _word_tags(item, start, duration, terms, palette, pulse=False, stable_width=
 
 
 def build_ass(words, path, width, height, font_size, margin_v, group=3, keywords=None,
-              palette=None, coral_ranges=None, scene_durations=None, centered_scenes=None, keyword_pulse=False, motion_captions=()):
+              palette=None, coral_ranges=None, scene_durations=None, centered_scenes=None, keyword_pulse=False, motion_captions=(), varied_weight=False):
     palette = palette or PALETTE
     coral_ranges = [(float(a), float(b)) for a, b in (coral_ranges or [])]
     terms = {_clean(word) for phrase in (keywords or []) for word in str(phrase).split()}
@@ -263,7 +265,7 @@ def build_ass(words, path, width, height, font_size, margin_v, group=3, keywords
             if keys[index] and keys[index] not in _WEAK_WORDS:
                 focus = g[index]
         # Kinetic emphasis preserves an upright baseline: colour and size, never italics.
-        tagged = iter(_word_tags(item, start, duration, layer_terms, palette, item is focus, keyword_pulse, i % 2 == 0)
+        tagged = iter(_word_tags(item, start, duration, layer_terms, palette, item is focus, keyword_pulse, i % 2 == 0, varied_weight)
                       for item in g)
         body = r'\N'.join(' '.join(next(tagged) for _ in line) for line in lines)
         events.append('Dialogue: %d,%s,%s,Main,,0,0,0,,%s%s' %

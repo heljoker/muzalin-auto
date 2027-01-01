@@ -235,6 +235,13 @@ def coverage(beats, *, physical=False):
 
 
 def needs_review(beats, *, physical=False):
+    from short_visual_standard import is_v6, validate
+    if is_v6(beats):
+        try:
+            validate(beats)
+        except (ValueError, KeyError, TypeError):
+            return True
+        return False
     fraction, longest = _motion_stats(beats, physical=physical)
     # A single-shot repair may start late to match the spoken verb.
     return not fraction or longest > 2 or (len(beats) > 1 and fraction < MIN_FRACTION)
@@ -242,6 +249,9 @@ def needs_review(beats, *, physical=False):
 
 def apply_direction(beats, edits, *, physical=False):
     """Bind reviewed staging without allowing changes to speech or mechanical claims."""
+    from short_visual_standard import is_v6, apply
+    if is_v6(beats):
+        return apply(beats, edits)
     if not isinstance(edits, list) or len(edits) > len(beats) or not (edits or physical):
         raise ValueError('Некорректное число поправок')
     out = [dict(b) for b in beats]
@@ -289,6 +299,10 @@ def apply_direction(beats, edits, *, physical=False):
 
 
 def validate_bound(beats, words, fps):
+    from short_visual_standard import is_v6, validate
+    if is_v6(beats):
+        validate(beats)
+        return
     if needs_review(beats):
         raise ValueError('План требует повторной режиссуры')
     events = float_events(words, fps)

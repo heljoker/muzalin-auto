@@ -343,8 +343,10 @@ def restore(scenes, durations, bound):
             if type(beat['chapter']) is not int or beat['chapter'] < 0:
                 raise ValueError('Некорректная глава')
             request['chapter'] = beat['chapter']
+        if beat.get('director_version') == 6:
+            request['director_version'] = 6
         if kind == 'mechanism':
-            if beat['rig'].get('type') != 'float_switch':
+            if beat.get('director_version') != 6 and beat['rig'].get('type') != 'float_switch':
                 from motion_director import verify_rig
                 verify_rig(beat)
             request['rig'] = beat['rig']
