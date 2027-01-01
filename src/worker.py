@@ -125,6 +125,11 @@ def _render_with_art(job, cfg, out):
                                       art_bridge.file_digest(out/'audio_manifest.json'), orientation)
         if bridge.event_branch and ref.get('motion_version', 0) >= 5:
             bridge.assert_receipt_current(ref, receipt, normalized=True)
+        if final_archive.mode() != 'OFF':
+            try:
+                shutil.copytree(catalog, final_archive.STAGING)
+            except OSError:
+                common.log('Не удалось подготовить копию слоёв')
         visual = dict(cfg['video_sources'], local_library_root=temp)
         cache = None
         if os.getenv('GITHUB_ACTIONS') and os.getenv('ART_BRIDGE_TOKEN'):
@@ -158,6 +163,7 @@ def main():
     if mode not in ('draft', 'voice', 'render'):
         raise SystemExit('WORKER_MODE должен быть draft, voice или render')
     job = snapshot(common.load_config(), mode, os.environ['WORKER_REQUEST_ID'])
+    job.pop('_storage_retry', None)
     if not isinstance(job, dict) or not job.get('id') or not job.get('topic'):
         raise SystemExit('Некорректное задание worker')
 
@@ -211,7 +217,7 @@ def main():
                     raise ValueError('Не указан voice_artifact_run_id для отдельного этапа озвучки')
                 common.set_stage('restore_voice_artifact')
                 voice_dir = out / 'voice-source'
-                common.gh('run', 'download', str(voice_run_id), '-n', 'worker-output', '-D', str(voice_dir), timeout=300)
+                final_archive.download(voice_run_id, voice_dir)
                 _verify_voice(voice_dir, job)
                 for item in voice_dir.iterdir():
                     if item.is_file() and (item.name == 'audio_manifest.json' or item.name == 'narration.mp3' or (item.name.startswith('a') and item.suffix == '.mp3')):
@@ -234,6 +240,12 @@ def main():
             result['picture_cached'] = True
         (out / 'result.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
         _copy_usage(out)
+        if final_archive.mode() != 'OFF':
+            try:
+                final_archive.capture(job, result, out)
+            except Exception:
+                common.log('Не удалось подготовить архив. Не подтверждать сохранение.')
+                return
         _remove_heavy_files(out, 'mix' if result.get('meta', {}).get('review_mix') else mode,
                             keep_master=result.get('meta', {}).get('archive_requested') is True)
     except Exception as exc:

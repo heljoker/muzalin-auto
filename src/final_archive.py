@@ -136,3 +136,194 @@ if __name__ == '__main__':
     if len(sys.argv) != 6:
         raise SystemExit(2)
     save_master(*sys.argv[1:])
+
+
+# Production checkpoints. The coordinator pins a manifest by ID and SHA in
+# encrypted state. There is deliberately no mutable "latest" object on Drive.
+SYSTEM = """00_System 01_Production 02_Completed 03_Assets 04_Brand 05_References
+06_Analytics 07_Backups 08_Experiments 09_Temporary 10_Gold_Standard""".split()
+STAGES = """01_Research 02_Script 03_Voice 04_Storyboard 05_Images 06_Layers
+07_Motion 08_Audio 09_Render 10_Quality 11_Metadata 12_Analytics""".split()
+FILES = {'research.json': 1, 'script.txt': 2, 'script.json': 2, 'audio_manifest.json': 3,
+         'narration.mp3': 3, 'clips.json': 4, 'motion.json': 7, 'picture.enc': 7,
+         'subs.ass': 7, 'track.json': 8, 'preview.mp4': 9, 'final.mp4': 9,
+         'quality.json': 10, 'asset_manifest.json': 10, 'metadata.json': 11,
+         'usage.json': 12, 'resume.json': 11}
+STAGING = Path('archive-stage')
+
+
+def mode():
+    value = os.getenv('GDRIVE_MODE', 'OFF')
+    return value if value in ('SHADOW', 'RECOVERY', 'ACTIVE') else 'OFF'
+
+
+def section(name):
+    if re.fullmatch(r'a\d+\.mp3', name):
+        return 3
+    if re.fullmatch(r'[0-9a-f]{64}\.(mp4|png)', name):
+        return 6 if name.endswith('.png') else 5
+    return FILES.get(name)
+
+
+def encode(value):
+    return json.dumps(value, sort_keys=True, ensure_ascii=False).encode()
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def capture(job, result, out):
+    """Stage selected bytes before worker cleanup. Never include a dispatch or full result."""
+    import art_bridge
+    from datetime import datetime, timezone
+    stage = result['mode']
+    draft = job.get('draft') or {}
+    meta = result.get('meta', {})
+    STAGING.mkdir(exist_ok=True)
+    source = art_bridge.draft_id(job) if draft else None
+    extra = {'script.json': {k: draft[k] for k in ('scenes', 'script', 'title') if k in draft},
+             'metadata.json': {k: draft[k] for k in ('title','description','keywords','tags') if k in draft},
+             'research.json': job.get('fact_notes'),
+             'quality.json': (job.get('art_receipt') or {}).get('quality'),
+             'track.json': meta.get('track')}
+    if stage == 'voice' or meta.get('review_mix'):
+        receipt = dict(ok=True, mode=stage, job_id=job['id'], draft_id=source)
+        if stage == 'render':
+            receipt['meta'] = {k: meta[k] for k in ('draft_id','mix_hash','voice_hash','track','voice_only',
+                               'review_mix','mix_level','mix_index','track_count') if k in meta}
+        extra['resume.json'] = receipt
+    if (out/'upload_receipt.json').is_file() and meta.get('video_id'):
+        # Reuse the local master's full receipt, identity and hash checks.
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as temp:
+            save_master(temp, out.resolve(), job['id'], meta['video_id'], job['kind'])
+    for path in out.iterdir():
+        if section(path.name) and not path.is_symlink() and path.is_file():
+            if path.name == 'final.mp4' and not (meta.get('video_id') and (out/'upload_receipt.json').is_file()):
+                continue
+            shutil.copyfile(path, STAGING/path.name)
+    for name, value in extra.items():
+        if value:
+            (STAGING/name).write_bytes(encode(value))
+    index = dict(schema_version=1, job_id=job['id'], revision=job.get('script_revision', 0),
+                 kind=job['kind'], stage=stage, source_digest=source, run=os.environ['GITHUB_RUN_ID'],
+                 dependencies=dict(draft=source, catalog=(job.get('art_receipt') or {}).get('catalog_sha256'),
+                                   voice_run=job.get('voice_artifact_run_id'), mix_run=job.get('mix_run')),
+                 renderer_version=os.getenv('GITHUB_SHA'), config_version=digest(Path('config.yaml')),
+                 creation_time=datetime.now(timezone.utc).isoformat(),
+                 hashes={p.name: digest(p) for p in STAGING.iterdir() if section(p.name)})
+    (STAGING/'index.json').write_bytes(encode(index))
+
+
+def sync(drive, folder, run):
+    import mimetypes
+    import storage_policy
+    index = json.loads((folder/'index.json').read_bytes())
+    if (str(run) != index['run'] or not str(run).isdecimal()
+            or not re.fullmatch('[a-zA-Z0-9_-]{1,64}', index['job_id'])):
+        raise ValueError('Checkpoint identity')
+    quota = storage_policy.report(drive.quota(), [])
+    production = drive.folder(drive.root, SYSTEM[1])
+    job = drive.folder(production, index['job_id'])
+    folders = {key: drive.folder(job, key) for key in STAGES}
+    hashes = index.pop('hashes')
+    rows = []
+    reused = 0
+    for name, expected in sorted(hashes.items()):
+        group = section(name)
+        if not group:
+            raise ValueError('Unexpected asset')
+        data = (folder/name).read_bytes()
+        if sha(data) != expected:
+            raise ValueError('Backup integrity')
+        parent = folders[STAGES[group-1]]
+        blob = expected + Path(name).suffix
+        existing = drive.find(parent, blob)
+        fid = drive.put(parent, blob, data)
+        reused += int(existing == fid)
+        retention = {'preview.mp4':'preview', 'final.mp4':'final'}.get(name,
+                     'image' if group in (5,6) else 'protected')
+        row = dict(index, filename=name, file_id=fid, asset_id=expected, layer_id=expected if group == 6 else None,
+                   scene_id=None, sha256=expected, byte_size=len(data), retention_class=retention,
+                   mime_type=mimetypes.guess_type(name)[0] or 'application/octet-stream',
+                   verification_status='verified', backup_status='staged', source='worker')
+        if group == 6:
+            row['perceptual_hash'] = storage_policy.dhash(data)
+        rows.append(row)
+    manifest = encode(dict(index, folders=folders, files=rows, catalog=storage_policy.catalog(rows)))
+    checkpoint = drive.folder(job, 'run-' + str(run))
+    mid = drive.put(checkpoint, 'manifest.json', manifest)
+    if drive.get(mid) != manifest:
+        raise ValueError('Manifest integrity')
+    return dict(run=str(run), file_id=mid, sha256=sha(manifest), quota=quota, stage=index['stage'],
+                size=sum(r['byte_size'] for r in rows), reused=reused, count=len(rows))
+
+
+def restore_files(drive, pin, job, run, wanted, target):
+    import art_bridge
+    raw = drive.get(pin['file_id'])
+    if sha(raw) != pin['sha256']:
+        raise ValueError('Manifest integrity')
+    doc = json.loads(raw)
+    if (doc['schema_version'] != 1 or doc['run'] != str(run) or doc['job_id'] != job['id']
+            or doc['revision'] != job.get('script_revision', 0) or doc['kind'] != job['kind']
+            or doc['source_digest'] != art_bridge.draft_id(job)):
+        raise ValueError('Stale checkpoint')
+    target.mkdir()
+    restored = 0
+    for row in doc['files']:
+        name = row['filename']
+        if not section(name) or not wanted(name):
+            continue
+        data = drive.get(row['file_id'])
+        if (row['verification_status'] != 'verified' or len(data) != row['byte_size']
+                or sha(data) != row['sha256']):
+            raise ValueError('Asset integrity')
+        with (target/('result.json' if name == 'resume.json' else name)).open('xb') as f:
+            f.write(data)
+        restored += 1
+    return restored
+
+
+def download(run, target):
+    import common
+    cache = Path('archive-cache')
+    if (mode() in ('RECOVERY','ACTIVE') and str(run).isdecimal()
+            and (cache/'ready').is_file() and (cache/str(run)).is_dir()):
+        shutil.copytree(cache/str(run), target)
+    else:
+        common.gh('run', 'download', str(run), '-n', 'worker-output', '-D', str(target), timeout=300)
+
+
+def remember(state, job, run, status):
+    if not status or status.get('run') != str(run):
+        return
+    pending = state.setdefault('storage_pending', {})
+    state['storage_last'] = status
+    if status.get('error'):
+        pending[str(run)] = dict(job_id=job['id'], backup=status['backup'], error=status['error'])
+    pins = job.setdefault('storage_pins', {})
+    for key, pin in status.get('synced', {}).items():
+        if pending.get(key, {}).get('job_id') == job['id']:
+            pins[key] = {k:pin[k] for k in ('file_id','sha256')}
+        pending.pop(key, None)
+    if not status.get('error'):
+        pins[str(run)] = {k:status[k] for k in ('file_id','sha256')}
+
+
+def summary(state):
+    last = state.get('storage_last') or {}
+    quota = last.get('quota', {})
+    pending = state.get('storage_pending', {})
+    reason = last.get('error') or ('OK' if last else 'нет данных')
+    warning = ''
+    if pending:
+        warning = '\nРезерв Actions истекает через 48 ч после запуска. Проверьте доступ и квоту.'
+        if any(not item['backup'] for item in pending.values()):
+            warning += ' Есть материалы без подтверждённой копии!'
+    return (f"Drive при последней синхронизации: {reason}. Ожидают: {len(pending)}.\n"
+            f"Занято / свободно (байт): {quota.get('usage','?')} / {quota.get('free','?')} "
+            f"({quota.get('level','?')}).\nЭтап: {last.get('stage','—')} #{last.get('run','—')}, "
+            f"{last.get('size','?')} байт. Восстановлено: {last.get('restored',0)}, "
+            f"повторно использовано: {last.get('reused',0)}." + warning)

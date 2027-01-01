@@ -52,7 +52,7 @@ def upload(path, script, cfg, long_description=None, job_id=None, receipt_path=N
             'status': status}
 
     uploaded_hash = None
-    if receipt_path and final_archive.configured(cfg):
+    if receipt_path and (final_archive.configured(cfg) or final_archive.mode() != 'OFF'):
         try:
             uploaded_hash = final_archive.digest(Path(path))
         except OSError:

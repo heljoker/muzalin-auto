@@ -15,3 +15,8 @@ niche_report.md
 state.json
 
 .cache/
+archive-stage/
+archive-cache/
+archive-sealed/
+sealed-output/
+visuals/remotion/node_modules/
