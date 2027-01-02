@@ -185,9 +185,13 @@ class Bridge:
         previous = json.loads(base64.b64decode(current['content']))
         previous_signal = {k: previous.get(k) for k in signal}
         if replay:
-            if previous_signal != signal or previous.get('delivery_attempt') == 2:
+            if previous_signal == signal:
+                if previous.get('delivery_attempt') == 2:
+                    return False
+                signal['delivery_attempt'] = 2
+            elif not (stage == 'layers' and sha_ok(revision, COMMIT) and retry_from == {None, revision}
+                      and previous.get('revision') is None):
                 return False
-            signal['delivery_attempt'] = 2
         elif previous_signal == signal:
             return False
         if retry_from is not None:
@@ -226,7 +230,7 @@ class Bridge:
         if self.cancelled(ref) or self._json(self._path(key, 'receipt.json'),
                                              limit=CONTROL_BYTES, raw=True, missing=True) is not None:
             return False
-        return self.notify('layers', key, revision, retry_from={revision}, replay=True)
+        return self.notify('layers', key, revision, retry_from={None, revision}, replay=True)
 
     def repair(self, stage, key, revision, reason):
         """At most two distinct rejected versions per request, including after restarts."""

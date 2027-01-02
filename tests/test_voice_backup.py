@@ -25,12 +25,12 @@ class VoiceBackup(TestCase):
             bridge._call.return_value=data.getvalue()
             with patch.object(common,'gh',side_effect=RuntimeError('expired')), \
                  patch.object(voice_backup.art_bridge,'Bridge',return_value=bridge):
-                voice_backup.download({'art_bridge_repo':'fixture'},17,root/'voice')
+                voice_backup.download({'art_bridge_repo':'fixture'},17,root/'voice',common.gh)
                 self.assertEqual((root/'voice'/'narration.mp3').read_bytes(),b'fixture')
                 self.assertFalse((root/'outside').exists())
                 with self.assertRaises(InvalidToken):
-                    voice_backup.download({'art_bridge_repo':'fixture'},18,root/'wrong')
+                    voice_backup.download({'art_bridge_repo':'fixture'},18,root/'wrong',common.gh)
                 self.assertFalse((root/'wrong').exists())
                 bridge._call.return_value=None
                 with self.assertRaisesRegex(RuntimeError,'expired'):
-                    voice_backup.download({'art_bridge_repo':'fixture'},19,root/'absent')
+                    voice_backup.download({'art_bridge_repo':'fixture'},19,root/'absent',common.gh)

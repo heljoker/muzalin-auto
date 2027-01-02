@@ -123,12 +123,14 @@ def _refresh_progress(state, cfg, *, requested=False):
     job = state.get('current') or {}
     active = bool(job or state.get('topic_request') or state.get('proposal') or state.get('worker'))
     previous = state.get('bot_status') or {}
-    if not active and not requested and not previous.get('active'):
+    if not active and not requested and not previous.get('active') and not state.get('recovery_prompt'):
         return
     try:
         text = (progress_panel.describe(state, _studio_status(job), send_topics.schedule_status(cfg, state) if isinstance(cfg, dict) else '',
                                         dispatch=bool(_dispatch)) if active or requested else '')
         changed = _progress(state, text, replace=requested)
+        if progress_panel.clear_prompt(state, tg, str(env('TELEGRAM_CHAT_ID'))):
+            changed = True
         if active and state.get('bot_status'):
             state['bot_status']['active'] = True
         if changed and not requested:  # /status is saved with the Telegram cursor.
@@ -638,6 +640,17 @@ def _recovery_buttons(job):
               'callback_data': 'recover:' + job['id'] + ':' + ref['key'][:16]}]]
 
 
+def _recovery_notice(state, job, text):
+    buttons = _recovery_buttons(job)
+    result = tg.send(text, buttons)
+    if buttons and isinstance(result, dict):
+        chat = str(env('TELEGRAM_CHAT_ID'))
+        progress_panel.clear_prompt(state, tg, chat, replaced=True)
+        progress_panel.remember_prompt(state, result, chat, job)
+        save_state(state)
+        common.persist('telegram: recovery prompt')
+
+
 def _recover_visuals(cfg, state, job, parts):
     """Reuse approved narration. A previous order, mix or publication cannot be resumed here."""
     ref = job.get('art_request') or {}
@@ -699,9 +712,8 @@ def _art_wait(cfg, state, job, ref):
             or (info.get('warning_retry_after') or 0) > time.time()):
         return
     try:
-        tg.send('Озвучка готова. ' + ('Проверяю доставку задания повторно.'
-                if stage == 'escalated' else 'Ещё жду графику. Можно продолжить ожидание.'),
-                _recovery_buttons(job))
+        _recovery_notice(state, job, 'Озвучка готова. ' + ('Проверяю доставку задания повторно.'
+                if stage == 'escalated' else 'Ещё жду графику. Можно продолжить ожидание.'))
     except Exception as error:
         info['warning_retry_after'] = time.time() + 60
         save_state(state)
@@ -768,8 +780,8 @@ def _tick_art(cfg, state, task, pool):
                     job.update(bridge_code=code, art_retry_paused=True)
                     save_state(state)
                     common.persist('art: validation paused')
-                    tg.send('Проверка графики приостановлена — ' + code +
-                            '. После исправления нажмите «Рестарт» для перепроверки.', _recovery_buttons(job))
+                    _recovery_notice(state, job, 'Проверка графики приостановлена — ' + code +
+                                     '. После исправления нажмите «Рестарт» для перепроверки.')
                     return None
                 if job.get('bridge_code') != code:
                     job.update(bridge_code=code, art_wait_warning=True)
@@ -805,8 +817,7 @@ def _tick_art(cfg, state, task, pool):
                 job.update(art_retry_paused=True, bridge_code='ART_WAIT_TIMEOUT')
                 save_state(state)
                 common.persist('art: paused after unanswered delivery')
-                tg.send('Графика не получена после повторной проверки. Пауза. «Рестарт» проверит тот же заказ.',
-                        _recovery_buttons(job))
+                _recovery_notice(state, job, 'Графика не получена. Пауза. «Рестарт» проверит тот же заказ.')
                 return None
             before = dict(job)
             job.pop('art_transient_attempts', None)
@@ -826,7 +837,7 @@ def _tick_art(cfg, state, task, pool):
                         job['art_retry_paused'] = True
                         save_state(state)
                         common.persist('art: unchanged rejected receipt paused')
-                        tg.send('Пакет не исправлен. Проверка приостановлена до «Рестарт».', _recovery_buttons(job))
+                        _recovery_notice(state, job, 'Пакет не исправлен. Проверка приостановлена до «Рестарт».')
                         return None
                     if before.get('bridge_code') != job['bridge_code']:
                         save_state(state)
@@ -2208,8 +2219,7 @@ def on_message(msg, cfg, state):
         _schedule_command(state, job, text.partition(' ')[2].strip())
     elif text == '/recovery':
         if job and job.get('kind') == 'short' and job.get('status') == 'await_art':
-            tg.send('Заменить ожидание графики на сборку со схемами и субтитрами? Озвучка сохранится.',
-                    _recovery_buttons(job))
+            _recovery_notice(state, job, 'Собрать с программной графикой и субтитрами? Озвучка сохранится.')
         else:
             tg.send('Резервный режим можно выбрать при согласовании Shorts или во время ожидания графики.')
     elif text == '/schedule_status':

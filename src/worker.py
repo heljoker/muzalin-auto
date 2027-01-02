@@ -213,7 +213,7 @@ def main():
                 common.set_stage('restore_voice_artifact')
                 voice_dir = out / 'voice-source'
                 import voice_backup
-                voice_backup.download(cfg, voice_run_id, voice_dir)
+                voice_backup.download(cfg, voice_run_id, voice_dir, common.gh)
                 _verify_voice(voice_dir, job)
                 for item in voice_dir.iterdir():
                     if item.is_file() and (item.name == 'audio_manifest.json' or item.name == 'narration.mp3' or (item.name.startswith('a') and item.suffix == '.mp3')):

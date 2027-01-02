@@ -116,3 +116,13 @@ class ProgressPanel(TestCase):
             poll._refresh_progress(self.state, {})
             self.client.delete_notice.assert_called_with(11)
             self.assertNotIn('bot_status', self.state)
+
+    def test_recovery_keyboard_expires_on_transition_only(self):
+        job = self.state['current']
+        job.update(id='one', status='await_art',art_request={'key':'a'*64})
+        panel.remember_prompt(self.state, notice(17), '42', job)
+        self.assertFalse(panel.clear_prompt(self.state,self.client,'42'))
+        job['status']='queued_render'
+        self.assertTrue(panel.clear_prompt(self.state,self.client,'42'))
+        self.assertFalse(panel.clear_prompt(self.state,self.client,'42'))
+        self.client.delete_notice.assert_called_once_with(17)

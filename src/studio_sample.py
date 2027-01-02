@@ -85,7 +85,11 @@ def render_sample(bridge,key,commit,folder):
         return
     if bridge._call(marker+'control.mp4',art.CONTROL_BYTES,method='PUT',payload={
             'message':'Private screen test', 'content':base64.b64encode(target.read_bytes()).decode()}):
-        bridge.notify('layers',key,commit)
+        try:
+            bridge.notify('layers',key,commit)
+        except art.BridgeError:
+            # The MP4 is durable. A lost signal is recoverable and is not a failed render.
+            print('SAMPLE_NOTIFICATION_DEFERRED')
 
 
 def diagnostic(error):

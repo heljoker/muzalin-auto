@@ -107,7 +107,7 @@ class Recovery(TestCase):
         sample={'request_digest':self.ref['digest'],'commit':revision}
         bridge._json=Mock(side_effect=[sample,None,{'type':'file','size':950},None])
         self.assertTrue(bridge.replay_layers(self.ref))
-        bridge.notify.assert_called_once_with('layers',self.ref['key'],revision,retry_from={revision},replay=True)
+        bridge.notify.assert_called_once_with('layers',self.ref['key'],revision,retry_from={None,revision},replay=True)
         for replies in [[sample,None,None], [sample,None,{'type':'file','size':2},{'approved':True}]]:
             bridge._json=Mock(side_effect=replies)
             self.assertFalse(bridge.replay_layers(self.ref))
@@ -122,3 +122,26 @@ class Recovery(TestCase):
                          dict(error='ValueError',code='SAMPLE_CLIP_SCHEMA_INVALID',shot=12))
         self.assertEqual(studio_sample.diagnostic(KeyError('file'))['field'],'file')
         self.assertEqual(studio_sample.diagnostic(KeyError('secret')),{'error':'KeyError'})
+
+    def test_exact_delivery_migrates_once_without_overwriting_other_work(self):
+        import base64
+        bridge=object.__new__(art.Bridge)
+        bridge.event_branch='test'
+        key,revision=self.ref['key'],'e'*40
+        previous=dict(stage='layers',key=key,version=1,revision=None)
+        def read(*args,**kwargs):
+            return dict(sha='test',content=base64.b64encode(art.canonical(previous)))
+        def write(*args,payload,**kwargs):
+            previous.update(json.loads(base64.b64decode(payload['content'])))
+            return True
+        bridge._call,bridge._json=write,read
+        def replay():
+            return bridge.notify('layers',key,revision,retry_from={None,revision},replay=True)
+        self.assertTrue(replay())
+        self.assertEqual(previous['revision'],revision)
+        self.assertTrue(replay())
+        self.assertFalse(replay())
+        previous.update(key='b'*64,revision=None)
+        self.assertFalse(replay())
+        previous.update(key=key,revision='f'*40)
+        self.assertFalse(replay())

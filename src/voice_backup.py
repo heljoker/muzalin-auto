@@ -25,11 +25,11 @@ def unpack(data, folder, run_id):
         private_worker.restore(folder, run_id)
 
 
-def download(cfg, run_id, target):
+def download(cfg, run_id, target, gh):
     if type(run_id) is not int or run_id < 1:
         raise ValueError('Invalid voice run')
     try:
-        common.gh('run', 'download', str(run_id), '-n', 'worker-output', '-D', str(target), timeout=300)
+        gh('run', 'download', str(run_id), '-n', 'worker-output', '-D', str(target), timeout=300)
     except RuntimeError as original:
         if not cfg.get('art_bridge_repo'):
             raise

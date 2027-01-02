@@ -116,3 +116,26 @@ def update(state, text, client, chat, log, **options):
         state['notice_retry_at'] = time.time() + 60
         log('Ошибка уведомления о прогрессе', type(error).__name__)
         return False
+
+
+def remember_prompt(state, response, chat, job):
+    """Only our own temporary recovery keyboard. Never register arbitrary incoming IDs."""
+    if (not isinstance(response, dict) or type(response.get('message_id')) is not int
+            or response['message_id'] <= 0 or str((response.get('chat') or {}).get('id')) != chat
+            or (response.get('from') or {}).get('is_bot') is not True):
+        return
+    state['recovery_prompt'] = {'chat': chat, 'id': response['message_id'], 'job': job['id'],
+                                'key': job['art_request']['key']}
+
+
+def clear_prompt(state, client, chat, *, replaced=False):
+    prompt = state.get('recovery_prompt')
+    job = state.get('current') or {}
+    if not prompt or (not replaced and job.get('status') == 'await_art'
+                      and job.get('id') == prompt.get('job')
+                      and (job.get('art_request') or {}).get('key') == prompt.get('key')):
+        return False
+    state.pop('recovery_prompt')
+    if prompt.get('chat') == chat and type(prompt.get('id')) is int and prompt['id'] > 0:
+        client.delete_notice(prompt['id'])
+    return True
