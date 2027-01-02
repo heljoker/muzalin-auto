@@ -168,20 +168,40 @@ class StudioPacketTest(unittest.TestCase):
                 studio_sample.pending(self.bridge,ref)
             dispatch.assert_called_once()
 
+    def test_sample_schema_rejects_nested_mp4_and_wrong_subject(self):
+        from remotion_preview import validate_sample_catalog
+        req = dict(binding=dict(orientation='portrait'),
+                   beats=[dict(frames=60,fps=30,kind='hold',subject='demand',caption_zones=['bottom'])])
+        row = dict(shot=0,id='sample',approved=True,rights='original',creator='fixture',
+                   license='fixture',tags='demand',style='brand_anime',orientation='portrait',
+                   motion=dict(kind='hold',subject='memory',caption_zone='bottom',
+                               file='base.mp4',sha256='a'*64))
+        catalog = dict(version=1,clips=[row])
+        with self.assertRaisesRegex(ValueError,'SAMPLE_CLIP_SCHEMA_INVALID'):
+            validate_sample_catalog(req,catalog)
+        for field in ('file','sha256'):
+            row[field] = row['motion'].pop(field)
+        with self.assertRaisesRegex(ValueError,'SAMPLE_MOTION_INVALID'):
+            validate_sample_catalog(req,catalog)
+        row['motion']['subject'] = 'demand'
+        self.assertEqual(validate_sample_catalog(req,catalog),[0])
+
     def test_sample_restores_only_selected_clips_and_emits_private_video(self):
         import studio_sample
         from tempfile import TemporaryDirectory
         from pathlib import Path
-        binding=dict(job_id='sample',draft_id='a'*64)
+        binding=dict(job_id='sample',draft_id='a'*64,orientation='portrait')
         key=art.digest(binding)
         commit='c'*40
         path=lambda name:self.bridge._path(key,name)
-        req=dict(binding=binding,beats=[dict(frames=60,fps=30,kind='hold')])
+        req=dict(binding=binding,beats=[dict(frames=60,fps=30,kind='hold',subject='phone',caption_zones=['bottom'])])
         self.raw[path('request.json'),None]=art.canonical(req)
         order=art.canonical(dict(commit=commit,request_digest=art.digest(req)))
         self.raw[path('sample.json'),None]=self.raw[path('samples/'+commit+'/started.json'),None]=order
         self.raw[path('sample/clips.json'),commit]=art.canonical(dict(
-            version=1,clips=[dict(shot=0,file='base.mp4',motion=dict(kind='hold'))]))
+            version=1,clips=[dict(shot=0,id='sample',file='base.mp4',sha256=art.sha256(b'fixture').hexdigest(),
+                approved=True,rights='original',creator='fixture',license='fixture',tags='phone',
+                style='brand_anime',orientation='portrait',motion=dict(kind='hold',subject='phone',caption_zone='bottom'))]))
         self.raw[path('sample/base.mp4'),commit]=b'fixture'
         def fake_preview(request,folder,target):
             self.assertEqual((folder/'base.mp4').read_bytes(),b'fixture')
