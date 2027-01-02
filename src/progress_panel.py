@@ -88,14 +88,14 @@ def show(state, text, client, chat, *, replace=False, menu=False):
                 pass  # Only a definitive rejection justifies sending a new panel.
     if text:
         result = client.send_menu(text) if menu else client.send(text)
-        if (not isinstance(result, dict) or result.get('reply_markup')
+        if (not isinstance(result, dict)
                 or (result.get('from') and result['from'].get('is_bot') is not True)):
             return False
         new_id = result.get('message_id')
         if type(new_id) is not int or new_id <= 0 or str((result.get('chat') or {}).get('id', chat)) != chat:
             return False
         state[key] = dict(chat=chat, id=new_id, text=text,
-                          own=(result.get('from') or {}).get('is_bot') is True
+                          own=not result.get('reply_markup') and (result.get('from') or {}).get('is_bot') is True
                           and str((result.get('chat') or {}).get('id')) == chat)
     elif not state.pop(key, None):
         return False
@@ -113,7 +113,7 @@ def update(state, text, client, chat, log, **options):
         state.pop('notice_retry_at', None)
         return changed
     except Exception as error:
-        state['notice_retry_at'] = time.time() + 60
+        state['notice_retry_at'] = time.time() + max(60, getattr(error, 'seconds', 0))
         log('Ошибка уведомления о прогрессе', type(error).__name__)
         return False
 

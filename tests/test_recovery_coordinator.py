@@ -163,3 +163,10 @@ class Recovery(TestCase):
             memory.files[root+'executing.json',None]=art.canonical(sample)
             self.assertFalse(bridge.replay_layers(self.ref))
             dispatch.assert_called_once()
+
+    def test_paused_check_keeps_pending_future(self):
+        self.job['art_retry_paused']=True
+        task=self.identity,Future(),0
+        pool=Mock()
+        self.assertIs(poll._tick_art(self.cfg,self.state,task,pool),task)
+        pool.submit.assert_not_called()

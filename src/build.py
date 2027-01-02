@@ -216,12 +216,12 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
             not math.isfinite(d) or d <= 0 for d in durs):
         raise ValueError('Каждая сцена должна иметь положительную длительность озвучки')
     sources = cfg.get('video_sources') or {}
-    anime_only = isinstance(sources, dict) and sources.get('brand_anime_only') is True
+    recovery = cfg.get('_visual_recovery') is True
+    anime_only = not recovery and isinstance(sources, dict) and sources.get('brand_anime_only') is True
     remotion = anime_only and sources.get('anime_renderer') == 'remotion'
     if anime_only and words is None:
         raise ValueError('Фирменное аниме требует сохранённых таймингов речи')
     semantic = remotion and sources.get('semantic_motion') is True
-    recovery = cfg.get('_visual_recovery') is True
     library = LocalVideoLibrary.from_config(cfg, workdir) if words is not None and not recovery else None
     planned = words is not None
     parents = list(range(len(scenes)))
