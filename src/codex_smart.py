@@ -232,14 +232,18 @@ def reviewed(job):
 def worker_plan(job, mode, cfg):
     """Select the bounded local execution path and enforce its upstream handoff."""
     stage = 'mix' if mode == 'render' and job.get('mix_run') else mode
+    recovery = job.get('visual_recovery') is True
+    if recovery and (job.get('kind') != 'short' or mode not in ('voice', 'render')
+                     or job.get('art_receipt') or job.get('art_epoch')):
+        raise ValueError('Recovery допустим только для Shorts без принятого каталога')
     if not enabled(cfg):
         return None
     if not art.enabled(cfg):
         raise ValueError('Требуется приватная очередь производства')
     plan = route(stage, job['kind'])
-    if mode == 'voice' and not reviewed(job):
+    if (mode == 'voice' or recovery) and not reviewed(job):
         raise ValueError('ChatGPT не проверил эту редакцию')
-    if mode == 'render' and job.get('editor_receipt'):
+    if mode == 'render' and not recovery and job.get('editor_receipt'):
         if not reviewed(job) or (job.get('art_request') or {}).get('motion_version',0) < 4:
             raise ValueError('Задание не соответствует проверенным материалам')
         receipt = job.get('art_receipt') or {}

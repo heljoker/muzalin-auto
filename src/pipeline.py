@@ -594,6 +594,11 @@ def render_draft(job, cfg, output_dir=None, *, still_source=None):
     s = cfg['short']
     script = job['draft']
     audio = _load_prepared_audio(out)
+    recovery = job.get('visual_recovery') is True
+    if recovery:
+        if not audio['words'] or cfg.get('_bound_art') is not None:
+            raise ValueError('Для Recovery нужны тайминги слов и чистая сборка без каталога')
+        cfg = dict(cfg, video_sources={}, _visual_recovery=True)
     from short_visual_standard import is_v6
     varied_weight = bool(cfg.get('_bound_art') and is_v6(cfg['_bound_art'][0]))
     def prepare_captions(fallback_scenes, *, type_words=(), motion_captions=()):
@@ -616,7 +621,8 @@ def render_draft(job, cfg, output_dir=None, *, still_source=None):
         'title': script['title'], 'description': script['description'],
         'seconds': round(verified_duration), 'kind': 'short', 'preview_path': str(final),
         'visual_coverage': coverage,
-        'warning': '', 'fact_notes': script.get('fact_notes', []),
+        'warning': 'Recovery · программная графика и субтитры' if recovery else '',
+        'fact_notes': script.get('fact_notes', []),
         'source_url': job['topic'].get('source_url', ''), 'assets': asset_manifest,
     }
 

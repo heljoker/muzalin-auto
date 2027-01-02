@@ -8,6 +8,10 @@ on:
         required: true
         type: choice
         options: [draft, voice, render]
+      recovery:
+        description: Skip browser setup for programmatic Shorts
+        type: boolean
+        default: false
       request_id:
         description: 'Уникальный ID запроса coordinator для точной корреляции запуска'
         required: true
@@ -39,7 +43,7 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - name: Select visual renderer
-        if: inputs.mode == 'render'
+        if: inputs.mode == 'render' && !inputs.recovery
         id: visual
         run: |
           python - <<'PY'
@@ -87,4 +91,4 @@ jobs:
           name: worker-output
           path: sealed-output/
           if-no-files-found: warn
-          retention-days: 2
+          retention-days: ${{ inputs.mode == 'voice' && 7 || 2 }}

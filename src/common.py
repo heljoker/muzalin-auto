@@ -289,7 +289,8 @@ def dispatch_worker(mode, job):
         raise ValueError('Для worker не задан уникальный dispatch_request_id')
     snapshot(load_config(), mode, request_id, job)
     gh('workflow', 'run', 'worker.yml', '--ref', branch, '-f', 'mode=' + mode,
-       '-f', 'request_id=' + request_id)
+       '-f', 'request_id=' + request_id,
+       *(['-f', 'recovery=true'] if mode == 'render' and job.get('visual_recovery') is True else []))
     deadline = time.time() + 90
     expected_name = 'worker-' + request_id
     while time.time() < deadline:

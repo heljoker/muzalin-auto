@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+import re
 from pathlib import Path
 import tempfile
 
@@ -87,6 +88,19 @@ def render_sample(bridge,key,commit,folder):
         bridge.notify('layers',key,commit)
 
 
+def diagnostic(error):
+    # Allowlisted machine-readable causes only. Never persist URLs, credentials or response bodies.
+    detail = {'error': type(error).__name__}
+    match = re.fullmatch(r'((?:SAMPLE|CATALOG)_[A-Z_]{1,60})(?:: shot ([0-9]{1,4})(?:; [^\n]+)?)?', str(error))
+    if match:
+        detail['code'] = match[1]
+        if match[2]:
+            detail['shot'] = int(match[2])
+    if isinstance(error, KeyError) and error.args and error.args[0] in ('file','sha256','motion','subject','clips','shot'):
+        detail['field'] = error.args[0]
+    return detail
+
+
 if __name__=='__main__':
     bridge=art.Bridge(common.load_config())
     key,commit=os.environ['SAMPLE_KEY'],os.environ['SAMPLE_REVISION']
@@ -97,6 +111,6 @@ if __name__=='__main__':
         if art.sha_ok(key,art.SHA) and art.sha_ok(commit,art.COMMIT):
             bridge._call(bridge._path(key,'samples/'+commit+'/failed.json'),art.CONTROL_BYTES,
                          method='PUT',payload={'message':'Screen test failed',
-                         'content':base64.b64encode(art.canonical({'error':type(error).__name__})).decode()})
+                         'content':base64.b64encode(art.canonical(diagnostic(error))).decode()})
             bridge.notify('layers',key,commit)
-        raise SystemExit('Screen test failed: '+type(error).__name__) from None
+        raise SystemExit('Screen test failed: '+json.dumps(diagnostic(error))) from None

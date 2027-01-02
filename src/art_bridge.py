@@ -203,6 +203,31 @@ class Bridge:
             raise BridgeError('SIGNAL_CONFLICT')
         return True
 
+    def replay_layers(self, ref):
+        """One replay for the exact signal, including a completed control sample.
+        Never reset a newer job, an unfinished sample or a rejected response.
+        """
+        key = ref['key']
+        sample = self._json(self._path(key, 'sample.json'), limit=CONTROL_BYTES, raw=True, missing=True)
+        if sample is None:
+            return self.notify('layers', key, retry_from={None}, replay=True)
+        if (not isinstance(sample, dict) or sample.get('request_digest') != ref['digest']
+                or not sha_ok(sample.get('commit'), COMMIT)):
+            raise BridgeError('SAMPLE_VERSION_INVALID')
+        revision = sample['commit']
+        root = self._path(key, 'samples/' + revision + '/')
+        failure = self._json(root + 'failed.json', limit=CONTROL_BYTES, raw=True, missing=True)
+        if failure is not None:
+            raise BridgeError('SAMPLE_RENDER_FAILED')
+        # GitHub contents metadata, not the potentially large MP4 itself.
+        movie = self._json(root + 'control.mp4', limit=2 * 1024**2, missing=True)
+        if not movie or movie.get('type') != 'file' or not movie.get('size'):
+            return False
+        if self.cancelled(ref) or self._json(self._path(key, 'receipt.json'),
+                                             limit=CONTROL_BYTES, raw=True, missing=True) is not None:
+            return False
+        return self.notify('layers', key, revision, retry_from={revision}, replay=True)
+
     def repair(self, stage, key, revision, reason):
         """At most two distinct rejected versions per request, including after restarts."""
         if not self.event_branch:
