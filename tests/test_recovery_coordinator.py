@@ -170,3 +170,62 @@ class Recovery(TestCase):
         pool=Mock()
         self.assertIs(poll._tick_art(self.cfg,self.state,task,pool),task)
         pool.submit.assert_not_called()
+
+    def late_probe(self, result, cancelled=False, invalid=False):
+        self.after_deadline(None)
+        self.job['art_wait']['last_observed'] = poll.time.time() - 950
+        pool = Mock()
+        future = Future()
+        pool.submit.return_value = future
+        with patch.object(art, 'Bridge') as factory:
+            bridge = factory.return_value
+            bridge._json.return_value = result
+            bridge.cancelled.return_value = cancelled
+            bridge._accept_receipt.return_value = result
+            if invalid:
+                bridge._accept_receipt.side_effect = art.BridgeError('Результат не подтверждён')
+            task = poll._tick_art(self.cfg, self.state, None, pool)
+            try:
+                future.set_result(pool.submit.call_args.args[0]())
+            except Exception as error:
+                future.set_exception(error)
+            next_task = poll._tick_art(self.cfg, self.state, task, pool)
+            bridge.notify.assert_not_called()
+            bridge.pending_short.assert_not_called()
+            bridge.repair.assert_not_called()
+            return bridge, next_task
+
+    def test_late_validated_package(self):
+        bridge, _ = self.late_probe({'commit':'f'*40})
+        bridge._accept_receipt.assert_called_once()
+        self.assertEqual(self.job['status'], 'queued_render')
+        self.assertNotIn('art_retry_paused', self.job)
+        self.assertNotIn('bridge_code', self.job)
+
+    def test_late_missing_or_cancelled(self):
+        for result, cancelled in [(None,False), ({'approved':True}, True)]:
+            bridge, task = self.late_probe(result, cancelled)
+            bridge._accept_receipt.assert_not_called()
+            self.assertGreater(task[2], poll.time.monotonic() + 175)
+            self.assertEqual(self.job['status'], 'await_art')
+            self.assertTrue(self.job['art_retry_paused'])
+
+    def test_late_invalid_and_expiry(self):
+        self.after_deadline(None)
+        self.assertFalse(poll._late_layers(self.job))
+        _, task = self.late_probe({'approved':False}, invalid=True)
+        self.assertIsNone(task)
+        self.assertEqual(self.job['bridge_code'], 'RECEIPT_SCHEMA_INVALID')
+        self.assertFalse(poll._late_layers(self.job))
+        self.assertEqual(self.job['status'], 'await_art')
+
+    def test_stop_and_other_pauses_prevent_late_check(self):
+        self.after_deadline(None)
+        self.job['art_wait']['last_observed'] = poll.time.time() - 950
+        pool = Mock()
+        self.state['control'] = {'stopped': True}
+        poll._tick_art(self.cfg, self.state, None, pool)
+        self.state['control'] = {}
+        self.job['bridge_code'] = 'SAMPLE_RENDER_FAILED'
+        poll._tick_art(self.cfg, self.state, None, pool)
+        pool.submit.assert_not_called()
