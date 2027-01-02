@@ -180,9 +180,26 @@ def persist(message='state'):
         observability.emit('state_persist', since=started)
 
 
+class StatePushBlocked(SystemExit):
+    """A permanent repository rule rejection must stop the coordinator, not dispatch work."""
+
+
+def _stop_state_push(reason, stderr=''):
+    # Never print the rejected credential, raw stderr, or its bypass URL.
+    candidates = ('state.enc', 'state.json', 'usage.json')
+    reported = [name for name in candidates if any(
+        'path: ' + name + ':' in line or line.strip().endswith('path: ' + name)
+        for line in stderr.splitlines())]
+    log('STATE_PUSH_BLOCKED:', reason, 'paths=' + (','.join(reported) or 'not-reported'))
+    _atomic_write_bytes(ROOT / 'work' / 'state-push-blocked', reason.encode('utf-8'))
+    raise StatePushBlocked('GitHub отклонил сохранение состояния; работа остановлена. Проверьте STATE_PUSH_BLOCKED.')
+
+
 def _persist(message):
     if not in_ci():
         return False
+    if (ROOT / 'work' / 'state-push-blocked').exists():
+        raise StatePushBlocked('Сохранение уже заблокировано GitHub; повтор запрещён.')
     for key, value in (('user.name', 'muzalinAI bot'), ('user.email', 'bot@users.noreply.github.com')):
         p = _git('config', key, value)
         if p.returncode:
@@ -208,6 +225,12 @@ def _persist(message):
         add_usage = _git('add', 'usage.json')
         if add_usage.returncode:
             raise RuntimeError('git add usage failed: ' + add_usage.stderr[-700:])
+    staged = _git('diff', '--cached', '--name-only', '-z')
+    if staged.returncode:
+        raise RuntimeError('Не удалось проверить Git index.')
+    if set(staged.stdout.strip('\0').split('\0')) - {'', 'state.enc', 'state.json', 'usage.json'}:
+        _stop_state_push('UNEXPECTED_STAGED_FILE')
+    # state.json can only be removed from the index by the migration above.
     branch = os.environ.get('GITHUB_REF_NAME') or 'main'
     diff = _git('diff', '--cached', '--quiet')
     if diff.returncode == 0:
@@ -233,6 +256,9 @@ def _persist(message):
         push = _git('push', 'origin', 'HEAD:' + branch)
         if push.returncode == 0:
             return True
+        failure = (push.stderr or '') + '\n' + (push.stdout or '')
+        if any(marker in failure.lower() for marker in ('gh013', 'repository rule violations', 'push protection', 'remove secret from commit')):
+            _stop_state_push('REPOSITORY_RULE_REJECTION', failure)
         log('git push retry %d:' % (attempt + 1), push.stderr[-500:])
         time.sleep(1 + attempt)
     raise RuntimeError('Не удалось сохранить состояние в origin после 4 попыток. Проверьте права contents:write и логи Git.')
