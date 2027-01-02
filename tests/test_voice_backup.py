@@ -34,3 +34,30 @@ class VoiceBackup(TestCase):
                 bridge._call.return_value=None
                 with self.assertRaisesRegex(RuntimeError,'expired'):
                     voice_backup.download({'art_bridge_repo':'fixture'},19,root/'absent',common.gh)
+
+    def test_limit_has_explicit_error_and_accepts_exact_boundary(self):
+        bridge=Mock()
+        with patch.object(voice_backup, 'MAX_BYTES', 8), patch.object(voice_backup, 'PART_BYTES', 4):
+            bridge._call.side_effect=[b'1234',b'5678',None]
+            self.assertEqual(voice_backup._read_backup(bridge,1),b'12345678')
+            bridge._call.side_effect=[b'1234',b'5678',b'9']
+            with self.assertRaisesRegex(ValueError,'VOICE_BACKUP_INVALID_SIZE'):
+                voice_backup._read_backup(bridge,1)
+
+    def test_never_replace_existing_voice_or_expose_partial_download(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/'old').write_bytes(b'old voice')
+            gh=Mock()
+            with self.assertRaises(FileExistsError):
+                voice_backup.download({},3,root,gh)
+            gh.assert_not_called()
+            self.assertEqual((root/'old').read_bytes(),b'old voice')
+            def partial(*args,**kwargs):
+                path=Path(args[args.index('-D')+1])
+                path.mkdir()
+                (path/'narration.mp3').write_bytes(b'partial')
+                raise RuntimeError('interrupted')
+            with self.assertRaisesRegex(RuntimeError,'interrupted'):
+                voice_backup.download({},3,root/'new',partial)
+            self.assertFalse((root/'new').exists())

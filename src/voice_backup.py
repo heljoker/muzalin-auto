@@ -25,33 +25,43 @@ def unpack(data, folder, run_id):
         private_worker.restore(folder, run_id)
 
 
+PART_BYTES = 360000
+MAX_BYTES = 64 * 1024**2
+
+
+def _read_backup(bridge, run_id):
+    data = bytearray()
+    for i in range(MAX_BYTES // PART_BYTES + 1):
+        piece = bridge._call(f'/contents/voice/{run_id}/part{i:02}', PART_BYTES, raw=True, missing=True,
+                             ref=f'backup/sealed-voice-{run_id}')
+        if piece is None:
+            break
+        if not piece or len(data) + len(piece) > MAX_BYTES:
+            raise ValueError('VOICE_BACKUP_INVALID_SIZE')
+        data.extend(piece)
+        if len(piece) < PART_BYTES:
+            break
+    return data
+
+
 def download(cfg, run_id, target, gh):
     if type(run_id) is not int or run_id < 1:
         raise ValueError('Invalid voice run')
-    try:
-        gh('run', 'download', str(run_id), '-n', 'worker-output', '-D', str(target), timeout=300)
-    except RuntimeError as original:
-        if not cfg.get('art_bridge_repo'):
-            raise
-        bridge = art_bridge.Bridge(cfg)
-        # Read a bounded number of 360000-byte parts. A missing branch means no backup.
-        data = bytearray()
-        for i in range(96):
-            piece = bridge._call(f'/contents/voice/{run_id}/part{i:02}', 360000, raw=True, missing=True,
-                                 ref=f'backup/sealed-voice-{run_id}')
-            if not piece:
-                if i == 0:
-                    raise original
-                break
-            data.extend(piece)
-            if len(piece) < 360000:
-                break
-        with TemporaryDirectory(dir=target.parent) as tmp:
-            root = Path(tmp)
-            unpack(data, root, run_id)
-            if target.exists():
-                # Never combine an interrupted download with the fallback.
-                import shutil
-                shutil.rmtree(target)
-            root.rename(target)
-        common.log('Voice restored from sealed backup', run_id)
+    if target.exists() or target.is_symlink():
+        raise FileExistsError('Voice download requires a fresh staging directory')
+    # Stage both attempts independently. A failed transfer cannot replace existing audio.
+    with TemporaryDirectory(dir=target.parent) as tmp:
+        source = Path(tmp) / 'actions'
+        try:
+            gh('run', 'download', str(run_id), '-n', 'worker-output', '-D', str(source), timeout=300)
+        except RuntimeError:
+            if not cfg.get('art_bridge_repo'):
+                raise
+            data = _read_backup(art_bridge.Bridge(cfg), run_id)
+            if not data:
+                raise
+            source = Path(tmp) / 'backup'
+            source.mkdir()
+            unpack(data, source, run_id)
+            common.log('Voice restored from sealed backup', run_id)
+        source.rename(target)

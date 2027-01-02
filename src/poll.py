@@ -738,7 +738,7 @@ def _tick_art(cfg, state, task, pool):
     epoch = job.get('art_epoch',0)
     identity = (job['id'], art_bridge.draft_id(job), job.get('voice_artifact_run_id'), ref.get('key'), epoch)
     if job.get('art_retry_paused'):
-        return None
+        return task if pending else None
     if not art_bridge.pointer_ok(ref,*identity[:3]) or not art_bridge.enabled(cfg):
         return task if pending else None
     _art_wait(cfg, state, job, ref)
@@ -2570,6 +2570,7 @@ def main():
             except Exception:
                 log('Worker coordinator error:', traceback.format_exc())
             _refresh_progress(state, cfg)
+            tg.retry_notice_cleanup()
             if not _dispatch and _reload_poll.is_set():
                 log('Обновлён валидатор. Следующий poll проверит исходный ответ без доработки.')
                 break

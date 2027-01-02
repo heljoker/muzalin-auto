@@ -10,6 +10,13 @@ from common import BTN_LONG, BTN_SHORT, BTN_STOP, BTN_RESTART, env, log
 
 _session = requests.Session()
 _update_session = requests.Session()
+_deferred_deletes = {}
+
+
+class RateLimited(RuntimeError):
+    def __init__(self, method, seconds):
+        super().__init__('Telegram %s: HTTP 429' % method)
+        self.seconds = seconds
 
 def _url(method):
     return 'https://api.telegram.org/bot' + env('TELEGRAM_BOT_TOKEN') + '/' + method
@@ -37,13 +44,12 @@ def _post(method, timeout, data=None, files=None, tries=3):
                 if 'message to edit not found' in reason or "message can't be edited" in reason:
                     raise MissingMessage('Telegram status unavailable')
             if r.status_code == 429:
-                if method in ('answerCallbackQuery', 'deleteMessage', 'editMessageText'):
-                    break
-                # Лимит общий для бота. Выдерживаем паузу даже перед следующей командой.
                 try:
                     delay = int((body.get('parameters') or {}).get('retry_after', 5))
                 except (TypeError, ValueError):
                     delay = 5
+                if method in ('answerCallbackQuery', 'deleteMessage', 'editMessageText'):
+                    raise RateLimited(method, max(1, delay + 1))
                 time.sleep(min(max(1, delay + 1), 60))
                 continue
             if r.status_code < 500:
@@ -116,10 +122,23 @@ def send_menu(text):
     return call('sendMessage', chat_id=env('TELEGRAM_CHAT_ID'), text=text, reply_markup=json.dumps(kb))
 
 
-def delete_notice(message_id):
+def delete_notice(message_id, *, retry=True):
     # Cleanup is best effort. Telegram can refuse expired messages.
     try:
         _post('deleteMessage', 4, data={'chat_id': env('TELEGRAM_CHAT_ID'),
                                          'message_id': message_id}, tries=1)
+    except RateLimited as exc:
+        if retry and len(_deferred_deletes) < 32:
+            _deferred_deletes[(env('TELEGRAM_CHAT_ID'), message_id)] = time.monotonic() + exc.seconds
     except Exception as exc:
         log('Пропуск очистки Telegram', type(exc).__name__)
+
+
+def retry_notice_cleanup():
+    # One due action per coordinator pass, without sleeping or guessing message IDs.
+    for key, due in list(_deferred_deletes.items()):
+        if time.monotonic() >= due:
+            del _deferred_deletes[key]
+            if key[0] == env('TELEGRAM_CHAT_ID'):
+                delete_notice(key[1], retry=False)
+            break

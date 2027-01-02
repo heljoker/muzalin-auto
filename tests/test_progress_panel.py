@@ -126,3 +126,32 @@ class ProgressPanel(TestCase):
         self.assertTrue(panel.clear_prompt(self.state,self.client,'42'))
         self.assertFalse(panel.clear_prompt(self.state,self.client,'42'))
         self.client.delete_notice.assert_called_once_with(17)
+
+    def test_received_keyboard_is_tracked_but_never_deleted(self):
+        self.client.send.side_effect=[dict(notice(3),reply_markup={'inline_keyboard': [[]]})]
+        self.update('first')
+        self.update('first')
+        self.client.send.assert_called_once()
+        self.update('')
+        self.client.delete_notice.assert_not_called()
+
+    def test_rate_limit_deferred_once_without_sleep_or_wrong_chat(self):
+        response = Mock(status_code=429)
+        response.json.return_value = {'parameters': {'retry_after': 10}}
+        with patch.object(tg,'_deferred_deletes',{}), patch.object(tg,'env',return_value='42') as env, \
+                patch.object(tg._session,'post',return_value=response) as post, \
+                patch.object(tg.time,'monotonic',return_value=1) as now, patch.object(tg.time,'sleep') as sleep:
+            tg.delete_notice(30)
+            tg.retry_notice_cleanup()
+            post.assert_called_once()
+            now.return_value=12
+            tg.retry_notice_cleanup()
+            now.return_value=30
+            tg.retry_notice_cleanup()
+            self.assertEqual(post.call_count,2)
+            tg.delete_notice(31)
+            env.return_value='43'
+            now.return_value=45
+            tg.retry_notice_cleanup()
+            self.assertEqual(post.call_count,3)
+            sleep.assert_not_called()
