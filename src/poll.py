@@ -506,6 +506,16 @@ def _bridge_code(error):
     return 'INVALID_RESPONSE' if isinstance(error, (ValueError,TypeError,KeyError)) else 'BRIDGE_ERROR'
 
 
+def _late_layers(job):
+    ref = job.get('art_request') or {}
+    info = job.get('art_wait') or {}
+    return (job.get('art_retry_paused') and job.get('bridge_code') == 'ART_WAIT_TIMEOUT'
+            and job.get('status') == 'await_art' and not job.get('art_epoch')
+            and not ref.get('motion_review') and ref.get('motion_version') == 6
+            and info.get('key') == ref.get('key') and info.get('reconciled')
+            and 0 <= time.time() - info.get('last_observed', 0) < 6 * 3600)
+
+
 def _studio_status(job):
     if not job:
         return ''
@@ -513,7 +523,8 @@ def _studio_status(job):
     if stage == 'await_editor':
         label = 'ожидаю редакцию и подтверждение источников'
     elif stage == 'await_art':
-        label = ('проверка приостановлена' if job.get('art_retry_paused') else 'ожидаю режиссуру, ImageGen ещё не запущен'
+        label = ('нет ответа от студии · проверяю готовый пакет каждые 3 мин' if _late_layers(job)
+                 else 'проверка приостановлена' if job.get('art_retry_paused') else 'ожидаю режиссуру, ImageGen ещё не запущен'
                  if (job.get('art_request') or {}).get('motion_review') else 'ожидаю каталог и независимую проверку')
     elif stage == 'queued_render':
         label = 'резервная сборка' if job.get('visual_recovery') else 'манифест проверен, файлы и рендер в очереди'
@@ -737,11 +748,13 @@ def _tick_art(cfg, state, task, pool):
         return task if pending else None
     epoch = job.get('art_epoch',0)
     identity = (job['id'], art_bridge.draft_id(job), job.get('voice_artifact_run_id'), ref.get('key'), epoch)
-    if job.get('art_retry_paused'):
+    late = _late_layers(job)
+    if job.get('art_retry_paused') and not late:
         return task if pending else None
     if not art_bridge.pointer_ok(ref,*identity[:3]) or not art_bridge.enabled(cfg):
         return task if pending else None
-    _art_wait(cfg, state, job, ref)
+    if not late:
+        _art_wait(cfg, state, job, ref)
     if pending:
         return task
     if task and task[0] == identity:
@@ -765,6 +778,15 @@ def _tick_art(cfg, state, task, pool):
                 if _reload_poll.is_set():
                     return None
                 code = _bridge_code(error)
+                if late:
+                    if code.startswith('BRIDGE_'):
+                        return identity, None, time.monotonic() + 180
+                    job.update(bridge_code=code)
+                    save_state(state)
+                    common.persist('art: late validation paused')
+                    _recovery_notice(state, job, 'Поздний пакет не прошёл проверку — ' + code +
+                                     '. После исправления нажмите «Рестарт».')
+                    return None
                 if (isinstance(error, art_bridge.DuplicateBaseError)
                         and error.repair_ref and error.repair_receipt and job.get('kind') == 'short'):
                     before = dict(job)
@@ -811,13 +833,19 @@ def _tick_art(cfg, state, task, pool):
                     delay = 180
                 return identity, None, time.monotonic() + delay
             info = job['art_wait']
+            if late and (updated != ref or not receipt):
+                return identity, None, time.monotonic() + 180
             # Consume a late result before applying the deadline. Restart opens a fresh window.
             if (not receipt and updated == ref and info.get('reconciled')
                     and time.time() - info.get('last_observed', info['started']) >= 15 * 60):
                 job.update(art_retry_paused=True, bridge_code='ART_WAIT_TIMEOUT')
                 save_state(state)
                 common.persist('art: paused after unanswered delivery')
-                _recovery_notice(state, job, 'Графика не получена. Пауза. «Рестарт» проверит тот же заказ.')
+                message = ('Нет готового пакета графики. Проверьте, включено ли производство по событиям GitHub. '
+                           'Ещё до 6 часов после повторного запроса проверяю ответ каждые 3 минуты. '
+                           'Повторно генерацию не запускаю.' if _late_layers(job) else
+                           'Графика не получена. Пауза. «Рестарт» проверит тот же заказ.')
+                _recovery_notice(state, job, message)
                 return None
             before = dict(job)
             job.pop('art_transient_attempts', None)
@@ -844,6 +872,7 @@ def _tick_art(cfg, state, task, pool):
                         common.persist('art: waiting for corrected revision')
                         tg.send('Нужен исправленный пакет иллюстраций на новой ревизии. Озвучка сохранена.')
                     return identity, None, time.monotonic() + 180
+                job.pop('art_retry_paused', None)
                 job.update(art_receipt=receipt,status='queued_render')
                 job.pop('art_wait', None)
             if updated != ref or epoch or receipt or 'art_retry_after' in before:
@@ -862,6 +891,13 @@ def _tick_art(cfg, state, task, pool):
 
     def check():
         bridge = art_bridge.Bridge(cfg)
+        if late:
+            # Read only. No sample dispatch, repair, replay or replan during a timeout.
+            result = bridge._json(bridge._path(snapshot['key'], 'receipt.json'),
+                                  limit=art_bridge.CONTROL_BYTES, raw=True, missing=True)
+            if result is None or bridge.cancelled(snapshot):
+                return snapshot, None
+            return snapshot, bridge._accept_receipt(snapshot, result)
         try:
             if saved_job.get('kind') == 'short' and not epoch:
                 updated, receipt = bridge.pending_short(snapshot, saved_job)
