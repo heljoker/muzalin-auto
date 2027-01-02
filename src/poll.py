@@ -780,6 +780,14 @@ def _tick_art(cfg, state, task, pool):
                 code = _bridge_code(error)
                 if late:
                     if code.startswith('BRIDGE_'):
+                        if job['art_wait'].get('last_check_error') != code:
+                            job['art_wait']['last_check_error'] = code
+                            save_state(state)
+                            common.persist('art: late verification deferred ' + code)
+                            detail = ('Для проверки клипов недоступны FFmpeg или FFprobe.'
+                                      if code == 'BRIDGE_VALIDATOR_UNAVAILABLE'
+                                      else 'Не удалось прочитать или проверить ответ студии.')
+                            tg.send(detail + ' Код ' + code + '. Повторю проверку через 3 минуты.')
                         return identity, None, time.monotonic() + 180
                     job.update(bridge_code=code)
                     save_state(state)
