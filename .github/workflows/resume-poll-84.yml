@@ -1,0 +1,29 @@
+name: Resume poll after verified release 84
+on:
+  push:
+    branches: ['codex/resume-poll-84-once']
+    paths: ['.github/workflows/resume-poll-84.yml']
+permissions:
+  actions: write
+  contents: read
+jobs:
+  resume:
+    if: github.repository == 'heljoker/muzalin-auto' && github.run_attempt == 1 && github.event.before == 'a87dc568f6e4dd4d0cef3d9a387798a7912c2485'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify release and start main once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/commits/main" --jq .sha)" = 'a87dc568f6e4dd4d0cef3d9a387798a7912c2485'
+          test "$(gh api "$repo/actions/runs/53282776345" --jq '[.head_sha,.head_branch,.name,.conclusion]|join(" ")')" = 'a87dc568f6e4dd4d0cef3d9a387798a7912c2485 main check success'
+          wf="$repo/actions/workflows/poll.yml"
+          test "$(gh api "$wf" --jq .state)" = disabled_manually
+          gh api -X PUT "$wf/enable"
+          test "$(gh api "$wf" --jq .state)" = active
+          if test "$(gh api "$wf/runs?per_page=5" --jq '[.workflow_runs[]|select(.status != "completed")]|length')" = 0; then
+            gh api -X POST "$wf/dispatches" -f ref=main
+          fi
