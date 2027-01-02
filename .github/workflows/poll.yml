@@ -37,6 +37,21 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Проверить инструменты GitHub CLI
         run: gh --version
+      - name: Prepare media validators for Telegram coordinator
+        timeout-minutes: 6
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            echo "Installing missing media validators"
+            install=(sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends ffmpeg)
+            if ! timeout 120 "${install[@]}"; then
+              timeout 60 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update
+              timeout 150 "${install[@]}"
+            fi
+          fi
+          ffmpeg -version
+          ffprobe -version
       - name: Telegram coordinator
         id: loop
         env:

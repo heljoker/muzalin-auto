@@ -229,3 +229,17 @@ class Recovery(TestCase):
         self.job['bridge_code'] = 'SAMPLE_RENDER_FAILED'
         poll._tick_art(self.cfg, self.state, None, pool)
         pool.submit.assert_not_called()
+
+    def test_missing_late_validator_warns_once_and_never_approves(self):
+        self.after_deadline(None)
+        self.job['art_wait']['last_observed'] = poll.time.time() - 950
+        poll.tg.send.reset_mock()
+        for _ in range(2):
+            future = Future()
+            future.set_exception(art.BridgeError('BRIDGE_VALIDATOR_UNAVAILABLE'))
+            task = poll._tick_art(self.cfg, self.state, (self.identity, future, 0), Mock())
+            self.assertGreater(task[2], poll.time.monotonic() + 175)
+        poll.tg.send.assert_called_once()
+        self.assertIn('FFmpeg', poll.tg.send.call_args.args[0])
+        self.assertEqual(self.job['status'], 'await_art')
+        self.assertNotIn('art_receipt', self.job)
