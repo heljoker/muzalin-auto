@@ -9,7 +9,7 @@ import art_bridge as art
 import common
 import subprocess
 import cinetic_review
-from remotion_preview import preview, select
+from remotion_preview import preview, validate_sample_catalog
 
 
 def pending(bridge, ref):
@@ -48,9 +48,7 @@ def render_sample(bridge,key,commit,folder):
     def read(name,limit):
         return bridge._call(bridge._path(key,'sample/'+name),limit,raw=True,ref=commit)
     catalog = json.loads(read('clips.json',art.CONTROL_BYTES))
-    shots = select(request['beats'])
-    if sorted(row['shot'] for row in catalog['clips'])!=shots:
-        raise ValueError('SAMPLE_SHOTS_INVALID')
+    shots = validate_sample_catalog(request, catalog)
     (folder/'clips.json').write_bytes(art.canonical(catalog))
     total = 0
     for row in catalog['clips']:
