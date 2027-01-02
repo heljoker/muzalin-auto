@@ -4,6 +4,7 @@ import time
 
 import requests
 import observability
+from progress_panel import MissingMessage
 
 from common import BTN_LONG, BTN_SHORT, BTN_STOP, BTN_RESTART, env, log
 
@@ -29,8 +30,14 @@ def _post(method, timeout, data=None, files=None, tries=3):
                 observability.telegram_response(method)
                 return body['result']
             last = 'HTTP %d' % r.status_code
+            if method == 'editMessageText' and r.status_code == 400:
+                reason = str(body.get('description', '')).lower()
+                if 'message is not modified' in reason:
+                    return True
+                if 'message to edit not found' in reason or "message can't be edited" in reason:
+                    raise MissingMessage('Telegram status unavailable')
             if r.status_code == 429:
-                if method == 'answerCallbackQuery':
+                if method in ('answerCallbackQuery', 'deleteMessage', 'editMessageText'):
                     break
                 # Лимит общий для бота. Выдерживаем паузу даже перед следующей командой.
                 try:
@@ -47,6 +54,8 @@ def _post(method, timeout, data=None, files=None, tries=3):
     raise RuntimeError('Telegram %s не отвечает: %s' % (method, last))
 
 def call(method, **params):
+    if method == 'editMessageText':
+        return _post(method, 5, data=params, tries=1)
     return _post(method, 60, data=params)
 
 def _markup(buttons):
@@ -105,3 +114,12 @@ def send_menu(text):
                      [{'text': BTN_STOP}, {'text': BTN_RESTART}]],
           'resize_keyboard': True, 'is_persistent': True, 'input_field_placeholder': 'Выберите действие'}
     return call('sendMessage', chat_id=env('TELEGRAM_CHAT_ID'), text=text, reply_markup=json.dumps(kb))
+
+
+def delete_notice(message_id):
+    # Cleanup is best effort. Telegram can refuse expired messages.
+    try:
+        _post('deleteMessage', 4, data={'chat_id': env('TELEGRAM_CHAT_ID'),
+                                         'message_id': message_id}, tries=1)
+    except Exception as exc:
+        log('Пропуск очистки Telegram', type(exc).__name__)

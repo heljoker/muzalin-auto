@@ -21,6 +21,7 @@ import send_topics
 from topic_task import TopicTask
 from shot_beats import recent_assets
 import tg
+import progress_panel
 import requests
 import yt
 import final_archive
@@ -79,6 +80,9 @@ def _send_script(job):
     path.write_text(manual or _script_text(job), encoding='utf-8')
     buttons = [[{'text': 'Согласовано', 'callback_data': 'approve_script:' + job['id'] + ':' + str(job.get('script_revision', 1))}],
                [{'text': 'Редакция', 'callback_data': 'edit_script:' + job['id'] + ':' + str(job.get('script_revision', 1))}]]
+    if not manual and job.get('kind') == 'short':
+        buttons.append([{'text': 'Согласовать · резервная графика без ImageGen',
+                         'callback_data': 'approve_basic:' + job['id'] + ':' + str(job.get('script_revision', 1))}])
     try:
         if manual:
             tg.send_document(path, 'Последний черновик для ручной проверки')
@@ -107,18 +111,33 @@ def _clear_inline_buttons(cb):
     except Exception as e:
         log('Не удалось убрать временные кнопки:', repr(e))
 
-def _progress(job, text):
-    # Delivery failures must never turn a confirmed dispatch into a retry.
+def _progress(state, text, **options):
     try:
-        if job.get('progress_message_id'):
-            tg.call('editMessageText', chat_id=env('TELEGRAM_CHAT_ID'),
-                    message_id=job['progress_message_id'], text=text)
-        else:
-            result = tg.send(text)
-            if isinstance(result, dict) and result.get('message_id'):
-                job['progress_message_id'] = result['message_id']
+        return progress_panel.update(state, text, tg, str(env('TELEGRAM_CHAT_ID')), log, **options)
     except Exception as exc:
         log('Ошибка уведомления о прогрессе', type(exc).__name__)
+        return False
+
+
+def _refresh_progress(state, cfg, *, requested=False):
+    job = state.get('current') or {}
+    active = bool(job or state.get('topic_request') or state.get('proposal') or state.get('worker'))
+    previous = state.get('bot_status') or {}
+    if not active and not requested and not previous.get('active') and not state.get('recovery_prompt'):
+        return
+    try:
+        text = (progress_panel.describe(state, _studio_status(job), send_topics.schedule_status(cfg, state) if isinstance(cfg, dict) else '',
+                                        dispatch=bool(_dispatch)) if active or requested else '')
+        changed = _progress(state, text, replace=requested)
+        if progress_panel.clear_prompt(state, tg, str(env('TELEGRAM_CHAT_ID'))):
+            changed = True
+        if active and state.get('bot_status'):
+            state['bot_status']['active'] = True
+        if changed and not requested:  # /status is saved with the Telegram cursor.
+            save_state(state)
+            common.persist('telegram: status panel')
+    except Exception as exc:
+        log('Ошибка панели статуса', type(exc).__name__)
 
 
 # One process-local slot. The persisted worker_* job without a run ID is
@@ -210,12 +229,6 @@ def _tick_dispatch(state):
         return
     save_state(state)
     common.persist('job: worker dispatched')
-    stage_message = {'draft': 'Готовлю сценарий', 'voice': 'Сценарий утверждён. Начинаю отдельный этап озвучки',
-                     'render': 'Озвучка готова. Начинаю подбор видеоматериалов и сборку'}[mode]
-    if job.get('mix_run') and mode == 'render':
-        stage_message = 'Передаю проверенное видео приватно' if job.get('approve_mix') else 'Обновляю звук'
-    _progress(job, stage_message + '. Задание №' + job['id'] + '.')
-    save_state(state)
 
 
 def _resume_current(state):
@@ -342,7 +355,9 @@ def _mix_panel(job, path):
     if track or job.get('voice_only'):
         rows.append([button('Права проверены · загрузить приватно', 'accept_mix')])
     coverage = job.get('visual_coverage')
-    if coverage:
+    if coverage and job.get('visual_recovery'):
+        caption += NL + 'Анимированный фон с субтитрами, без внешних клипов.'
+    elif coverage:
         caption += NL + ('Видеоряд: клипы %.1f%%, схемы и типографика %.1f%%, без подходящего кадра %.2f с.'
                          % (coverage['media_percent'], coverage['graphic_percent'], coverage['gap_seconds']))
         if 'physical_percent' in coverage:
@@ -358,6 +373,8 @@ def _mix_panel(job, path):
                              % (coverage['anime_percent'], coverage['reveal_seconds']))
     if job.get('art_receipt') and job.get('assets'):
         caption += NL + f"Таймкоды — /shot. Замена — /shot N, номер плана от 1 до {len(job['assets'])}."
+    if job.get('visual_recovery'):
+        caption = 'Резервная сборка · программная графика без ImageGen.' + NL + caption
     tg.send_video(path, caption, rows)
 
 
@@ -480,6 +497,7 @@ def _bridge_code(error):
         ('INDEPENDENT_REVIEW_REQUIRED','INDEPENDENT_REVIEW_REQUIRED'),
         ('SIGNAL_CONFLICT','SIGNAL_CONFLICT'),
         ('REPAIR_LIMIT','REPAIR_LIMIT'),
+        ('SAMPLE_RENDER_FAILED','SAMPLE_RENDER_FAILED'),
         ('SAMPLE_VERSION_INVALID','SAMPLE_VERSION_INVALID'),
         ('HTTP ', 'BRIDGE_HTTP'),
         ('временно недоступен','BRIDGE_UNAVAILABLE')):
@@ -495,10 +513,10 @@ def _studio_status(job):
     if stage == 'await_editor':
         label = 'ожидаю редакцию и подтверждение источников'
     elif stage == 'await_art':
-        label = ('ожидаю режиссуру, ImageGen ещё не запущен'
+        label = ('проверка приостановлена' if job.get('art_retry_paused') else 'ожидаю режиссуру, ImageGen ещё не запущен'
                  if (job.get('art_request') or {}).get('motion_review') else 'ожидаю каталог и независимую проверку')
     elif stage == 'queued_render':
-        label = 'манифест проверен, файлы и рендер в очереди'
+        label = 'резервная сборка' if job.get('visual_recovery') else 'манифест проверен, файлы и рендер в очереди'
     else:
         return ''
     code = job.get('bridge_code')
@@ -511,6 +529,7 @@ def _studio_status(job):
 
 
 def _queue_editor(job):
+    job.pop('visual_recovery', None)
     job.pop('editor_receipt', None)
     job.pop('editor_warning', None)
     job.pop('editor_warning_rev', None)
@@ -613,6 +632,61 @@ def _check_art_validator():
         raise art_bridge.BridgeError('VALIDATOR_UPDATED')
 
 
+def _recovery_buttons(job):
+    ref = job.get('art_request') or {}
+    if job.get('kind') != 'short' or not ref.get('key'):
+        return None
+    return [[{'text': 'Собрать без ImageGen · резервная графика',
+              'callback_data': 'recover:' + job['id'] + ':' + ref['key'][:16]}]]
+
+
+def _recovery_notice(state, job, text):
+    buttons = _recovery_buttons(job)
+    result = tg.send(text, buttons)
+    if buttons and isinstance(result, dict):
+        chat = str(env('TELEGRAM_CHAT_ID'))
+        progress_panel.clear_prompt(state, tg, chat, replaced=True)
+        progress_panel.remember_prompt(state, result, chat, job)
+        save_state(state)
+        common.persist('telegram: recovery prompt')
+
+
+def _recover_visuals(cfg, state, job, parts):
+    """Reuse approved narration. A previous order, mix or publication cannot be resumed here."""
+    ref = job.get('art_request') or {}
+    voice = job.get('voice_artifact_run_id')
+    control = state.get('control', {})
+    if (job.get('kind') != 'short' or job.get('status') != 'await_art'
+            or _dispatch or state.get('worker') or any(control.get(k) for k in
+                ('stopped', 'stop_pending', 'dispatch_uncertain'))
+            or any(job.get(k) for k in ('mix_run', 'approve_mix', 'video_id', 'art_receipt', 'manual_script'))
+            or not voice or not job.get('draft')
+            or not art_bridge.pointer_ok(ref, job['id'], art_bridge.draft_id(job), voice)
+            or parts != [ref['key'][:16]] or (smart.enabled(cfg) and not smart.reviewed(job))):
+        tg.send('Резервная сборка недоступна для этой версии. Проверьте /status.')
+        return
+    before = dict(job)
+    cancellations = dict(state.get('art_cancellations', {}))
+    marker = art_bridge.cancellation(job['id'], ref['draft_id'])
+    state.setdefault('art_cancellations', {})[art_bridge.digest(marker)] = marker
+    for field in ('art_request', 'art_receipt', 'art_wait', 'art_epoch', 'art_recheck',
+                  'art_retry_paused', 'art_retry_after', 'art_transient_attempts', 'bridge_code',
+                  'picture_run', 'repair_shots', 'art_replan_v6', 'art_wait_warning'):
+        job.pop(field, None)
+    job.update(status='queued_render', visual_recovery=True)
+    try:
+        save_state(state)
+        if common.persist('art: switch to recovery with approved voice') is False:
+            raise RuntimeError('Не удалось сохранить выбор резервной сборки')
+    except Exception:
+        job.clear()
+        job.update(before)
+        state['art_cancellations'] = cancellations
+        save_state(state)
+        raise
+    tg.send('Соберу превью с программной графикой и прежней озвучкой. Загрузку нужно согласовать отдельно.')
+
+
 def _art_wait(cfg, state, job, ref):
     tag = ref['key']
     info = job.get('art_wait')
@@ -621,6 +695,10 @@ def _art_wait(cfg, state, job, ref):
         save_state(state)
         common.persist('art: external wait started')
         return
+    if (info.get('reconciled') and not info.get('revision_checked') and ref.get('motion_version',0) >= 5
+            and not ref.get('motion_review')):
+        # Pre-upgrade poll attempted a null revision even after a completed sample.
+        info.pop('reconciled')
     elapsed = time.time() - info['started']
     warning, escalation = cfg.get('art_warning_minutes'), cfg.get('art_escalation_minutes')
     soft = (warning if type(warning) is int and 1 <= warning <= 1440 else 30) * 60
@@ -634,10 +712,8 @@ def _art_wait(cfg, state, job, ref):
             or (info.get('warning_retry_after') or 0) > time.time()):
         return
     try:
-        tg.send('Ответ исполнителя графики ещё не получен. Озвучка сохранена. '
-                + ('Проверьте существующий заказ и вручную подтвердите его выполнение в приватном контуре. '
-                   'Второй заказ создавать не нужно.' if stage == 'escalated'
-                   else 'Для продолжения исполнитель должен принять существующий заказ.'))
+        _recovery_notice(state, job, 'Озвучка готова. ' + ('Проверяю доставку задания повторно.'
+                if stage == 'escalated' else 'Ещё жду графику. Можно продолжить ожидание.'))
     except Exception as error:
         info['warning_retry_after'] = time.time() + 60
         save_state(state)
@@ -661,13 +737,13 @@ def _tick_art(cfg, state, task, pool):
         return task if pending else None
     epoch = job.get('art_epoch',0)
     identity = (job['id'], art_bridge.draft_id(job), job.get('voice_artifact_run_id'), ref.get('key'), epoch)
+    if job.get('art_retry_paused'):
+        return None
     if not art_bridge.pointer_ok(ref,*identity[:3]) or not art_bridge.enabled(cfg):
         return task if pending else None
     _art_wait(cfg, state, job, ref)
     if pending:
         return task
-    if job.get('art_retry_paused'):
-        return None
     if task and task[0] == identity:
         if task[1] is None:
             if time.monotonic() < task[2]:
@@ -679,7 +755,7 @@ def _tick_art(cfg, state, task, pool):
                 observability.emit('art_check_complete', since=task[2] or None, key=ref['key'],
                                    reason='RECEIPT' if receipt else 'WAITING')
                 if len(result) > 2:
-                    job['art_wait'].update(reconciled=True, last_observed=time.time(),
+                    job['art_wait'].update(reconciled=True, revision_checked=True, last_observed=time.time(),
                                            delivery='resent' if result[2] else 'reconciled')
                     save_state(state)
                     common.persist('art: delivery reconciled')
@@ -699,15 +775,20 @@ def _tick_art(cfg, state, task, pool):
                     job.clear()
                     job.update(before)
                     code = 'ART_REPLACEMENT_LIMIT'
+                if code in ('SAMPLE_RENDER_FAILED', 'REPAIR_LIMIT', 'ART_REPLACEMENT_LIMIT') or (
+                        job['art_wait'].get('reconcile_due') and not code.startswith('BRIDGE_')):
+                    job.update(bridge_code=code, art_retry_paused=True)
+                    save_state(state)
+                    common.persist('art: validation paused')
+                    _recovery_notice(state, job, 'Проверка графики приостановлена — ' + code +
+                                     '. После исправления нажмите «Рестарт» для перепроверки.')
+                    return None
                 if job.get('bridge_code') != code:
                     job.update(bridge_code=code, art_wait_warning=True)
                     job['art_wait']['last_observed'] = time.time()
                     save_state(state)
                     common.persist('art: pending verification ' + code)
-                    guidance = {
-                        'REPAIR_LIMIT': 'Два отклонения версий исчерпаны. Нужна ручная проверка пакета.',
-                        'ART_REPLACEMENT_LIMIT': 'Достигнут лимит точечных замен. Проверьте активный заказ.',
-                    }.get(code, 'Повторно проверю ответ без перезапуска генерации.')
+                    guidance = 'Повторно проверю ответ без перезапуска генерации.'
                     tg.send('Проверка иллюстраций — ' + code + '. Озвучка сохранена. ' + guidance)
                     log('Art bridge pending', code)
                 if code.startswith('BRIDGE_'):
@@ -729,6 +810,15 @@ def _tick_art(cfg, state, task, pool):
                 else:
                     delay = 180
                 return identity, None, time.monotonic() + delay
+            info = job['art_wait']
+            # Consume a late result before applying the deadline. Restart opens a fresh window.
+            if (not receipt and updated == ref and info.get('reconciled')
+                    and time.time() - info.get('last_observed', info['started']) >= 15 * 60):
+                job.update(art_retry_paused=True, bridge_code='ART_WAIT_TIMEOUT')
+                save_state(state)
+                common.persist('art: paused after unanswered delivery')
+                _recovery_notice(state, job, 'Графика не получена. Пауза. «Рестарт» проверит тот же заказ.')
+                return None
             before = dict(job)
             job.pop('art_transient_attempts', None)
             job.pop('art_retry_after', None)
@@ -743,6 +833,12 @@ def _tick_art(cfg, state, task, pool):
                 if (art_bridge.digest(receipt) == recovered.get('receipt')
                         and recovered.get('reason') not in ('BRIDGE_HTTP', 'BRIDGE_UNAVAILABLE')):
                     job.update(bridge_code='AWAIT_REPAIRED_RECEIPT', art_wait_warning=True)
+                    if info.get('reconcile_due'):
+                        job['art_retry_paused'] = True
+                        save_state(state)
+                        common.persist('art: unchanged rejected receipt paused')
+                        _recovery_notice(state, job, 'Пакет не исправлен. Проверка приостановлена до «Рестарт».')
+                        return None
                     if before.get('bridge_code') != job['bridge_code']:
                         save_state(state)
                         common.persist('art: waiting for corrected revision')
@@ -756,11 +852,6 @@ def _tick_art(cfg, state, task, pool):
                     job.clear()
                     job.update(before)
                     save_state(state)
-                elif receipt:
-                    tg.send('Ответ получен. Проверка файлов и сборка в очереди.')
-                elif updated != ref and not epoch:
-                    tg.send('Озвучка сохранена. ' + ('План требует доработки движения. ImageGen не запущен.'
-                            if updated.get('motion_review') else 'План движения обновлён. Жду иллюстрации.'))
             return (identity[0],identity[1],identity[2],job['art_request']['key'],
                     job.get('art_epoch',0)), None, time.monotonic() + (0 if updated != ref else 60)
 
@@ -790,9 +881,14 @@ def _tick_art(cfg, state, task, pool):
             info = saved_job.get('art_wait') or {}
             if (receipt is None and info.get('reconcile_due') and not info.get('reconciled')
                     and not epoch and updated == snapshot
-                    and cfg.get('studio_event_branch') and not bridge.cancelled(snapshot)):
-                sent = bridge.notify('motion' if snapshot.get('motion_review') else 'layers',
-                                     snapshot['key'], retry_from={None}, replay=True)
+                    and not bridge.cancelled(snapshot)):
+                if not cfg.get('studio_event_branch'):
+                    return updated, receipt, False
+                if snapshot.get('motion_version', 0) >= 5 and not snapshot.get('motion_review'):
+                    sent = bridge.replay_layers(snapshot)
+                else:
+                    sent = bridge.notify('motion' if snapshot.get('motion_review') else 'layers',
+                                         snapshot['key'], retry_from={None}, replay=True)
                 return updated, receipt, sent
             return updated, receipt
         except (art_bridge.BridgeError, ValueError, TypeError, KeyError) as error:
@@ -1044,12 +1140,9 @@ def _worker_finished(state, status_result=None):
                 save_state(state)
                 common.persist('script: awaiting ChatGPT')
                 shutil.rmtree(folder, ignore_errors=True)
-                tg.send('ChatGPT проверит факты и смысл перед согласованием. Если текст отсутствует, подготовит сценарий с нуля.')
                 return
             save_state(state)
             common.persist('script: generated')
-            _progress(job, 'Черновик требует редакции.' if job.get('manual_script')
-                      else 'Сценарий готов. Жду согласования.')
             _send_script(job)
             shutil.rmtree(folder, ignore_errors=True)
         elif mode == 'voice':
@@ -1062,7 +1155,9 @@ def _worker_finished(state, status_result=None):
             job.pop('picture_run', None)
             job['voice_seconds'] = (result.get('audio') or {}).get('audio_seconds')
             request = result.get('art_request')
-            if art_bridge.enabled(load_config()) or request is not None:
+            if job.get('visual_recovery') is True and job.get('kind') == 'short' and request is None:
+                job['status'] = 'queued_render'
+            elif art_bridge.enabled(load_config()) or request is not None:
                 if not art_bridge.pointer_ok(request,job['id'],art_bridge.draft_id(job),int(worker['run_id'])):
                     raise art_bridge.BridgeError('Запрос иллюстраций отсутствует либо относится к другой озвучке')
                 job['art_request'] = request
@@ -1075,11 +1170,7 @@ def _worker_finished(state, status_result=None):
             save_state(state)
             committed = common.persist('voice: generated')
             shutil.rmtree(folder, ignore_errors=True)
-            if job['status'] == 'await_art':
-                tg.send('Озвучка сохранена. План ожидает проверки режиссуры. ImageGen ещё не запущен.'
-                        if request.get('motion_review') else
-                        'Озвучка готова. Жду иллюстрации ImageGen для утверждённого сценария.')
-            elif committed is not False:
+            if job['status'] != 'await_art' and committed is not False:
                 _start_worker(state, job, 'render')
         else:
             meta = result['meta']
@@ -1094,7 +1185,6 @@ def _worker_finished(state, status_result=None):
                 state['worker'] = None
                 save_state(state)
                 common.persist('mix: preview ready')
-                _progress(job, 'Превью готово. Выберите звук и проверьте права.')
                 try:
                     _mix_panel(job, folder / 'preview.mp4')
                 except Exception:
@@ -1116,7 +1206,6 @@ def _worker_finished(state, status_result=None):
                 job.pop('archive_pending')
                 save_state(state)
                 common.persist('video: master archived')
-            _progress(job, 'Приватная версия готова. Жду решения.')
             preview = folder / 'preview.mp4'
             if not preview.exists():
                 raise RuntimeError('В artifact отсутствует preview.mp4')
@@ -1463,7 +1552,10 @@ def on_callback(cb, cfg, state):
     if not job or job.get('id') != ref:
         tg.send('Эта кнопка устарела: активная задача уже изменилась.')
         return
-    if act in ('approve_script', 'edit_script') and parts[2:] != [str(job.get('script_revision', 1))]:
+    if act == 'recover':
+        _recover_visuals(cfg, state, job, parts[2:])
+        return
+    if act in ('approve_script', 'approve_basic', 'edit_script') and parts[2:] != [str(job.get('script_revision', 1))]:
         tg.send('Кнопка относится к старой версии. Запросите актуальную через /script.')
         return
     if act in ('quieter', 'louder', 'replace_music', 'no_music', 'accept_mix'):
@@ -1527,7 +1619,9 @@ def on_callback(cb, cfg, state):
             tg.send('Сначала отправьте текст редакции.')
             return
         _accept_edit(text, cfg, state, job)
-    elif act == 'approve_script' and job.get('status') == 'await_script_approval':
+    elif act in ('approve_script', 'approve_basic') and job.get('status') == 'await_script_approval':
+        if act == 'approve_basic' and job.get('kind') != 'short':
+            return
         if job.get('manual_script'):
             tg.send('Сначала исправьте черновик через «Редакция» и пройдите проверку сценария.')
             return
@@ -1542,6 +1636,10 @@ def on_callback(cb, cfg, state):
             tg.send('Сначала отредактируйте сценарий, чтобы исправить время второго хука.')
             return
         job.pop('hook_edit_revision', None)
+        if act == 'approve_basic':
+            job['visual_recovery'] = True
+        else:
+            job.pop('visual_recovery', None)
         _clear_inline_buttons(cb)
         try:
             _start_worker(state, job, 'voice')
@@ -1786,7 +1884,7 @@ def _restart(state, cfg):
                     and ref.get('motion_version') == 5 and not job.get('art_receipt')
                     and not job.get('art_epoch')):
                 job['art_replan_v6'] = True
-            for key in ('art_retry_paused', 'art_retry_after', 'art_transient_attempts', 'bridge_code'):
+            for key in ('art_wait', 'art_retry_paused', 'art_retry_after', 'art_transient_attempts', 'bridge_code'):
                 job.pop(key, None)
             save_state(state)
             common.persist('art: operator recheck')
@@ -2031,7 +2129,7 @@ def _request_topics(kind, state, scheduled=False, query=None, *, schedule_reques
         return
     # A new request ID invalidates both stale inline buttons and late subprocess results.
     if not scheduled:
-        tg.send('Команда получена. Подбираю темы для ' + ('Shorts.' if kind == 'short' else 'длинного видео.'))
+        _progress(state, 'Команда получена. Подбираю темы для ' + ('Shorts.' if kind == 'short' else 'длинного видео.'), replace=True)
     state['proposal'] = None
     state['topic_request'] = {'id': uuid.uuid4().hex[:12], 'kind': kind,
                               'blocked': send_topics.blocked_topics(state), 'query': query}
@@ -2116,9 +2214,14 @@ def on_message(msg, cfg, state):
     text = (msg.get('text') or '').strip()
     job = state.get('current')
     if text == '/start' or text == '/menu':
-        tg.send_menu('/topic /longtopic /scene /shot /day /week /queue /history /buffer /usage /status /preview — управление выпусками. Выберите формат ролика или используйте «Стоп»/«Рестарт».')
+        _progress(state, '/topic /longtopic /scene /shot /day /week /queue /history /buffer /usage /status /recovery /preview — управление выпусками. Выберите формат ролика или используйте «Стоп»/«Рестарт».', menu=True, replace=True)
     elif text.split()[:1] == ['/schedule']:
         _schedule_command(state, job, text.partition(' ')[2].strip())
+    elif text == '/recovery':
+        if job and job.get('kind') == 'short' and job.get('status') == 'await_art':
+            _recovery_notice(state, job, 'Собрать с программной графикой и субтитрами? Озвучка сохранится.')
+        else:
+            tg.send('Резервный режим можно выбрать при согласовании Shorts или во время ожидания графики.')
     elif text == '/schedule_status':
         _reconcile_schedule(state, job)
     elif text.split()[:1] in (['/topic'], ['/longtopic']):
@@ -2259,16 +2362,7 @@ def on_message(msg, cfg, state):
     elif text == '/usage':
         tg.send(_usage_report() + NL + 'Plus за 5 часов и неделю — нет данных.')
     elif text == '/status':
-        worker = state.get('worker')
-        schedule = send_topics.schedule_status(cfg, state)
-        schedule = NL + schedule if isinstance(schedule, str) and schedule else ''
-        tg.send('Система: ' + ('ОСТАНОВЛЕНА' if state.get('control', {}).get('stopped') else 'работает') + NL +
-                'Подбор тем: ' + ('идёт' if state.get('topic_request') else 'нет') + NL +
-                _studio_status(job) + 'Текущий ролик: ' + (job.get('status') if job else 'нет') + NL +
-                'Очередь: ' + str(len(state.get('queue', []))) + NL +
-                'Worker: ' + (str(worker.get('run_id')) if worker else ('ожидаю ID' if _dispatch else 'нет')) + NL + 'Неопределённый запуск: ' + ('ДА' if state.get('control', {}).get('dispatch_uncertain') else 'нет') + NL +
-                'Стадия последней ошибки: ' + (str(job.get('failed_stage')) if job and job.get('failed_stage') else 'нет') + NL +
-                'Причина: ' + (str(job.get('error', ''))[:350] if job and job.get('error') else 'нет') + schedule)
+        _refresh_progress(state, cfg, requested=True)
     elif text == '/skip':
         if job and job.get('status') in ('failed', 'rejected') and not state.get('worker'):
             state['history'].append(job['topic']['title'])
@@ -2403,7 +2497,9 @@ def main():
         save_state(state)
         common.persist('migration: interrupted job')
 
-    tg.send_menu('Бот запущен. /status — состояние. «Стоп» сбрасывает текущий цикл; «Рестарт» возобновляет сохранённое задание после ошибки.')
+    if _progress(state, '/status — состояние. «Стоп» сбрасывает текущий цикл; «Рестарт» возобновляет сохранённое задание после ошибки.', menu=True):
+        save_state(state)
+        common.persist('telegram: menu registered')
     topic_task = None
     editor_task = None
     art_task = None
@@ -2473,6 +2569,7 @@ def main():
                     _notify_queue_finished(state)
             except Exception:
                 log('Worker coordinator error:', traceback.format_exc())
+            _refresh_progress(state, cfg)
             if not _dispatch and _reload_poll.is_set():
                 log('Обновлён валидатор. Следующий poll проверит исходный ответ без доработки.')
                 break

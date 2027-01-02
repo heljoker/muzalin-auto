@@ -221,7 +221,8 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
     if anime_only and words is None:
         raise ValueError('Фирменное аниме требует сохранённых таймингов речи')
     semantic = remotion and sources.get('semantic_motion') is True
-    library = LocalVideoLibrary.from_config(cfg, workdir) if words is not None else None
+    recovery = cfg.get('_visual_recovery') is True
+    library = LocalVideoLibrary.from_config(cfg, workdir) if words is not None and not recovery else None
     planned = words is not None
     parents = list(range(len(scenes)))
     if semantic:
@@ -279,10 +280,15 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
                     if selected:
                         fallback_type[i] = (phrase, selected, end)
             elapsed = end
-    set_stage('search_video_assets')
-    blocked_ids = {(row[0], row[1]) for row in recent} if planned else set()
-    blocked_hashes = {row[2] for row in recent} if planned else set()
-    if planned:
+    if not recovery:
+        set_stage('search_video_assets')
+    blocked_ids = {(row[0], row[1]) for row in recent} if planned and not recovery else set()
+    blocked_hashes = {row[2] for row in recent} if planned and not recovery else set()
+    if recovery:
+        # Explicit offline mode. Never consult stock providers or a partial catalog.
+        assets = [None] * len(scenes)
+        reasons = [graphic_reasons.get(i, 'recovery_graphic') for i in range(len(scenes))]
+    elif planned:
         assets, reasons = _search_assets(scenes, orientation, W, cfg, graphic_reasons, blocked_ids,
                                          library, blocked_hashes)
     else:
@@ -336,7 +342,8 @@ def build_video(scenes, durs, workdir, fmt, orientation, cfg, prepare_captions=N
             raise BridgeError('CATALOG_MEDIA_INVALID: ' + missing)
         raise ValueError('Нет подходящих утверждённых аниме-клипов для планов: ' + missing)
 
-    set_stage('download_video_assets')
+    if not recovery:
+        set_stage('download_video_assets')
     clips, fingerprints, used_sources = {}, {}, set()
     rig_plates = set()
     jobs = []

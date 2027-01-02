@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+import re
 from pathlib import Path
 import tempfile
 
@@ -31,6 +32,24 @@ def pending(bridge, ref):
         common.gh('workflow','run','studio-sample.yml','--ref','main','-f','key='+key,'-f','revision='+commit)
 
 
+def retry_unstarted(bridge, ref, sample):
+    """One replacement dispatch only after the external wait deadline."""
+    key, commit = ref['key'], sample['commit']
+    root = bridge._path(key, 'samples/' + commit + '/')
+    def read(path):
+        return bridge._json(path, limit=art.CONTROL_BYTES, raw=True, missing=True)
+    if (read(root + 'started.json') != sample or read(root + 'executing.json') is not None
+            or read(root + 'redispatched.json') is not None or bridge.cancelled(ref)
+            or read(bridge._path(key, 'sample.json')) != sample
+            or read(bridge._path(key, 'receipt.json')) is not None):
+        return False
+    if not bridge._call(root + 'redispatched.json', art.CONTROL_BYTES, method='PUT', payload={
+            'message':'Retry unstarted sample','content':base64.b64encode(art.canonical(sample)).decode()}):
+        return False
+    common.gh('workflow','run','studio-sample.yml','--ref','main','-f','key='+key,'-f','revision='+commit)
+    return True
+
+
 def render_sample(bridge,key,commit,folder):
     if not art.sha_ok(commit,art.COMMIT) or not art.sha_ok(key):
         raise ValueError('SAMPLE_VERSION_INVALID')
@@ -44,6 +63,10 @@ def render_sample(bridge,key,commit,folder):
         return (not bridge.cancelled(binding) and
                 bridge._json(bridge._path(key,'sample.json'),limit=art.CONTROL_BYTES,raw=True)==expected)
     if not live() or bridge._json(marker+'started.json',limit=art.CONTROL_BYTES,raw=True)!=expected:
+        return
+    # Both the original and a delayed replacement may arrive. Only one can render.
+    if not bridge._call(marker+'executing.json',art.CONTROL_BYTES,method='PUT',payload={
+            'message':'Begin sample', 'content':base64.b64encode(art.canonical(expected)).decode()}):
         return
     def read(name,limit):
         return bridge._call(bridge._path(key,'sample/'+name),limit,raw=True,ref=commit)
@@ -84,7 +107,24 @@ def render_sample(bridge,key,commit,folder):
         return
     if bridge._call(marker+'control.mp4',art.CONTROL_BYTES,method='PUT',payload={
             'message':'Private screen test', 'content':base64.b64encode(target.read_bytes()).decode()}):
-        bridge.notify('layers',key,commit)
+        try:
+            bridge.notify('layers',key,commit)
+        except art.BridgeError:
+            # The MP4 is durable. A lost signal is recoverable and is not a failed render.
+            print('SAMPLE_NOTIFICATION_DEFERRED')
+
+
+def diagnostic(error):
+    # Allowlisted machine-readable causes only. Never persist URLs, credentials or response bodies.
+    detail = {'error': type(error).__name__}
+    match = re.fullmatch(r'((?:SAMPLE|CATALOG)_[A-Z_]{1,60})(?:: shot ([0-9]{1,4})(?:; [^\n]+)?)?', str(error))
+    if match:
+        detail['code'] = match[1]
+        if match[2]:
+            detail['shot'] = int(match[2])
+    if isinstance(error, KeyError) and error.args and error.args[0] in ('file','sha256','motion','subject','clips','shot'):
+        detail['field'] = error.args[0]
+    return detail
 
 
 if __name__=='__main__':
@@ -97,6 +137,6 @@ if __name__=='__main__':
         if art.sha_ok(key,art.SHA) and art.sha_ok(commit,art.COMMIT):
             bridge._call(bridge._path(key,'samples/'+commit+'/failed.json'),art.CONTROL_BYTES,
                          method='PUT',payload={'message':'Screen test failed',
-                         'content':base64.b64encode(art.canonical({'error':type(error).__name__})).decode()})
+                         'content':base64.b64encode(art.canonical(diagnostic(error))).decode()})
             bridge.notify('layers',key,commit)
-        raise SystemExit('Screen test failed: '+type(error).__name__) from None
+        raise SystemExit('Screen test failed: '+json.dumps(diagnostic(error))) from None

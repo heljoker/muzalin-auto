@@ -110,7 +110,7 @@ def _render_job(job, cfg, out):
 
 
 def _render_with_art(job, cfg, out):
-    if job.get('kind') == 'short' and job.get('mix_run'):
+    if job.get('kind') == 'short' and (job.get('mix_run') or job.get('visual_recovery') is True):
         return _render_job(job, cfg, out)
     common.set_stage('restore_private_art')
     ref, receipt = job.get('art_request'), job.get('art_receipt')
@@ -134,7 +134,8 @@ def _render_with_art(job, cfg, out):
 
 
 def _generation(job, cfg, mode):
-    sources = cfg.get('video_sources') or {}
+    sources = (dict(anime_renderer='recovery_ffmpeg', semantic_motion=False)
+               if job.get('visual_recovery') is True else cfg.get('video_sources') or {})
     try:
         usage = json.loads((common.ROOT / 'usage.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
@@ -191,7 +192,7 @@ def main():
         elif mode == 'voice':
             if job.get('manual_script') or not job.get('draft'):
                 raise ValueError('Для voice требуется согласованный draft')
-            bridge = art_bridge.Bridge(cfg) if art_bridge.enabled(cfg) else None
+            bridge = art_bridge.Bridge(cfg) if art_bridge.enabled(cfg) and job.get('visual_recovery') is not True else None
             run_id = int(os.environ['GITHUB_RUN_ID']) if bridge else None
             if job.get('kind') == 'long':
                 import long_form
@@ -211,7 +212,8 @@ def main():
                     raise ValueError('Не указан voice_artifact_run_id для отдельного этапа озвучки')
                 common.set_stage('restore_voice_artifact')
                 voice_dir = out / 'voice-source'
-                common.gh('run', 'download', str(voice_run_id), '-n', 'worker-output', '-D', str(voice_dir), timeout=300)
+                import voice_backup
+                voice_backup.download(cfg, voice_run_id, voice_dir, common.gh)
                 _verify_voice(voice_dir, job)
                 for item in voice_dir.iterdir():
                     if item.is_file() and (item.name == 'audio_manifest.json' or item.name == 'narration.mp3' or (item.name.startswith('a') and item.suffix == '.mp3')):

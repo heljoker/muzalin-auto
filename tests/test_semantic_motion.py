@@ -196,7 +196,17 @@ class MotionWorkerTests(unittest.TestCase):
         (catalog/'clips.json').write_text(json.dumps(dict(version=1,clips=rows)))
         voice = root/'voice'
         voice.mkdir()
-        (voice/'audio_manifest.json').write_text(json.dumps(dict(durs=[2,2],words=WORDS)))
+        # Keep the original late cue as a rejection case. The render fixture needs
+        # at least 70% action time after the spoken verb in the portrait director.
+        words = WORDS
+        if kind == 'short':
+            from motion_director import direct, needs_review
+            with patch.object(semantic_motion.llm, 'ask_json', return_value=RESULT):
+                late = direct([dict(narration=line) for line in LINES], dict(words=WORDS,durs=[2,2]), {})
+                self.assertTrue(needs_review(late))
+            words = [(word, i*2+j*.18, i*2+j*.18+.16)
+                     for i,line in enumerate(LINES) for j,word in enumerate(line.split())]
+        (voice/'audio_manifest.json').write_text(json.dumps(dict(durs=[2,2],words=words)))
         ffmpeg('-f','lavfi','-i','sine=frequency=270:sample_rate=48000:duration=4',
                '-af','volume=0.08',voice/'narration.mp3')
         scenes = [dict(narration=line,visual_query='',visual_type='animated') for line in LINES]
@@ -234,7 +244,8 @@ class MotionWorkerTests(unittest.TestCase):
         def fetch(*args,**kw):
             import shutil
             shutil.copytree(voice,Path(args[args.index('-D')+1]))
-        with patch.dict(os.environ,WORKER_MODE='render',WORKER_JOB_JSON=json.dumps(job)), \
+        with patch.dict(os.environ,WORKER_MODE='render',WORKER_REQUEST_ID='a'*32), \
+             patch('private_worker.snapshot',return_value=job), \
              patch.object(common,'ROOT',root),patch.object(common,'load_config',return_value=cfg), \
              patch.object(common,'apply_usage_baseline'),patch.object(common,'increment_usage'), \
              patch.object(common,'gh',side_effect=fetch),patch.object(worker,'_copy_usage'), \
