@@ -92,3 +92,11 @@ jobs:
           path: sealed-output/
           if-no-files-found: warn
           retention-days: ${{ inputs.mode == 'voice' && 7 || 2 }}
+      - name: Optional private Drive checkpoint
+        if: success() && github.ref == 'refs/heads/main' && inputs.mode != 'draft'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          DRIVE_ARCHIVE_OAUTH: ${{ secrets.DRIVE_ARCHIVE_OAUTH }}
+          DRIVE_ARCHIVE_FOLDER: ${{ secrets.DRIVE_ARCHIVE_FOLDER }}
+        run: python src/drive_archive.py

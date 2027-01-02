@@ -108,7 +108,7 @@ class Recovery(TestCase):
         bridge._json=Mock(side_effect=[sample,None,{'type':'file','size':950},None])
         self.assertTrue(bridge.replay_layers(self.ref))
         bridge.notify.assert_called_once_with('layers',self.ref['key'],revision,retry_from={None,revision},replay=True)
-        for replies in [[sample,None,None], [sample,None,{'type':'file','size':2},{'approved':True}]]:
+        for replies in [[sample,None,None,None], [sample,None,{'type':'file','size':2},{'approved':True}]]:
             bridge._json=Mock(side_effect=replies)
             self.assertFalse(bridge.replay_layers(self.ref))
         bridge._json=Mock(side_effect=[sample,{'error':'KeyError'}])
@@ -145,3 +145,21 @@ class Recovery(TestCase):
         self.assertFalse(replay())
         previous.update(key=key,revision='f'*40)
         self.assertFalse(replay())
+
+    def test_interrupted_sample_claim_dispatches_only_once(self):
+        from test_art_bridge import MemoryGitHub, CFG
+        memory=MemoryGitHub()
+        bridge=art.Bridge(CFG,session=memory,token='fixture')
+        key=self.ref['key']
+        revision='d'*40
+        sample={'request_digest':self.ref['digest'],'commit':revision}
+        root=bridge._path(key,'samples/'+revision+'/')
+        memory.files[bridge._path(key,'sample.json'),None]=art.canonical(sample)
+        memory.files[root+'started.json',None]=art.canonical(sample)
+        with patch.object(studio_sample.common,'gh') as dispatch:
+            self.assertTrue(bridge.replay_layers(self.ref))
+            self.assertFalse(bridge.replay_layers(self.ref))
+            memory.files.pop((root+'redispatched.json',None))
+            memory.files[root+'executing.json',None]=art.canonical(sample)
+            self.assertFalse(bridge.replay_layers(self.ref))
+            dispatch.assert_called_once()

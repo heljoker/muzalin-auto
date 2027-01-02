@@ -225,7 +225,10 @@ class Bridge:
             raise BridgeError('SAMPLE_RENDER_FAILED')
         # GitHub contents metadata, not the potentially large MP4 itself.
         movie = self._json(root + 'control.mp4', limit=2 * 1024**2, missing=True)
-        if not movie or movie.get('type') != 'file' or not movie.get('size'):
+        if movie is None:
+            from studio_sample import retry_unstarted
+            return retry_unstarted(self, ref, sample)
+        if movie.get('type') != 'file' or not movie.get('size'):
             return False
         if self.cancelled(ref) or self._json(self._path(key, 'receipt.json'),
                                              limit=CONTROL_BYTES, raw=True, missing=True) is not None:
